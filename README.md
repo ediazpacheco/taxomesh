@@ -71,11 +71,12 @@ with TemporaryDirectory() as directory:
     svc.items.tag(album, featured)
 
     # Read through the graph and the collection interface.
-    node = svc.graph()[jazz]
+    graph = svc.graph()
+    node = graph[jazz]
     assert sorted(parent.category.name for parent in node.parents) == ["Genres", "Music"]
     assert [item.name for item in node.items] == ["Kind of Blue"]
-    assert {child.category.name for child in svc.graph()[music].children} == {"Jazz", "Favorites"}
-    assert svc.graph()[favorites].items[0].item_id == album.item_id
+    assert {child.category.name for child in graph[music].children} == {"Jazz", "Favorites"}
+    assert graph[favorites].items[0].item_id == album.item_id
     assert (jazz_placement.sort_index, favorites_placement.sort_index) == (0, 10)
     assert svc.items.get_by_external_id("catalog:42").item_id == album.item_id
     assert svc.items[album.item_id].name == "Kind of Blue"
@@ -143,8 +144,9 @@ Use the Django backend when processes share a taxonomy or writes need to roll ba
 [LetrasTango](https://letrastango.com/contacto/) uses the Django backend to organize tango works and artists.
 It keeps editorial content in its own models, linked through `external_id`.
 Named relations such as `lyrics_by`, `music_by` and `interpreter_by` supply credits and related-work lists.
-Batched relation reads populate those lists and the search index. Fuzzy search supplies candidates
-for search and autocomplete. LetrasTango applies its own ranking.
+LetrasTango reads relations in batches to find works by the same creators and to add artist names
+to its search index. Fuzzy search supplies candidates for search and autocomplete;
+LetrasTango applies its own ranking.
 Category placements supply curated sections, such as the home page's essential artists.
 The site's artist-graph visualization is also implemented by LetrasTango.
 Both projects have the same author. This use is not independent validation.
