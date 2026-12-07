@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="540" viewBox="0 0 1000 540" role="img" aria-labelledby="title description">
+  <title id="title">One category with two parents</title>
+  <desc id="description">The Music and Genres categories both have Jazz as a child. Jazz is one category. An item named Kind of Blue, with external id catalog:42, is placed in Jazz. Solid arrows show parent links from parent to child. The dashed arrow shows an item placement.</desc>
+  <defs>
+    <marker id="parent-arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="#3756a5"/></marker>
+    <marker id="placement-arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="#177461"/></marker>
+  </defs>
+  <rect width="1000" height="540" rx="20" fill="#f7f9fc"/>
+  <g font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+    <text x="500" y="48" font-size="25" font-weight="700" fill="#152445">One category, two parents</text>
+    <path d="M290,166 L433,236" stroke="#3756a5" stroke-width="3" fill="none" marker-end="url(#parent-arrow)"/>
+    <path d="M710,166 L567,236" stroke="#3756a5" stroke-width="3" fill="none" marker-end="url(#parent-arrow)"/>
+    <path d="M500,318 L500,381" stroke="#177461" stroke-width="3" stroke-dasharray="8 6" fill="none" marker-end="url(#placement-arrow)"/>
+    <rect x="175" y="86" width="230" height="80" rx="12" fill="#ffffff" stroke="#3756a5" stroke-width="2"/>
+    <text x="290" y="119" font-size="23" font-weight="700" fill="#152445">Music</text>
+    <text x="290" y="146" font-size="17" fill="#526078">category</text>
+    <rect x="595" y="86" width="230" height="80" rx="12" fill="#ffffff" stroke="#3756a5" stroke-width="2"/>
+    <text x="710" y="119" font-size="23" font-weight="700" fill="#152445">Genres</text>
+    <text x="710" y="146" font-size="17" fill="#526078">category</text>
+    <text x="316" y="220" font-size="17" fill="#3756a5">parent link</text>
+    <text x="684" y="220" font-size="17" fill="#3756a5">parent link</text>
+    <rect x="385" y="238" width="230" height="80" rx="12" fill="#e8eefc" stroke="#3756a5" stroke-width="2"/>
+    <text x="500" y="271" font-size="23" font-weight="700" fill="#152445">Jazz</text>
+    <text x="500" y="298" font-size="17" fill="#526078">one category</text>
+    <text x="598" y="357" font-size="17" fill="#177461">placement</text>
+    <rect x="325" y="383" width="350" height="88" rx="12" fill="#e9f6f1" stroke="#177461" stroke-width="2"/>
+    <text x="500" y="416" font-size="23" font-weight="700" fill="#154e43">Kind of Blue</text>
+    <text x="500" y="446" font-size="17" fill="#375e55">item · external_id="catalog:42"</text>
+    <text x="500" y="511" font-size="17" fill="#526078">Parent links run from parent to child. A placement puts an item in a category.</text>
+  </g>
+</svg>
