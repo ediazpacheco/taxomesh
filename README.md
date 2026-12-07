@@ -1,6 +1,7 @@
 # taxomesh
 
 taxomesh manages multi-parent categories and typed item-to-item relations in Python.
+Its collections support operations familiar from Python's built-in containers.
 Store the taxonomy in YAML, JSON or the Django ORM, or supply your own backend.
 
 [![CI](https://github.com/ediazpacheco/taxomesh/actions/workflows/ci.yml/badge.svg)](https://github.com/ediazpacheco/taxomesh/actions/workflows/ci.yml)
@@ -14,9 +15,11 @@ Store the taxonomy in YAML, JSON or the Django ORM, or supply your own backend.
 Use it when a category needs several parents, an item belongs in several categories, or the order
 depends on where it appears. The categories and their parent links form a graph rather than a strict tree.
 
-![Music and Genres are both parents of one Jazz category. The Kind of Blue item is placed in Jazz.](https://raw.githubusercontent.com/ediazpacheco/taxomesh/f06efb3319d77efd7745e157d33712b87e9200f8/docs/images/category-graph.svg)
+![Music has Jazz and Favorites as children. Jazz also has Genres as a parent. One Kind of Blue item has separate placements in Jazz and Favorites, with sort_index 0 and 10.](https://raw.githubusercontent.com/ediazpacheco/taxomesh/603a920164858b03784b55061e17eaf17e10db22/docs/images/category-graph.svg)
 
-The quick start below builds this example. The two paths reach the same Jazz category.
+The quick start below builds this example. Music has two children, and Jazz has two parents.
+Kind of Blue is one item with two placements. Each placement has its own `sort_index`;
+lower values come first within that category.
 
 | Example | What taxomesh stores |
 |---|---|
@@ -53,12 +56,15 @@ svc = TaxomeshService(YamlRepository("quickstart.yaml"))
 music = svc.categories.create(name="Music")
 genres = svc.categories.create(name="Genres")
 jazz = svc.categories.create(name="Jazz")
+favorites = svc.categories.create(name="Favorites")
 svc.categories.add_parent(jazz, music)
 svc.categories.add_parent(jazz, genres)
+svc.categories.add_parent(favorites, music)
 
 # Your catalog keeps the album record.
 album = svc.items.create(name="Kind of Blue", external_id="catalog:42")
-svc.items.place_in(album, jazz)
+jazz_placement = svc.items.place_in(album, jazz, sort_index=0)
+favorites_placement = svc.items.place_in(album, favorites, sort_index=10)
 featured = svc.tags.create(name="featured")
 svc.items.tag(album, featured)
 
@@ -66,6 +72,9 @@ svc.items.tag(album, featured)
 node = svc.graph()[jazz]
 assert sorted(parent.category.name for parent in node.parents) == ["Genres", "Music"]
 assert [item.name for item in node.items] == ["Kind of Blue"]
+assert {child.category.name for child in svc.graph()[music].children} == {"Jazz", "Favorites"}
+assert svc.graph()[favorites].items[0].item_id == album.item_id
+assert (jazz_placement.sort_index, favorites_placement.sort_index) == (0, 10)
 assert svc.items.get_by_external_id("catalog:42").item_id == album.item_id
 assert svc.items[album.item_id].name == "Kind of Blue"
 assert svc.items.get_by_slug("no-such-slug") is None
@@ -89,7 +98,7 @@ an item or a tag. A key is a row or its `UUID`. Tags have no slug, no external i
 | `coll.get_many(keys)` | a new `dict` | the key is left out |
 | `coll.list(...)`, `coll.search(...)` | a `tuple` | `()`; a filter naming an entity that is not stored raises |
 
-The collections do not iterate ([why](https://github.com/ediazpacheco/taxomesh/blob/main/docs/design.md#the-law-subscript-raises-get-never-does)):
+The collections are not mappings and do not iterate ([why](https://github.com/ediazpacheco/taxomesh/blob/main/docs/design.md#the-law-subscript-raises-get-never-does)):
 `coll.list(...)` lists the rows, and `len()` reads every row.
 
 ## What it does

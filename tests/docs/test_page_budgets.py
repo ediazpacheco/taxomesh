@@ -10,7 +10,7 @@ import pytest
 from tests.docs._reference import REPO_ROOT
 
 BUDGETS = {
-    "README.md": 170,
+    "README.md": 180,
     "docs/python-api.md": 760,
     "docs/http-api-integration.md": 177,
     "docs/django-integration.md": 159,
