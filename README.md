@@ -45,40 +45,42 @@ pip install "taxomesh[django]"   # with the Django ORM backend and admin
 
 ```python
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from taxomesh import TaxomeshService
 from taxomesh.repositories import YamlRepository
 
-Path("quickstart.yaml").unlink(missing_ok=True)  # each run starts with an empty store
-svc = TaxomeshService(YamlRepository("quickstart.yaml"))
+# Temporary storage for this example.
+with TemporaryDirectory() as directory:
+    svc = TaxomeshService(YamlRepository(Path(directory) / "taxonomy.yaml"))
 
-# Jazz is one category with two parents.
-music = svc.categories.create(name="Music")
-genres = svc.categories.create(name="Genres")
-jazz = svc.categories.create(name="Jazz")
-favorites = svc.categories.create(name="Favorites")
-svc.categories.add_parent(jazz, music)
-svc.categories.add_parent(jazz, genres)
-svc.categories.add_parent(favorites, music)
+    # Jazz is one category with two parents.
+    music = svc.categories.create(name="Music")
+    genres = svc.categories.create(name="Genres")
+    jazz = svc.categories.create(name="Jazz")
+    favorites = svc.categories.create(name="Favorites")
+    svc.categories.add_parent(jazz, music)
+    svc.categories.add_parent(jazz, genres)
+    svc.categories.add_parent(favorites, music)
 
-# Your catalog keeps the album record.
-album = svc.items.create(name="Kind of Blue", external_id="catalog:42")
-jazz_placement = svc.items.place_in(album, jazz, sort_index=0)
-favorites_placement = svc.items.place_in(album, favorites, sort_index=10)
-featured = svc.tags.create(name="featured")
-svc.items.tag(album, featured)
+    # Your catalog keeps the album record.
+    album = svc.items.create(name="Kind of Blue", external_id="catalog:42")
+    jazz_placement = svc.items.place_in(album, jazz, sort_index=0)
+    favorites_placement = svc.items.place_in(album, favorites, sort_index=10)
+    featured = svc.tags.create(name="featured")
+    svc.items.tag(album, featured)
 
-# Read through the graph and the collection interface.
-node = svc.graph()[jazz]
-assert sorted(parent.category.name for parent in node.parents) == ["Genres", "Music"]
-assert [item.name for item in node.items] == ["Kind of Blue"]
-assert {child.category.name for child in svc.graph()[music].children} == {"Jazz", "Favorites"}
-assert svc.graph()[favorites].items[0].item_id == album.item_id
-assert (jazz_placement.sort_index, favorites_placement.sort_index) == (0, 10)
-assert svc.items.get_by_external_id("catalog:42").item_id == album.item_id
-assert svc.items[album.item_id].name == "Kind of Blue"
-assert svc.items.get_by_slug("no-such-slug") is None
-assert [item.name for item in svc.items.list(tag=featured)] == ["Kind of Blue"]
+    # Read through the graph and the collection interface.
+    node = svc.graph()[jazz]
+    assert sorted(parent.category.name for parent in node.parents) == ["Genres", "Music"]
+    assert [item.name for item in node.items] == ["Kind of Blue"]
+    assert {child.category.name for child in svc.graph()[music].children} == {"Jazz", "Favorites"}
+    assert svc.graph()[favorites].items[0].item_id == album.item_id
+    assert (jazz_placement.sort_index, favorites_placement.sort_index) == (0, 10)
+    assert svc.items.get_by_external_id("catalog:42").item_id == album.item_id
+    assert svc.items[album.item_id].name == "Kind of Blue"
+    assert svc.items.get_by_slug("no-such-slug") is None
+    assert [item.name for item in svc.items.list(tag=featured)] == ["Kind of Blue"]
 ```
 
 ## The collection interface
