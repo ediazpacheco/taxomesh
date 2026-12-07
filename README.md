@@ -138,9 +138,14 @@ Use the Django backend when processes share a taxonomy or writes need to roll ba
 
 ## Used in production
 
-[LetrasTango](https://letrastango.com/contacto/) uses taxomesh to organize tango works and artists through
-relations such as `lyrics_by` and `music_by`. Its own models keep the content. Both projects have
-the same author. This use is not independent validation.
+[LetrasTango](https://letrastango.com/contacto/) uses the Django backend to organize tango works and artists.
+It keeps editorial content in its own models, linked through `external_id`.
+Named relations such as `lyrics_by`, `music_by` and `interpreter_by` supply credits and related-work lists.
+Batched relation reads populate those lists and the search index. Fuzzy search supplies candidates
+for search and autocomplete. LetrasTango applies its own ranking.
+Category placements supply curated sections, such as the home page's essential artists.
+The site's artist-graph visualization is also implemented by LetrasTango.
+Both projects have the same author. This use is not independent validation.
 
 ## Documentation
 
