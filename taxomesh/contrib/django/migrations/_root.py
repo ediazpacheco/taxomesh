@@ -30,7 +30,10 @@ def normalise_root_links(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) ->
     category_model = apps.get_model(APP_LABEL, "CategoryModel")
     link_model = apps.get_model(APP_LABEL, "CategoryParentLinkModel")
     placement_model = apps.get_model(APP_LABEL, "ItemParentLinkModel")
-    root = category_model.objects.using(alias).filter(name=ROOT_CATEGORY_NAME).order_by("pk").first()
+    # The database compares names under its collation, which can ignore case: Python keeps the exact
+    # name, as the service does.
+    named = category_model.objects.using(alias).filter(name=ROOT_CATEGORY_NAME).order_by("pk")
+    root = next((row for row in named if row.name == ROOT_CATEGORY_NAME), None)
     if root is None:
         return
     parented = link_model.objects.using(alias).exclude(parent_category=root).values("category_id")

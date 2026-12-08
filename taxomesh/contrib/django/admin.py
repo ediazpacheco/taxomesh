@@ -47,6 +47,7 @@ from taxomesh.contrib.django.models import (
     ItemTagLinkModel,
     TagModel,
     TaxomeshDebugProxy,
+    implicit_root,
 )
 from taxomesh.contrib.django.widgets import JsonEditorFormField, JsonEditorWidget, TaxomeshLinkedFKWidget
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
@@ -807,7 +808,7 @@ class _CategoryLinkInline(_LinkInlineMixin, _CategoryParentLinkTabular):
         Returns:
             The form field, whose choices are the stored categories without the implicit root.
         """
-        kwargs["queryset"] = CategoryModel.objects.exclude(name=ROOT_CATEGORY_NAME)
+        kwargs["queryset"] = CategoryModel.objects.exclude(implicit_root())
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
@@ -836,7 +837,7 @@ class CategoryParentLinkInline(_CategoryLinkInline):
         Returns:
             The category's parent links, without the one to the implicit root.
         """
-        return super().get_queryset(request).exclude(parent_category__name=ROOT_CATEGORY_NAME)
+        return super().get_queryset(request).exclude(implicit_root("parent_category__"))
 
 
 # ---------------------------------------------------------------------------
@@ -1057,7 +1058,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         Args:
             request: The current HTTP request.
         """
-        return super().get_queryset(request).exclude(name=ROOT_CATEGORY_NAME)
+        return super().get_queryset(request).exclude(implicit_root())
 
     def get_urls(self) -> list[URLPattern]:
         """Add the URLs of the graph page and its views to the URLs of the admin."""
@@ -1470,7 +1471,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         if obj is None or obj._state.adding:
             return None
         return CategoryParentLinkModel.objects.filter(
-            category_id=obj.category_id, parent_category__name=ROOT_CATEGORY_NAME
+            implicit_root("parent_category__"), category_id=obj.category_id
         ).exists()
 
     def delete_model(self, request: HttpRequest, obj: CategoryModel) -> None:

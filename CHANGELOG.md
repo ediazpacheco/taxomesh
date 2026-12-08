@@ -58,6 +58,13 @@ returned in 1.0.3. The port does not change, so a backend written for 1.0 keeps 
   `roots()` and `graph().roots` of that service left out the categories of the file. Only a
   repository built later over the same file listed them. The file repository now links each category
   that holds no parent link to the root in the write that stores the root.
+- On Django, under a collation that ignores case, such as MySQL's default, a category named like
+  the implicit root, such as `__ROOT__`, was taken for it. Each write renamed that category to
+  `__root__`. The admin left it out of its category list, of its category choices and of the parent
+  links that it shows, and showed its children at the top level. Django now takes for the implicit
+  root only the category named `__root__` that holds no parent link. The migrations that store and
+  repair the implicit root, `0011` and `0012`, compare its name exactly: under such a collation,
+  `0012` could keep `__ROOT__` as the root and delete the real one.
 
 ## [1.0.3] — 2026-10-21
 

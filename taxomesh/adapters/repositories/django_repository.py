@@ -43,7 +43,7 @@ from taxomesh.exceptions import (
 )
 
 if TYPE_CHECKING:
-    from django.db.models import Manager, Model, Q, QuerySet
+    from django.db.models import Manager, Model, QuerySet
 
     from taxomesh.contrib.django.models import CategoryModel, ItemModel
 
@@ -245,10 +245,12 @@ class DjangoRepository:
         """
         from django.db import DatabaseError, transaction  # noqa: PLC0415
 
+        from taxomesh.contrib.django.models import implicit_root  # noqa: PLC0415
+
         body_raised = False
         try:
             with transaction.atomic(using=self._using):
-                self._categories.filter(name=ROOT_CATEGORY_NAME).update(name=ROOT_CATEGORY_NAME)
+                self._categories.filter(implicit_root()).update(name=ROOT_CATEGORY_NAME)
                 try:
                     yield
                 except BaseException:
@@ -1244,6 +1246,8 @@ class DjangoRepository:
             ValueError: If both ``parent_category_id`` and ``item_id`` are given.
             TaxomeshRepositoryError: On a database error.
         """
+        from taxomesh.contrib.django.models import implicit_root  # noqa: PLC0415
+
         if parent_category_id is not None and item_id is not None:
             raise ValueError("Pass parent_category_id or item_id, not both")
         cut = _page_slice(offset, limit)
@@ -1254,24 +1258,12 @@ class DjangoRepository:
                 children = self._parent_links.filter(parent_category_id=parent_category_id)
                 return _rows_of_links(children, "category", Category, enabled=enabled, cut=cut)
             if item_id is not None:
-                placements = self._placements.filter(item_id=item_id).exclude(self._implicit_root("category__name"))
+                placements = self._placements.filter(item_id=item_id).exclude(implicit_root("category__"))
                 return _rows_of_links(placements, "category", Category, enabled=enabled, cut=cut)
-            categories = self._categories.exclude(self._implicit_root("name"))
+            categories = self._categories.exclude(implicit_root())
             if enabled is not None:
                 categories = categories.filter(enabled=enabled)
             return [_row(Category, row) for row in categories.order_by("name", "category_id")[cut]]
-
-    def _implicit_root(self, name: str) -> "Q":
-        """Return the condition that the category of a row is the implicit root: its name, and no parent link.
-
-        Args:
-            name: The lookup of the category's name from the queried model: ``"name"`` on a category,
-                ``"category__name"`` on a link. The category's identifier is ``category_id`` on both.
-        """
-        from django.db.models import Exists, OuterRef, Q  # noqa: PLC0415
-
-        parent_links = self._parent_links.filter(category_id=OuterRef("category_id"))
-        return Q(~Exists(parent_links), **{name: ROOT_CATEGORY_NAME})
 
     # ------------------------------------------------------------------
     # Members for Django only, outside the port
@@ -1292,4 +1284,6 @@ class DjangoRepository:
             Building it reads nothing. When the caller evaluates it, Django raises a database
             error as its ``DatabaseError``.
         """
-        return self._categories.filter(enabled=True).exclude(name=ROOT_CATEGORY_NAME)
+        from taxomesh.contrib.django.models import implicit_root  # noqa: PLC0415
+
+        return self._categories.filter(enabled=True).exclude(implicit_root())

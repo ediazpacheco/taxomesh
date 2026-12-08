@@ -122,7 +122,9 @@ def test_a_block_starts_by_locking_the_implicit_roots_row() -> None:
 
     statements = [query["sql"] for query in ctx.captured_queries if "SAVEPOINT" not in query["sql"]]
     assert statements[0].startswith('UPDATE "taxomesh_category" SET "name"')
-    assert statements[0].endswith(f'"taxomesh_category"."name" = \'{ROOT_CATEGORY_NAME}\'')
+    # The root is the category of that name that holds no parent link (implicit_root).
+    assert f'"taxomesh_category"."name" = \'{ROOT_CATEGORY_NAME}\'' in statements[0]
+    assert "NOT EXISTS" in statements[0]
     assert statements[1].startswith("SELECT")
 
 

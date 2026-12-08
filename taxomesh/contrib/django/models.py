@@ -16,6 +16,8 @@ It also defines two proxy models of ``CategoryModel``, :class:`CategoryGraphProx
 Each of the seven models sets ``Meta.app_label`` to ``APP_LABEL`` and ``Meta.db_table`` to its
 ``*_TABLE`` constant in this module. The two proxies set ``app_label`` only, and use the table of
 ``CategoryModel``.
+
+:func:`implicit_root` is the one condition by which a query recognizes the implicit root.
 """
 
 from typing import Final
@@ -33,6 +35,7 @@ from taxomesh.domain.constants import (
     MAX_SLUG_LENGTH,
     MAX_TAG_NAME_LENGTH,
     RELATION_TYPE_MAX_LENGTH,
+    ROOT_CATEGORY_NAME,
 )
 
 # ---------------------------------------------------------------------------
@@ -291,3 +294,32 @@ class TaxomeshDebugProxy(CategoryModel):
         verbose_name = "Debug"
         verbose_name_plural = "Debug"
         app_label = APP_LABEL
+
+
+# ---------------------------------------------------------------------------
+# The implicit root
+# ---------------------------------------------------------------------------
+
+
+def implicit_root(path: str = "") -> models.Q:
+    """Return the condition that a category is the implicit root: named ``__root__``, and nobody's child.
+
+    Every other category holds a parent link, to a parent or to the root, so the two conditions
+    together match the root alone. The name alone is not enough: the database compares names under
+    its collation, and under one that ignores case, such as MySQL's default, a valid category named
+    ``__ROOT__`` matches the root's name too.
+
+    Args:
+        path: The path from the queried model to the category, ending in ``__``: ``""`` (the
+            default) on ``CategoryModel``, ``"category__"`` or ``"parent_category__"`` on a link.
+
+    Returns:
+        A ``Q`` for ``filter()`` or ``exclude()`` on the queried model.
+
+    Example::
+
+        CategoryModel.objects.exclude(implicit_root())  # every category but the root
+        CategoryParentLinkModel.objects.exclude(implicit_root("parent_category__"))  # no link to it
+    """
+    parent_links = CategoryParentLinkModel.objects.filter(category_id=models.OuterRef(f"{path}category_id"))
+    return models.Q(~models.Exists(parent_links), **{f"{path}name": ROOT_CATEGORY_NAME})
