@@ -10,7 +10,7 @@ beside that implementation: ``test_file_repositories.py`` for the two file store
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Literal
@@ -18,6 +18,7 @@ from uuid import UUID
 
 import pytest
 
+from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
@@ -27,8 +28,8 @@ from taxomesh.domain.models import (
     Tag,
 )
 from taxomesh.exceptions import TaxomeshExternalIdConflictError
-from taxomesh.ports.repository import TaxomeshRepositoryBase
-from tests.service.conftest import BACKEND_PARAMS, _build_repository
+from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from tests.service.conftest import BACKEND_PARAMS, DJANGO_PARAM, _build_repository
 
 
 @pytest.fixture(params=BACKEND_PARAMS)
@@ -899,3 +900,195 @@ class TestInTransaction:
 
         assert inside is (type(repo).__name__ == "DjangoRepository")
         assert repo.in_transaction is False
+
+
+# ---------------------------------------------------------------------------
+# The optional extension: TaxomeshPagedRepositoryBase
+# ---------------------------------------------------------------------------
+
+# The backends that implement the extension. ``test_the_backends_that_implement_the_extension``
+# fails when another backend starts to implement it, so that it is added here.
+PAGED_BACKEND_PARAMS = (DJANGO_PARAM,)
+
+# Offsets and limits beyond what SQL stores as a 64-bit integer.
+HUGE = (2**63 - 1, 2**63, 2**70)
+
+
+def test_the_backends_that_implement_the_extension(repo: TaxomeshRepositoryBase) -> None:
+    assert isinstance(repo, TaxomeshPagedRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
+
+
+def _pages(repo: TaxomeshRepositoryBase) -> TaxomeshPagedRepositoryBase:
+    """Return the repository as the extension that it implements."""
+    assert isinstance(repo, TaxomeshPagedRepositoryBase)
+    return repo
+
+
+def _sorted_ids[L: (ItemParentLink, CategoryParentLink)](links: Sequence[L], key: Callable[[L], UUID]) -> list[UUID]:
+    """Return the identifiers that ``key`` takes from the links, ordered by ``(sort_index, identifier)``."""
+    return [key(link) for link in sorted(links, key=lambda link: (link.sort_index, key(link)))]
+
+
+def _items_reference(
+    repo: TaxomeshRepositoryBase, *, category_id: UUID | None, tag_id: UUID | None, enabled: bool | None
+) -> list[Item]:
+    """The rows of ``list_items_page``, built from the 1.0 port's own reads."""
+    if category_id is None:
+        rows = list(repo.list_items(enabled=enabled))
+    else:
+        ids = _sorted_ids(repo.list_item_parent_links(category_ids=[category_id]), lambda link: link.item_id)
+        found = repo.map_items_by_id(set(ids), enabled=enabled)
+        rows = [found[item_id] for item_id in ids if item_id in found]
+    if tag_id is not None:
+        tagged = {link.item_id for link in repo.list_item_tag_links(tag_ids=[tag_id])}
+        rows = [row for row in rows if row.item_id in tagged]
+    return rows
+
+
+def _categories_reference(
+    repo: TaxomeshRepositoryBase, *, parent_category_id: UUID | None, item_id: UUID | None, enabled: bool | None
+) -> list[Category]:
+    """The rows of ``list_categories_page``, built from the 1.0 port's own reads, without the implicit root."""
+    if parent_category_id is not None:
+        links = repo.list_category_parent_links(parent_category_ids=[parent_category_id])
+        ids = _sorted_ids(links, lambda link: link.category_id)
+    elif item_id is not None:
+        ids = _sorted_ids(repo.list_item_parent_links(item_ids=[item_id]), lambda link: link.category_id)
+    else:
+        return [row for row in repo.list_categories(enabled=enabled) if row.name != ROOT_CATEGORY_NAME]
+    found = repo.map_categories_by_id(set(ids), enabled=enabled)
+    return [found[i] for i in ids if i in found and found[i].name != ROOT_CATEGORY_NAME]
+
+
+class TestPagedListings:
+    """``list_items_page`` and ``list_categories_page`` read one page of a port listing.
+
+    Each form is compared with the rows that the 1.0 port's own reads give, in the order that the
+    contract states, then cut as ``rows[offset:offset + limit]``.
+    """
+
+    ROOT = _uuid(900)
+    PARENT = _uuid(1)
+    CATEGORY = _uuid(2)
+    ITEM = _uuid(101)
+    TAG = _uuid(500)
+
+    @pytest.fixture(params=PAGED_BACKEND_PARAMS)
+    def paged_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
+        """A repository that implements the extension, with ties, disabled rows and the implicit root."""
+        repo: TaxomeshRepositoryBase = _build_repository(request, tmp_path)
+        repo.save_category(Category(category_id=self.ROOT, name=ROOT_CATEGORY_NAME))
+        for n, name in ((1, "Parent"), (2, "Same"), (3, "Same"), (4, "Off"), (5, "apple"), (6, "Banana")):
+            repo.save_category(_category(n, name=name, enabled=n != 4))
+        for n, name in ((101, "Same"), (102, "Same"), (103, "kiwi"), (104, "Off"), (105, "Apple"), (106, "fig")):
+            repo.save_item(_item(n, name=name, enabled=n != 104))
+        for child, sort_index in ((2, 0), (3, 0), (4, 1), (6, 2)):
+            repo.save_category_parent_link(
+                CategoryParentLink(category_id=_uuid(child), parent_category_id=self.PARENT, sort_index=sort_index)
+            )
+        repo.save_category_parent_link(
+            CategoryParentLink(category_id=self.ROOT, parent_category_id=self.PARENT, sort_index=0)
+        )
+        for item, sort_index in ((101, 1), (102, 0), (103, 0), (104, 2), (105, 3)):
+            repo.save_item_parent_link(
+                ItemParentLink(item_id=_uuid(item), category_id=self.CATEGORY, sort_index=sort_index)
+            )
+        for category, sort_index in ((3, 0), (5, 0), (4, 1), (900, 0)):
+            repo.save_item_parent_link(
+                ItemParentLink(item_id=self.ITEM, category_id=_uuid(category), sort_index=sort_index)
+            )
+        repo.save_tag(Tag(tag_id=self.TAG, name="hot"))
+        for item in (101, 103, 104, 106):
+            repo.add_item_tag_link(_uuid(item), self.TAG)
+        return repo
+
+    def _item_forms(self) -> list[tuple[UUID | None, UUID | None]]:
+        """Each form of ``list_items_page``, as ``(category_id, tag_id)``."""
+        return [(None, None), (None, self.TAG), (self.CATEGORY, None), (self.CATEGORY, self.TAG)]
+
+    def _category_forms(self) -> list[tuple[UUID | None, UUID | None]]:
+        """Each form of ``list_categories_page``, as ``(parent_category_id, item_id)``."""
+        return [(None, None), (self.PARENT, None), (None, self.ITEM)]
+
+    def test_each_item_form_is_its_listing_cut(self, paged_repo: TaxomeshRepositoryBase) -> None:
+        pages = _pages(paged_repo)
+        for category_id, tag_id in self._item_forms():
+            for enabled in (True, False, None):
+                rows = _items_reference(paged_repo, category_id=category_id, tag_id=tag_id, enabled=enabled)
+                for offset in (0, 1, len(rows) // 2, len(rows), len(rows) + 1):
+                    for limit in (None, 1, 2, len(rows) + 3):
+                        page = pages.list_items_page(
+                            category_id=category_id, tag_id=tag_id, enabled=enabled, offset=offset, limit=limit
+                        )
+                        expected = rows[offset:] if limit is None else rows[offset : offset + limit]
+                        where = f"category_id={category_id}, tag_id={tag_id}, enabled={enabled}"
+                        assert list(page) == expected, f"{where}, offset={offset}, limit={limit}"
+
+    def test_each_category_form_is_its_listing_cut(self, paged_repo: TaxomeshRepositoryBase) -> None:
+        pages = _pages(paged_repo)
+        for parent_id, item_id in self._category_forms():
+            for enabled in (True, False, None):
+                rows = _categories_reference(
+                    paged_repo, parent_category_id=parent_id, item_id=item_id, enabled=enabled
+                )
+                for offset in (0, 1, len(rows) // 2, len(rows), len(rows) + 1):
+                    for limit in (None, 1, 2, len(rows) + 3):
+                        page = pages.list_categories_page(
+                            parent_category_id=parent_id, item_id=item_id, enabled=enabled, offset=offset, limit=limit
+                        )
+                        expected = rows[offset:] if limit is None else rows[offset : offset + limit]
+                        where = f"parent_category_id={parent_id}, item_id={item_id}, enabled={enabled}"
+                        assert list(page) == expected, f"{where}, offset={offset}, limit={limit}"
+
+    def test_the_orders_break_ties_by_identifier(self, paged_repo: TaxomeshRepositoryBase) -> None:
+        pages = _pages(paged_repo)
+        assert [row.item_id for row in pages.list_items_page(category_id=self.CATEGORY, enabled=None)] == [
+            _uuid(102),
+            _uuid(103),
+            _uuid(101),
+            _uuid(104),
+            _uuid(105),
+        ]
+        assert [row.category_id for row in pages.list_categories_page(parent_category_id=self.PARENT)] == [
+            _uuid(2),
+            _uuid(3),
+            _uuid(6),
+        ]
+        assert [row.name for row in pages.list_categories_page()] == ["Banana", "Parent", "Same", "Same", "apple"]
+
+    def test_the_implicit_root_never_takes_a_position(self, paged_repo: TaxomeshRepositoryBase) -> None:
+        pages = _pages(paged_repo)
+        for parent_id, item_id in self._category_forms():
+            listed = pages.list_categories_page(parent_category_id=parent_id, item_id=item_id, enabled=None)
+            assert self.ROOT not in {row.category_id for row in listed}, (parent_id, item_id)
+
+    def test_each_row_comes_once_and_is_a_row(self, paged_repo: TaxomeshRepositoryBase) -> None:
+        pages = _pages(paged_repo)
+        for category_id, tag_id in self._item_forms():
+            items = pages.list_items_page(category_id=category_id, tag_id=tag_id, enabled=None)
+            assert all(isinstance(row, Item) for row in items)
+            assert len({row.item_id for row in items}) == len(items)
+        for parent_id, item_id in self._category_forms():
+            categories = pages.list_categories_page(parent_category_id=parent_id, item_id=item_id, enabled=None)
+            assert all(isinstance(row, Category) for row in categories)
+            assert len({row.category_id for row in categories}) == len(categories)
+
+    def test_very_large_values_give_the_true_answer(self, paged_repo: TaxomeshRepositoryBase) -> None:
+        pages = _pages(paged_repo)
+        every_item = list(pages.list_items_page(enabled=None))
+        every_category = list(pages.list_categories_page(enabled=None))
+        for huge in HUGE:
+            assert list(pages.list_items_page(enabled=None, offset=huge)) == []
+            assert list(pages.list_categories_page(parent_category_id=self.PARENT, offset=huge)) == []
+            assert list(pages.list_items_page(enabled=None, limit=huge)) == every_item
+            assert list(pages.list_items_page(enabled=None, offset=1, limit=huge)) == every_item[1:]
+            assert list(pages.list_categories_page(enabled=None, offset=1, limit=huge)) == every_category[1:]
+
+    def test_a_filter_that_names_no_stored_row_gives_an_empty_page(self, paged_repo: TaxomeshRepositoryBase) -> None:
+        pages = _pages(paged_repo)
+        absent = _uuid(999)
+        assert list(pages.list_items_page(category_id=absent)) == []
+        assert list(pages.list_items_page(tag_id=absent)) == []
+        assert list(pages.list_items_page(category_id=self.CATEGORY, tag_id=absent)) == []
+        assert list(pages.list_categories_page(parent_category_id=absent)) == []
+        assert list(pages.list_categories_page(item_id=absent)) == []

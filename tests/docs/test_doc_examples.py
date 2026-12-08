@@ -38,7 +38,7 @@ RUNNABLE_BLOCKS = {
     "docs/design.md": 3,
     "docs/django-integration.md": 2,
     "docs/http-api-integration.md": 2,
-    "docs/python-api.md": 18,
+    "docs/python-api.md": 19,
     "docs/repositories.md": 1,
 }
 

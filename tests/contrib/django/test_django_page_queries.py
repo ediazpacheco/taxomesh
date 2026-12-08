@@ -1,0 +1,184 @@
+"""A Django page of a listing that SQL can page reads one page of rows, and builds only those.
+
+``DjangoRepository`` implements ``TaxomeshPagedRepositoryBase``. So a page of six listings is one
+query with the filters, ``enabled``, the order and the cut in SQL, after the check of each filter.
+The point of this module is that the cost does not grow with the listing: the same number of
+queries for 50 rows as for 1,000, and at most one page of rows built.
+
+The rows are counted where the adapter builds them, in ``_row``. Every measurement is cold: the
+service's cache is cleared before it.
+"""
+
+from collections import Counter
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+import pytest
+
+django = pytest.importorskip("django", reason="Django is not installed")
+
+from django.db import connection  # noqa: E402
+from django.test.utils import CaptureQueriesContext  # noqa: E402
+
+from taxomesh.adapters.repositories import django_repository  # noqa: E402
+from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
+from taxomesh.application.service import TaxomeshService  # noqa: E402
+from taxomesh.domain.models import Category, Item  # noqa: E402
+from taxomesh.domain.models.base import ModelBase  # noqa: E402
+from taxomesh.ports.repository import TaxomeshPagedRepositoryBase  # noqa: E402
+
+if TYPE_CHECKING:
+    from django.db.models import Model
+
+pytestmark = pytest.mark.django_db
+
+# Two sizes far enough apart that any per-row term is unmissable.
+CORPUS_SIZES = (50, 1000)
+
+# The rows of one page.
+PAGE = 25
+
+
+@dataclass(frozen=True)
+class Corpus:
+    """A store that holds ``size`` rows in each listing."""
+
+    service: TaxomeshService
+    holder: UUID
+    """A category with ``size`` items placed in it."""
+    tag: UUID
+    """A tag on every second item of ``holder``."""
+    parent: UUID
+    """A category with ``size`` children."""
+    probe: UUID
+    """An item placed in ``size`` categories."""
+    size: int
+
+
+@pytest.fixture(params=CORPUS_SIZES, ids=lambda n: f"n{n}")
+def corpus(request: pytest.FixtureRequest) -> Corpus:
+    """Store the corpus with one ``bulk_create`` per model, so that 1,000 rows cost a few queries."""
+    from taxomesh.contrib.django.models import (  # noqa: PLC0415
+        CategoryModel,
+        CategoryParentLinkModel,
+        ItemModel,
+        ItemParentLinkModel,
+        ItemTagLinkModel,
+        TagModel,
+    )
+
+    size = int(request.param)
+    service = TaxomeshService(repository=DjangoRepository())
+    holder = CategoryModel.objects.create(name=f"holder-{size}")
+    parent = CategoryModel.objects.create(name=f"parent-{size}")
+    tag = TagModel.objects.create(tag_id=uuid4(), name="half")
+    probe = ItemModel.objects.create(name=f"probe-{size}")
+    items = ItemModel.objects.bulk_create(
+        [ItemModel(item_id=uuid4(), name=f"item-{size}-{n:04d}") for n in range(size)]
+    )
+    children = CategoryModel.objects.bulk_create(
+        [CategoryModel(category_id=uuid4(), name=f"child-{size}-{n:04d}") for n in range(size)]
+    )
+    ItemParentLinkModel.objects.bulk_create(
+        [ItemParentLinkModel(item=item, category=holder, sort_index=n) for n, item in enumerate(items)]
+        + [ItemParentLinkModel(item=probe, category=child, sort_index=n) for n, child in enumerate(children)]
+    )
+    CategoryParentLinkModel.objects.bulk_create(
+        [
+            CategoryParentLinkModel(category=child, parent_category=parent, sort_index=n)
+            for n, child in enumerate(children)
+        ]
+    )
+    ItemTagLinkModel.objects.bulk_create([ItemTagLinkModel(item=item, tag=tag) for item in items[::2]])
+    return Corpus(
+        service=service,
+        holder=holder.category_id,
+        tag=tag.tag_id,
+        parent=parent.category_id,
+        probe=probe.item_id,
+        size=size,
+    )
+
+
+@dataclass(frozen=True)
+class SqlListing:
+    """A listing that SQL pages, what one page of it costs, and the rows its filters build."""
+
+    name: str
+    read: Callable[..., Sequence[object]]
+    queries: int
+    row_type: type[ModelBase]
+    filter_rows: int
+
+
+SQL_LISTINGS: list[SqlListing] = [
+    SqlListing("items", lambda c, **page: c.service.items.list(**page), 1, Item, 0),
+    SqlListing("items-category", lambda c, **page: c.service.items.list(category=c.holder, **page), 2, Item, 0),
+    SqlListing(
+        "items-category-tag",
+        lambda c, **page: c.service.items.list(category=c.holder, tag=c.tag, **page),
+        3,
+        Item,
+        0,
+    ),
+    SqlListing("categories", lambda c, **page: c.service.categories.list(**page), 1, Category, 0),
+    SqlListing(
+        "categories-parent", lambda c, **page: c.service.categories.list(parent=c.parent, **page), 2, Category, 1
+    ),
+    SqlListing("categories-item", lambda c, **page: c.service.categories.list(item=c.probe, **page), 2, Category, 0),
+]
+
+
+@contextmanager
+def rows_built() -> Iterator[Counter[str]]:
+    """Count, by type, the rows that the adapter builds inside the block."""
+    built: Counter[str] = Counter()
+    build = django_repository._row
+
+    def counting[R: ModelBase](row_type: type[R], orm_row: "Model") -> R:
+        built[row_type.__name__] += 1
+        return build(row_type, orm_row)
+
+    with patch.object(django_repository, "_row", counting):
+        yield built
+
+
+def test_django_implements_the_extension() -> None:
+    assert isinstance(DjangoRepository(), TaxomeshPagedRepositoryBase)
+
+
+@pytest.mark.parametrize("listing", SQL_LISTINGS, ids=lambda listing: listing.name)
+def test_a_page_reads_and_builds_only_its_rows(corpus: Corpus, listing: SqlListing) -> None:
+    full = listing.read(corpus)
+    offset = len(full) // 2
+    corpus.service._cache.clear()
+
+    with rows_built() as built, CaptureQueriesContext(connection) as queries:
+        page = listing.read(corpus, limit=PAGE, offset=offset)
+
+    assert page == full[offset : offset + PAGE]
+    assert len(page) == min(PAGE, len(full) - offset) > 0
+    assert len(queries.captured_queries) == listing.queries, (
+        f"a page of {listing.name} made {len(queries.captured_queries)} queries for {corpus.size} rows"
+    )
+    assert built[listing.row_type.__name__] <= PAGE + listing.filter_rows
+
+
+def test_an_offset_past_what_sql_stores_reads_no_page(corpus: Corpus) -> None:
+    corpus.service._cache.clear()
+    with CaptureQueriesContext(connection) as unfiltered:
+        assert corpus.service.items.list(offset=2**63) == ()
+    with CaptureQueriesContext(connection) as filtered:
+        assert corpus.service.categories.list(parent=corpus.parent, offset=2**63) == ()
+
+    assert len(unfiltered.captured_queries) == 0
+    assert len(filtered.captured_queries) == 1  # the check of the parent
+
+
+def test_the_parent_and_item_forms_together_raise_value_error() -> None:
+    with pytest.raises(ValueError, match="^Pass parent_category_id or item_id, not both$"):
+        DjangoRepository().list_categories_page(parent_category_id=uuid4(), item_id=uuid4())

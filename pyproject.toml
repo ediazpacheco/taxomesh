@@ -74,6 +74,7 @@ extend-immutable-calls = ["typer.Argument", "typer.Option"]
 "tests/**/*.py" = ["PLR2004"]  # magic-value comparisons are idiomatic in test assertions
 "taxomesh/adapters/cli/main.py" = ["PLR0913"]  # CLI functions intentionally have many options
 "taxomesh/application/collections/*.py" = ["PLR0913"]  # update and search take one keyword per optional field or filter
+"taxomesh/contrib/api/handlers.py" = ["PLR0913"]  # a handler takes the arguments of the member it calls
 "taxomesh/**/migrations/*.py" = ["E501"]  # Django generates long lines in migrations
 
 [tool.mypy]

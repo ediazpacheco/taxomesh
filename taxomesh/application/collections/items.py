@@ -15,10 +15,12 @@ from taxomesh.application.collections.base import (
     _given,
     _in_order,
     _normalise_external_ids,
+    _page,
     _position_among,
     _require_collection,
     _require_enabled,
     _require_limit,
+    _require_offset,
     _require_plain_json,
     _require_sequence,
     _require_text,
@@ -286,8 +288,17 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         recursive: bool = False,
         tag: TagRef | None = None,
         enabled: bool | None = True,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> Sequence[Item]:
         """Return items: every one, or those in a category, or those that have a tag, or both.
+
+        With ``limit`` or ``offset``, the method returns one page: the rows that the same call
+        without them returns, sliced as ``[offset:offset + limit]``. The filters, ``enabled`` and
+        the order apply before the cut. A repository that implements
+        ``TaxomeshPagedRepositoryBase`` reads the page in storage. The recursive listing and the
+        listing filtered by a tag alone are the exceptions: the service makes their order, so it
+        reads their full listing and slices it, as it does on every other backend.
 
         Args:
             category: When it is given, only the items placed directly in this category, ordered
@@ -303,18 +314,24 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 has no sort index. With ``category``, the category's listing keeps its own order
                 and only the items that have the tag. The tag or its identifier.
             enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
+            limit: The most rows that the page holds. ``None`` (the default) is no limit.
+            offset: The position of the first row of the page in the listing. ``0`` (the
+                default) is the first row. A page that starts at or after the end is empty.
 
         Returns:
             The matching items, empty when there are none.
 
         Raises:
             TaxomeshCategoryNotFoundError: If ``category`` is given and names a category that is
-                not stored, or the implicit root. The method checks the category before the tag.
+                not stored, or the implicit root. The method checks the category before the tag,
+                and both before it reads a page, even a page past the end.
             TaxomeshTagNotFoundError: If ``tag`` is given and names a tag that is not stored.
             TaxomeshItemNotFoundError: If a placement or a tag link names an item that is not
                 stored, as when another writer deletes it during the call.
+            TaxomeshValidationError: If ``limit`` is less than 1, or ``offset`` less than 0.
             TypeError: If ``category`` is neither a ``Category`` nor a ``UUID``, ``tag`` neither a
-                ``Tag`` nor a ``UUID``, or ``enabled`` neither a ``bool`` nor ``None``.
+                ``Tag`` nor a ``UUID``, ``enabled`` neither a ``bool`` nor ``None``, ``limit``
+                neither an ``int`` nor ``None``, or ``offset`` not an ``int``.
 
         Example::
 
@@ -322,13 +339,46 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             # the items of Music and of every category under it, each one once
             svc.items.list(category=music, recursive=True, tag=live)
             # the same listing, keeping only the items tagged live
+            svc.items.list(category=music, limit=25, offset=50)
+            # the rows at positions 50 to 74 of svc.items.list(category=music)
         """
         _require_enabled(enabled)
-        return self._listing(
-            None if category is None else category_id_of(category),
-            recursive,
-            None if tag is None else tag_id_of(tag),
-            enabled,
+        if limit is not None:
+            _require_limit(limit)
+        _require_offset(offset)
+        category_id = None if category is None else category_id_of(category)
+        tag_id = None if tag is None else tag_id_of(tag)
+        if limit is None and offset == 0:
+            return self._listing(category_id, recursive, tag_id, enabled)
+        return self._listing_page(category_id, recursive, tag_id, enabled, offset, limit)
+
+    @memoize
+    def _listing_page(
+        self,
+        category_id: UUID | None,
+        recursive: bool,
+        tag_id: UUID | None,
+        enabled: bool | None,
+        offset: int,
+        limit: int | None,
+        /,
+    ) -> Sequence[Item]:
+        """The cached read of one page behind :meth:`list`, keyed by identifiers.
+
+        The repository reads the page when it implements ``TaxomeshPagedRepositoryBase`` and the
+        order of the listing comes from storage: with no category, when no tag filters it; with a
+        category, when it is not recursive. Otherwise the page is a slice of :meth:`_listing`.
+        """
+        pages = self._paged
+        ordered_in_storage = tag_id is None if category_id is None else not recursive
+        if pages is None or not ordered_in_storage:
+            return _page(self._listing(category_id, recursive, tag_id, enabled), offset, limit)
+        if category_id is not None:
+            self._service.categories[category_id]
+        if tag_id is not None:
+            self._service.tags[tag_id]
+        return tuple(
+            pages.list_items_page(category_id=category_id, tag_id=tag_id, enabled=enabled, offset=offset, limit=limit)
         )
 
     @memoize

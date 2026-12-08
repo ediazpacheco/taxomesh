@@ -22,7 +22,7 @@ Dependencies point inward: `adapters → application → domain`.
 | Module | Holds |
 |---|---|
 | `domain/` | The models (`Category`, `Item`, `Tag` and the four links), the read models (`graph.py`, `related.py`, `info.py`), cycle detection (`dag.py`), the per-path drawing walk (`paths.py`), the limits (`constants.py`), and the public types (`refs.py`, `types.py`) |
-| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol` |
+| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and `TaxomeshPagedRepositoryBase`, its optional extension |
 | `application/` | `TaxomeshService`, the three collections under `collections/`, and search |
 | `adapters/repositories/` | `YamlRepository`, `JsonRepository` and `DjangoRepository` |
 | `adapters/cli/` | The `taxomesh` command (Typer); the `cli` extra installs its dependencies |
@@ -56,6 +56,10 @@ backend gets no path argument and that `_config.py` writes no file path.
 - The port, `TaxomeshRepositoryBase`, is a `typing.Protocol`, so a backend inherits nothing. mypy
   checks that a backend has the members of the port. The service checks them with `isinstance` when
   it is built ([Write your own backend](repositories.md#write-your-own-backend)).
+- `TaxomeshPagedRepositoryBase` is an optional extension of the port, a second `Protocol`. A
+  backend that implements it reads one page of a listing in storage. The service reads a page
+  through it when the repository has it, and otherwise slices the full listing. So a backend of the
+  port alone gives the same pages ([Read a page in storage](repositories.md#read-a-page-in-storage)).
 - A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, and a
   listing is `list_*`. No name means one thing on the port and another on the service.
 - `save_category` and `save_item` return the stored row.
@@ -160,7 +164,7 @@ serializer raises that error, so `taxomesh.contrib.api.errors` defines it, besid
 - the seven models: `Category`, `Item`, `Tag` and the four links;
 - the read models: `TaxomeshGraph`, `CategoryNode`, `RelatedItems`, `TaxomeshInfo` and
   `RepositoryInfo`;
-- the storage port, `TaxomeshRepositoryBase`;
+- the storage port, `TaxomeshRepositoryBase`, and its optional extension, `TaxomeshPagedRepositoryBase`;
 - the public types: `ExternalId`, `UnsetType`, `UNSET`, `CategoryRef`, `ItemRef`, `TagRef` and
   `Direction`.
 
@@ -399,7 +403,9 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | The per-service cache | `tests/service/test_service_cache.py`, `tests/utils/test_memoize.py` |
 | A reorder, and an item move, read only the links they order | `tests/service/test_ordering_reads.py` |
 | Category listings prime the cache, item listings do not | `tests/service/test_memoize_priming.py` |
-| The port contract | `tests/adapters/repositories/test_repository_contract.py` |
+| The port contract, and the contract of its extension | `tests/adapters/repositories/test_repository_contract.py` |
+| A page is a slice of its listing | `tests/service/test_list_pages.py` |
+| A Django page builds only its rows | `tests/contrib/django/test_django_page_queries.py` |
 | Cascades on delete | `tests/service/test_delete_cascade.py` |
 | A write's checks and writes are one step | `tests/service/test_concurrent_writes.py`, `tests/contrib/django/test_concurrent_writes.py` |
 | The handlers' names and contracts | `tests/contrib/test_api_handlers.py` |
@@ -408,4 +414,5 @@ Tests enforce the rules listed here, so a change that breaks one of them fails t
 of the behavior behind the names run on every backend. They check the port's `None` on a miss, the
 answer of each `get*` member to an absent key, and what each `enabled` value selects. The port
 contract suite runs on the three adapters and the tests' `InMemoryRepository`, and so does each
-service test that uses the shared `service` fixture.
+service test that uses the shared `service` fixture. Its part on the extension runs on
+`DjangoRepository`, the one adapter that implements it.

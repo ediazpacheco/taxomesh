@@ -532,3 +532,44 @@ class TestItemResidual:
         per_row = 23
         assert counting_service.reads.total == 30
         assert counting_service.reads.total - per_row == 7  # ten items.list calls, seven extra
+
+
+class TestPagesPrimeAsListings:
+    """A category page primes the rows on it, as the listing does. An item page primes nothing."""
+
+    @pytest.mark.parametrize("filtered_by", ["nothing", "parent", "item"])
+    def test_a_category_page_primes_its_rows(self, counting_service: CountedService, filtered_by: str) -> None:
+        svc = counting_service.service
+        parent = svc.categories.create("P")
+        holder = svc.items.create(name="I")
+        for n in range(4):
+            kid = svc.categories.create(f"K{n}")
+            svc.categories.add_parent(kid, parent)
+            svc.items.place_in(holder, kid)
+
+        counting_service.cold()
+        if filtered_by == "parent":
+            page = svc.categories.list(parent=parent, limit=2, offset=1)
+        elif filtered_by == "item":
+            page = svc.categories.list(item=holder, limit=2, offset=1)
+        else:
+            page = svc.categories.list(limit=2, offset=1)
+        counting_service.reads.reset()
+
+        assert len(page) == 2
+        for category in page:
+            assert svc.categories[category] == category
+        assert counting_service.reads.total == 0
+
+    def test_an_item_page_primes_nothing(self, counting_service: CountedService) -> None:
+        svc = counting_service.service
+        holder = svc.categories.create("H")
+        for n in range(4):
+            svc.items.place_in(svc.items.create(name=f"I{n}"), holder)
+
+        counting_service.cold()
+        page = svc.items.list(category=holder, limit=2, offset=1)
+        counting_service.reads.reset()
+
+        assert svc.items[page[0]] == page[0]
+        assert counting_service.reads.total == 1

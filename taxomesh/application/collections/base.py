@@ -19,6 +19,7 @@ from taxomesh.exceptions import (
     TaxomeshNotFoundError,
     TaxomeshValidationError,
 )
+from taxomesh.ports.repository import TaxomeshPagedRepositoryBase
 from taxomesh.utils.memoize import ReadCache
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -239,6 +240,28 @@ def _require_limit(limit: object, /) -> None:
         raise TaxomeshValidationError(f"limit must be ≥ 1, got {limit}")
 
 
+def _require_offset(offset: object, /) -> None:
+    """Refuse a page offset that is not an integer of at least 0.
+
+    The offset is the position of the first row of a page, and the first row is at 0. A float is
+    the wrong type, as it is for ``limit``. ``True`` and ``False`` are the integers 1 and 0, as they
+    are for ``limit``.
+
+    Raises:
+        TypeError: If ``offset`` is not an ``int``.
+        TaxomeshValidationError: If ``offset`` is less than 0.
+    """
+    if not isinstance(offset, int):
+        raise TypeError(f"offset must be an int, not {type(offset).__name__}")
+    if offset < 0:
+        raise TaxomeshValidationError(f"offset must be ≥ 0, got {offset}")
+
+
+def _page[T](rows: Sequence[T], offset: int, limit: int | None, /) -> Sequence[T]:
+    """Return the page of a listing: ``rows[offset:offset + limit]``, or ``rows[offset:]`` with no limit."""
+    return rows[offset:] if limit is None else rows[offset : offset + limit]
+
+
 def _given(fields: Mapping[str, object], /) -> dict[str, object]:
     """Return the fields an update was given a value for.
 
@@ -418,10 +441,17 @@ class EntityCollectionBase[T, K](ABC):
                 ``repository``, which a service never replaces, and reaches storage through it.
             cache: The service's cache, which holds this collection's memoized reads and which
                 a write through this collection clears.
+
+        The collection also keeps the repository as ``_paged`` when it implements
+        ``TaxomeshPagedRepositoryBase``, and ``None`` otherwise. It checks once, here, so a
+        listing does not check at each call.
         """
         self._service = service
         self._repo = service.repository
         self._cache = cache
+        self._paged: TaxomeshPagedRepositoryBase | None = (
+            self._repo if isinstance(self._repo, TaxomeshPagedRepositoryBase) else None
+        )
 
     def __repr__(self) -> str:
         """Return the expression that reaches this collection, and read no storage.

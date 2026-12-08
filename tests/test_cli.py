@@ -11,7 +11,7 @@ import pytest
 import typer.main
 import typer.testing
 
-from taxomesh import TaxomeshService
+from taxomesh import Category, TaxomeshService
 from taxomesh.adapters.cli.config import BuildResult, build
 from taxomesh.adapters.cli.main import app
 from taxomesh.application.collections.categories import CategoryCollection
@@ -1474,3 +1474,73 @@ def test_update_reports_an_unknown_row(group: str) -> None:
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, [group, "update", str(uuid4()), "--name", "x"])
     assert result.exit_code == 1
+
+
+# ---------------------------------------------------------------------------
+# Pages of item list and category list
+# ---------------------------------------------------------------------------
+
+
+def _paged_store() -> tuple[InMemoryRepository, TaxomeshService, Category]:
+    """A store with five categories under one parent, the shelf, and five items placed in the shelf."""
+    repo = InMemoryRepository()
+    svc = _svc_with_repo(repo)
+    shelf = svc.categories.create(name="Shelf")
+    for n in range(5):
+        svc.categories.add_parent(svc.categories.create(name=f"Child {n}"), shelf)
+        svc.items.place_in(svc.items.create(name=f"Item {n}"), shelf, sort_index=n)
+    return repo, svc, shelf
+
+
+@pytest.mark.parametrize(("command", "title"), [("item", "Items"), ("category", "Categories")])
+def test_list_prints_one_page_in_the_listing_format(command: str, title: str) -> None:
+    repo, svc, _ = _paged_store()
+    page = (svc.items.list if command == "item" else svc.categories.list)(limit=2, offset=1)
+    with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
+        result = runner.invoke(app, [command, "list", "--limit", "2", "--offset", "1"])
+    assert result.exit_code == 0
+    assert result.output.splitlines() == [f"--- {title} ---", *(str(row) for row in page), "--- Total: 2 ---"]
+
+
+def test_item_list_pages_a_category() -> None:
+    repo, svc, shelf = _paged_store()
+    page = svc.items.list(category=shelf, limit=3, offset=2)
+    with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
+        result = runner.invoke(
+            app, ["item", "list", "--category-id", str(shelf.category_id), "--limit", "3", "--offset", "2"]
+        )
+    assert result.exit_code == 0
+    assert result.output.splitlines() == ["--- Items ---", *(str(row) for row in page), "--- Total: 3 ---"]
+
+
+def test_category_list_past_the_end_prints_no_row() -> None:
+    repo, _, _ = _paged_store()
+    with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
+        result = runner.invoke(app, ["category", "list", "--offset", "100"])
+    assert result.exit_code == 0
+    assert result.output.splitlines() == ["--- Categories ---", "--- Total: 0 ---"]
+
+
+@pytest.mark.parametrize("command", ["item", "category"])
+@pytest.mark.parametrize(
+    ("option", "message"),
+    [(["--limit", "0"], "limit must be ≥ 1, got 0"), (["--offset", "-1"], "offset must be ≥ 0, got -1")],
+    ids=["limit-0", "offset-minus-1"],
+)
+def test_list_refuses_a_page_out_of_range_with_the_services_message(
+    command: str, option: list[str], message: str
+) -> None:
+    repo, _, _ = _paged_store()
+    with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
+        result = runner.invoke(app, [command, "list", *option])
+    assert result.exit_code == 1
+    assert message in result.stderr
+
+
+@pytest.mark.parametrize("command", ["item", "category"])
+def test_list_refuses_a_limit_that_is_not_an_integer(command: str) -> None:
+    repo, _, _ = _paged_store()
+    with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
+        result = runner.invoke(app, [command, "list", "--limit", "abc"])
+    assert result.exit_code == 2
+    assert "integer" in result.output, "the error must say what --limit takes: an unknown option also exits 2"

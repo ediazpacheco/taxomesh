@@ -4,6 +4,10 @@
 compatible signatures, is a repository. It does not need to inherit from the port. The type checker
 mypy checks that a class has the members of the port. ``TaxomeshService`` checks, with
 ``isinstance``, that the repository it is given has them.
+
+``TaxomeshPagedRepositoryBase`` is an optional extension of the port, a second ``Protocol``. A
+backend implements it, beside the port, when it can read one page of a listing in storage. The port
+does not require it.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -853,5 +857,115 @@ class TaxomeshRepositoryBase(Protocol):
 
         Raises:
             TaxomeshRepositoryError: On storage failure. Nothing is written.
+        """
+        ...
+
+
+@runtime_checkable
+class TaxomeshPagedRepositoryBase(Protocol):
+    """The optional members that read one page of a listing in storage.
+
+    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
+    require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
+
+    The service checks the repository with ``isinstance`` once, when it builds its collections. It
+    calls a member below only for a call that gives a page, ``limit`` or ``offset``, and only for a
+    listing whose order comes from storage. The recursive item listing and the item listing filtered
+    by a tag alone have an order that the service makes, so the service never calls a member for
+    them. For every other page, and on a backend without this extension, the service reads the full
+    listing and slices it.
+
+    The service checks that each filter names a stored entity before the call. It passes only an
+    ``offset`` that is an ``int`` of at least 0, and a ``limit`` that is ``None`` or an ``int`` of at
+    least 1.
+
+    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
+    So pass a class that forwards these members that way to ``TaxomeshPagedRepositoryBase.register``.
+    """
+
+    def list_items_page(
+        self,
+        *,
+        category_id: UUID | None = None,
+        tag_id: UUID | None = None,
+        enabled: bool | None = True,
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> Sequence[Item]:
+        """Return one page of the stored items: the filters and ``enabled`` first, then the order, then the cut.
+
+        The rows and their order depend on the filters:
+
+        - With no filter, the rows of ``list_items(enabled=enabled)``, ordered by
+          ``(name ASC, item_id ASC)``.
+        - With ``tag_id`` alone, the same rows and order, keeping only the items that have the tag.
+        - With ``category_id``, the items placed in that category that ``enabled`` keeps, ordered by
+          the ``(sort_index ASC, item_id ASC)`` of their placements. With ``tag_id`` too, only the
+          items that have the tag.
+
+        Then the member cuts the rows: ``rows[offset:offset + limit]``, or ``rows[offset:]`` when
+        ``limit`` is ``None``. An item comes at most once.
+
+        Args:
+            category_id: When given, only the items placed in this category.
+            tag_id: When given, only the items that have this tag.
+            enabled: ``True`` (the default) returns only the enabled items, ``False`` only the
+                disabled ones, and ``None`` all of them.
+            offset: The position of the first row of the page. Any ``int`` from 0 is accepted. A
+                page that starts at or after the end is empty, also for a value larger than any
+                store holds.
+            limit: The most rows that the page holds. ``None`` (the default) is no limit.
+
+        Returns:
+            The items of the page, in order. Empty when the page starts at or after the end, or when
+            a filter names no stored entity.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+    def list_categories_page(
+        self,
+        *,
+        parent_category_id: UUID | None = None,
+        item_id: UUID | None = None,
+        enabled: bool | None = True,
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> Sequence[Category]:
+        """Return one page of the stored categories: the filter and ``enabled`` first, then the order, then the cut.
+
+        The rows and their order depend on the filter:
+
+        - With no filter, the rows of ``list_categories(enabled=enabled)``, ordered by
+          ``(name ASC, category_id ASC)``.
+        - With ``parent_category_id``, the children of that parent that ``enabled`` keeps, ordered
+          by the ``(sort_index ASC, category_id ASC)`` of their parent links.
+        - With ``item_id``, the categories that the item is placed in that ``enabled`` keeps,
+          ordered by the ``(sort_index ASC, category_id ASC)`` of its placements.
+
+        The implicit root, the ``Category`` named ``__root__``, is never in a page and never takes a
+        position. Then the member cuts the rows: ``rows[offset:offset + limit]``, or
+        ``rows[offset:]`` when ``limit`` is ``None``. A category comes at most once.
+
+        The service never passes both filters. A backend may raise ``ValueError`` for that call.
+
+        Args:
+            parent_category_id: When given, only the children of this parent.
+            item_id: When given, only the categories that this item is placed in.
+            enabled: ``True`` (the default) returns only the enabled categories, ``False`` only the
+                disabled ones, and ``None`` all of them.
+            offset: The position of the first row of the page. Any ``int`` from 0 is accepted. A
+                page that starts at or after the end is empty, also for a value larger than any
+                store holds.
+            limit: The most rows that the page holds. ``None`` (the default) is no limit.
+
+        Returns:
+            The categories of the page, in order. Empty when the page starts at or after the end, or
+            when the filter names no stored entity.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
         """
         ...

@@ -14,10 +14,12 @@ from taxomesh.application.collections.base import (
     _given,
     _in_order,
     _normalise_external_ids,
+    _page,
     _position_among,
     _require_collection,
     _require_enabled,
     _require_limit,
+    _require_offset,
     _require_plain_json,
     _require_sequence,
     _require_text,
@@ -360,8 +362,17 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         parent: CategoryRef | None = None,
         item: ItemRef | None = None,
         enabled: bool | None = True,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> Sequence[Category]:
         """Return categories: every one, or the children of a parent, or those an item is placed in.
+
+        With ``limit`` or ``offset``, the method returns one page: the rows that the same call
+        without them returns, sliced as ``[offset:offset + limit]``. The filters, ``enabled`` and
+        the order apply before the cut. A repository that implements
+        ``TaxomeshPagedRepositoryBase`` reads the page in storage, and the method primes the rows
+        of the page. On any other backend, the method reads the full listing, primes it, and
+        slices it.
 
         The method primes each row into the cache of single rows, whatever the filter. So a
         category returned here costs no read at its next check through that cache. Subscript,
@@ -380,6 +391,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             item: When given, the categories this item is placed in, ordered by the sort index
                 of each placement. The item or its identifier.
             enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
+            limit: The most rows that the page holds. ``None`` (the default) is no limit.
+            offset: The position of the first row of the page in the listing. ``0`` (the
+                default) is the first row. A page that starts at or after the end is empty.
 
         Returns:
             The matching categories, empty when there are none. With neither ``parent`` nor
@@ -389,25 +403,61 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         Raises:
             TaxomeshValidationError: If both ``parent`` and ``item`` are given. They need
                 different reads, so the method cannot apply both. To apply only one, with no
-                error, would ignore an argument that the caller gave.
+                error, would ignore an argument that the caller gave. Also if ``limit`` is less
+                than 1, or ``offset`` less than 0.
             TaxomeshCategoryNotFoundError: If ``parent`` is given and names a category that is not
-                stored, or the implicit root. Also if a parent link or a placement names a category
-                that is not stored, as when another writer deletes it during the call.
-            TaxomeshItemNotFoundError: If ``item`` is given and names an item that is not stored.
+                stored, or the implicit root, even for a page past the end. Also if a parent link or
+                a placement names a category that is not stored, as when another writer deletes it
+                during the call.
+            TaxomeshItemNotFoundError: If ``item`` is given and names an item that is not stored,
+                even for a page past the end.
             TypeError: If ``parent`` is neither a ``Category`` nor a ``UUID``, ``item`` neither an
-                ``Item`` nor a ``UUID``, or ``enabled`` neither a ``bool`` nor ``None``.
+                ``Item`` nor a ``UUID``, ``enabled`` neither a ``bool`` nor ``None``, ``limit``
+                neither an ``int`` nor ``None``, or ``offset`` not an ``int``.
 
         Note:
             The method never returns the implicit root, with any filter. Every member treats its
-            identifier as that of a category that is not stored (:meth:`_is_root`). :meth:`roots`
-            lists the top level.
+            identifier as that of a category that is not stored (:meth:`_is_root`), so the root
+            never takes a position in a page. :meth:`roots` lists the top level.
         """
         _require_enabled(enabled)
+        if limit is not None:
+            _require_limit(limit)
+        _require_offset(offset)
         parent_id = None if parent is None else category_id_of(parent)
         item_id = None if item is None else item_id_of(item)
         if parent_id is not None and item_id is not None:
             raise TaxomeshValidationError("Pass parent or item, not both")
-        return self._listing(parent_id, item_id, enabled)
+        if limit is None and offset == 0:
+            return self._listing(parent_id, item_id, enabled)
+        return self._listing_page(parent_id, item_id, enabled, offset, limit)
+
+    @memoize
+    def _listing_page(
+        self, parent_id: UUID | None, item_id: UUID | None, enabled: bool | None, offset: int, limit: int | None, /
+    ) -> Sequence[Category]:
+        """The cached read of one page behind :meth:`list`, keyed by identifiers.
+
+        The repository reads the page when it implements ``TaxomeshPagedRepositoryBase``, and the
+        method primes each row of the page, as :meth:`_listing` primes each row that it reads.
+        Otherwise the page is a slice of :meth:`_listing`.
+        """
+        pages = self._paged
+        if pages is None:
+            return _page(self._listing(parent_id, item_id, enabled), offset, limit)
+        if item_id is not None:
+            self._service.items[item_id]
+        elif parent_id is not None:
+            self[parent_id]
+        rows = tuple(
+            pages.list_categories_page(
+                parent_category_id=parent_id, item_id=item_id, enabled=enabled, offset=offset, limit=limit
+            )
+        )
+        accessor = self._lookup
+        for row in rows:
+            accessor.prime(row, row.category_id)
+        return rows
 
     @memoize
     def _listing(self, parent_id: UUID | None, item_id: UUID | None, enabled: bool | None, /) -> Sequence[Category]:

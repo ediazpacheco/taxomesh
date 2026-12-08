@@ -54,6 +54,10 @@ if TYPE_CHECKING:
 DEFAULT_DJANGO_USING: Final[str] = "default"
 DJANGO_REPO_TYPE: Final[str] = "django"
 
+# The largest LIMIT or OFFSET that SQLite and PostgreSQL store: a signed 64-bit integer. No table
+# holds that many rows, so a larger offset is past the end, and a larger limit is no limit.
+MAX_SQL_INTEGER: Final[int] = 2**63 - 1
+
 
 def django_import_error(exc: ImportError) -> TaxomeshRepositoryError:
     """Return the error for an ``ImportError`` that setting up Django raised: Django, or its settings module.
@@ -115,6 +119,29 @@ def _unique_key_failure(
 def _row[R: ModelBase](row_type: type[R], orm_row: "Model") -> R:
     """Return the ``row_type`` row that ``orm_row`` holds: each field comes from the attribute of its name."""
     return row_type.model_validate(orm_row, from_attributes=True)
+
+
+def _page_slice(offset: int, limit: int | None) -> slice | None:
+    """Return the slice of a page that SQL can store, or ``None`` for a page past what any table holds."""
+    if offset > MAX_SQL_INTEGER:
+        return None
+    if limit is None or offset + limit > MAX_SQL_INTEGER:
+        return slice(offset, None)
+    return slice(offset, offset + limit)
+
+
+def _rows_of_links[M: "Model", R: ModelBase](
+    links: "QuerySet[M]", end: str, row_type: type[R], *, enabled: bool | None, cut: slice
+) -> list[R]:
+    """Return the rows at the ``end`` of these links that ``enabled`` keeps, by sort index and identifier, cut.
+
+    One query reads the links and their rows together. A link is unique for its two ends, so no row
+    comes twice.
+    """
+    links = links.select_related(end)
+    if enabled is not None:
+        links = links.filter(**{f"{end}__enabled": enabled})
+    return [_row(row_type, getattr(link, end)) for link in links.order_by("sort_index", f"{end}_id")[cut]]
 
 
 class DjangoRepository:
@@ -1127,6 +1154,109 @@ class DjangoRepository:
         return self._delete(
             self._relations, source_item_id=source_item_id, target_item_id=target_item_id, relation_type=relation_type
         )
+
+    # ------------------------------------------------------------------
+    # Pages: TaxomeshPagedRepositoryBase
+    # ------------------------------------------------------------------
+
+    def list_items_page(
+        self,
+        *,
+        category_id: UUID | None = None,
+        tag_id: UUID | None = None,
+        enabled: bool | None = True,
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> list[Item]:
+        """Return one page of the stored items, read in one query.
+
+        The filters, ``enabled``, the order and the cut are part of the query, so the method builds
+        only the rows of the page.
+
+        Args:
+            category_id: When given, only the items placed in this category, ordered by
+                ``(sort_index ASC, item_id ASC)`` of their placements.
+            tag_id: When given, only the items that have this tag.
+            enabled: ``True`` (the default) returns only the enabled items, ``False`` only the
+                disabled ones, and ``None`` all of them.
+            offset: The position of the first row of the page. An offset above
+                ``MAX_SQL_INTEGER`` returns ``[]`` with no query.
+            limit: The most rows that the page holds. ``None`` (the default), or a page that ends
+                past ``MAX_SQL_INTEGER``, reads to the end.
+
+        Returns:
+            The items of the page. Without ``category_id``, ordered by ``(name ASC, item_id ASC)``.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        cut = _page_slice(offset, limit)
+        if cut is None:
+            return []
+        with _storage_errors():
+            if category_id is not None:
+                placements = self._placements.filter(category_id=category_id)
+                if tag_id is not None:
+                    placements = placements.filter(item__tag_links__tag_id=tag_id)
+                return _rows_of_links(placements, "item", Item, enabled=enabled, cut=cut)
+            items = self._items.all()
+            if enabled is not None:
+                items = items.filter(enabled=enabled)
+            if tag_id is not None:
+                items = items.filter(tag_links__tag_id=tag_id)
+            return [_row(Item, row) for row in items.order_by("name", "item_id")[cut]]
+
+    def list_categories_page(
+        self,
+        *,
+        parent_category_id: UUID | None = None,
+        item_id: UUID | None = None,
+        enabled: bool | None = True,
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> list[Category]:
+        """Return one page of the stored categories, without the implicit root, read in one query.
+
+        The filter, ``enabled``, the order and the cut are part of the query, so the method builds
+        only the rows of the page. The implicit root is left out by its name, as the admin leaves
+        it out.
+
+        Args:
+            parent_category_id: When given, only the children of this parent, ordered by
+                ``(sort_index ASC, category_id ASC)`` of their parent links.
+            item_id: When given, only the categories this item is placed in, ordered by
+                ``(sort_index ASC, category_id ASC)`` of its placements.
+            enabled: ``True`` (the default) returns only the enabled categories, ``False`` only the
+                disabled ones, and ``None`` all of them.
+            offset: The position of the first row of the page. An offset above
+                ``MAX_SQL_INTEGER`` returns ``[]`` with no query.
+            limit: The most rows that the page holds. ``None`` (the default), or a page that ends
+                past ``MAX_SQL_INTEGER``, reads to the end.
+
+        Returns:
+            The categories of the page. With no filter, ordered by ``(name ASC, category_id ASC)``.
+
+        Raises:
+            ValueError: If both ``parent_category_id`` and ``item_id`` are given.
+            TaxomeshRepositoryError: On a database error.
+        """
+        if parent_category_id is not None and item_id is not None:
+            raise ValueError("Pass parent_category_id or item_id, not both")
+        cut = _page_slice(offset, limit)
+        if cut is None:
+            return []
+        with _storage_errors():
+            if parent_category_id is not None:
+                children = self._parent_links.filter(parent_category_id=parent_category_id)
+                children = children.exclude(category__name=ROOT_CATEGORY_NAME)
+                return _rows_of_links(children, "category", Category, enabled=enabled, cut=cut)
+            if item_id is not None:
+                placements = self._placements.filter(item_id=item_id).exclude(category__name=ROOT_CATEGORY_NAME)
+                return _rows_of_links(placements, "category", Category, enabled=enabled, cut=cut)
+            categories = self._categories.exclude(name=ROOT_CATEGORY_NAME)
+            if enabled is not None:
+                categories = categories.filter(enabled=enabled)
+            return [_row(Category, row) for row in categories.order_by("name", "category_id")[cut]]
 
     # ------------------------------------------------------------------
     # Members for Django only, outside the port

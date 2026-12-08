@@ -230,6 +230,42 @@ assert [c.name for c in svc.categories.roots()] == ["Music"]
 assert [n.category.name for n in svc.graph().roots] == ["Music"]
 ```
 
+## Pages
+
+`items.list` and `categories.list` take two more keyword-only parameters, `limit` and `offset`. A
+page is the listing that the same call returns without them, sliced: `full[offset:offset + limit]`.
+
+- `limit` is the most rows that the page holds: `None` (the default), which is no limit, or an
+  `int` from 1. `offset` is the position of the first row: an `int` from 0, by default 0.
+- The filters, `enabled` and the order apply before the cut. The recursive listing removes a
+  repeated item first, and the implicit root never takes a position.
+- A page that starts at or after the end is `()`. A filter that names an entity that is not stored
+  still raises its not-found error.
+- A `limit` or an `offset` of the wrong type raises `TypeError`. A `limit` below 1 or an `offset`
+  below 0 raises `TaxomeshValidationError`. `True` and `False` are the integers 1 and 0.
+- Each order ends in an identifier, so no two rows tie. While the store does not change, the pages
+  of a listing hold each row once. A write between two reads, through this service or another
+  writer, can move a row across the cut, so a page can skip or repeat a row. A page within
+  `cache_ttl` can come from the cache.
+
+| Backend | Storage reads of one page |
+|---|---|
+| Django | One page query, after one lookup for each filter that the cache does not hold: 1 to 3 queries at any size. The recursive listing and `items.list(tag=…)` without `category` read their full listing, then slice it, because the service makes their order. |
+| YAML, JSON, a backend of your own | The reads of the full listing, then the slice. A YAML or JSON store is in memory, so a page costs what the full listing costs. A backend of your own can [read a page in storage](repositories.md#read-a-page-in-storage). |
+
+```python
+page = svc.items.list(category=jazz, limit=1, offset=1)
+assert page == svc.items.list(category=jazz)[1:2]
+assert [i.name for i in page] == ["Giant Steps"]
+assert svc.categories.list(parent=music, offset=10) == ()  # past the end: empty, no error
+try:
+    svc.items.list(limit=0)
+except ValueError:  # TaxomeshValidationError
+    pass
+else:
+    raise AssertionError("limit=0 is refused")
+```
+
 ---
 
 ## `svc.categories`
@@ -243,7 +279,7 @@ assert [n.category.name for n in svc.graph().roots] == ["Music"]
 | `get_by_external_id(external_id, /)` | `Category \| None` | The category with that external id |
 | `get_many(categories, /, *, enabled=None)` | `Mapping[UUID, Category]` | The categories found, in one read |
 | `get_many_by_external_id(external_ids, /, *, enabled=None)` | `Mapping[str, Category]` | The same, keyed by stored external id |
-| `list(*, parent=None, item=None, enabled=True)` | `Sequence[Category]` | Every enabled category, at every level; or a parent's children; or an item's categories |
+| `list(*, parent=None, item=None, enabled=True, limit=None, offset=0)` | `Sequence[Category]` | Every enabled category, at every level; or a parent's children; or an item's categories |
 | `roots(*, enabled=True)` | `Sequence[Category]` | The top level |
 | `search(query, *, limit=20, parent=None, enabled=True, fuzzy=True)` | `Sequence[Category]` | Ranked matches: see [Search](#search) |
 | `add_parent(category, parent, *, sort_index=None)` | `CategoryParentLink` | Adds a parent, keeping the others |
@@ -399,7 +435,7 @@ else:
 | `get_by_external_id(external_id, /)` | `Item \| None` | The item with that external id |
 | `get_many(items, /, *, enabled=None)` | `Mapping[UUID, Item]` | The items found, in one read |
 | `get_many_by_external_id(external_ids, /, *, enabled=None)` | `Mapping[str, Item]` | The same, keyed by stored external id |
-| `list(*, category=None, recursive=False, tag=None, enabled=True)` | `Sequence[Item]` | Every enabled item; or a category's; or a tag's; or both |
+| `list(*, category=None, recursive=False, tag=None, enabled=True, limit=None, offset=0)` | `Sequence[Item]` | Every enabled item; or a category's; or a tag's; or both |
 | `search(query, *, limit=20, category=None, recursive=False, enabled=True, fuzzy=True)` | `Sequence[Item]` | Ranked matches: see [Search](#search) |
 | `place_in(item, category, *, sort_index=None)` | `ItemParentLink` | Places it in a category, or sets the sort index of that placement |
 | `remove_from(item, category)` | `None` | Removes one placement |

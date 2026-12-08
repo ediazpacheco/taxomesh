@@ -22,6 +22,8 @@ arguments are typed as its member's are, so parse what arrives as text: a query 
 `enabled="true"` is a `TypeError`, not a filter. The search schemas parse text:
 `SearchItemsRequest(query="blue", enabled="false", limit="5")` holds `False` and `5`. Over HTTP
 only, `query` is at most `MAX_SEARCH_QUERY_LENGTH` (500) characters (`taxomesh.domain.constants`).
+`categories_list` and `items_list` take `limit` and `offset`, and return one page as a list, with no
+total: a client has read the last page when a page holds fewer than `limit` rows.
 
 ```python
 from pathlib import Path
@@ -44,6 +46,7 @@ handlers.items_tag(service, item.item_id, tag_id=live.tag_id)
 assert {c.name for c in handlers.categories_list(service)} == {"Music", "Jazz"}
 assert [c.name for c in handlers.categories_roots(service)] == ["Music"]
 assert [i.name for i in handlers.items_list(service, category_id=music.category_id, recursive=True)] == ["Kind of Blue"]
+assert [c.name for c in handlers.categories_list(service, limit=1, offset=1)] == ["Music"]  # one page
 assert [t.name for t in handlers.tags_list(service, item_id=item.item_id)] == ["live"]
 
 # A lookup answers None on a miss.
