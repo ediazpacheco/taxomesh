@@ -27,8 +27,8 @@ lower values come first within that category.
 | An article appears in several editorial collections | One item with a placement and an order in each category |
 | A recording is a cover of another recording | A directed item-to-item relation named `covers` |
 
-Your system keeps the records, such as products, articles or tracks. A taxomesh item or category
-stands for a record through its `external_id`. For a flat list or a single-parent tree, a simpler
+An item or category can stand for one of your records, such as a product, article or track,
+through its optional `external_id`. For a flat list or a single-parent tree, a simpler
 structure may be enough.
 
 ## Installation
@@ -141,7 +141,8 @@ Use the Django backend when processes share a taxonomy or writes need to roll ba
 
 ## Used in production
 
-[LetrasTango](https://letrastango.com/contacto/) uses the Django backend to organize tango works and artists.
+[LetrasTango](https://letrastango.com/contacto/) is a project by the same author.
+It uses the Django backend to organize tango works and artists.
 It keeps editorial content in its own models, linked through `external_id`.
 Named relations such as `lyrics_by`, `music_by` and `interpreter_by` supply credits and related-work lists.
 LetrasTango reads relations in batches to find works by the same creators and to add artist names
@@ -149,7 +150,6 @@ to its search index. Fuzzy search supplies candidates for search and autocomplet
 LetrasTango applies its own ranking.
 Category placements supply curated sections, such as the home page's essential artists.
 The site's artist-graph visualization is also implemented by LetrasTango.
-Both projects have the same author. This use is not independent validation.
 
 ## Documentation
 
