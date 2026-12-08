@@ -31,6 +31,7 @@ from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
     CategoryParentLinkModel,
     ItemParentLinkModel,
+    _implicit_root,
 )
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 from taxomesh.domain.models import Category, CategoryParentLink, ItemParentLink  # noqa: E402
@@ -170,6 +171,33 @@ class TestTheMigrationStoresOneRoot:
         assert CategoryModel.objects.get(pk=FIRST_ROOT).name == ROOT_CATEGORY_NAME.upper()
         assert set(_parents(namesake)) == {SECOND_ROOT}
         assert set(_parents(loose)) == {SECOND_ROOT}
+
+    def test_a_root_that_the_old_0011_put_under_a_namesake_is_detached(self) -> None:
+        """Run from the state that the ``0011`` of 1.0.0 to 1.0.3 could leave, the migration leaves no cycle.
+
+        Under a collation without case, that ``0011`` took ``__ROOT__``, the lower key, for the root,
+        and linked under it each category with no parent, the real root included. The migration then
+        takes the real root by its exact name. The root is nobody's child, so its link goes.
+        """
+        repository = _without_a_root()
+        namesake = repository.save_category(Category(category_id=FIRST_ROOT, name=ROOT_CATEGORY_NAME.upper()))
+        root = repository.save_category(Category(category_id=SECOND_ROOT, name=ROOT_CATEGORY_NAME))
+        loose = repository.save_category(Category(name="Loose"))
+        for child in (root, loose):
+            repository.save_category_parent_link(
+                CategoryParentLink(category_id=child.category_id, parent_category_id=FIRST_ROOT, sort_index=0)
+            )
+
+        with _names_compared_without_case():
+            _forward()
+
+        assert _roots() == [SECOND_ROOT]
+        assert _parents(root) == {}
+        assert set(_parents(namesake)) == {SECOND_ROOT}
+        assert list(CategoryModel.objects.filter(_implicit_root()).values_list("pk", flat=True)) == [SECOND_ROOT]
+        later = TaxomeshService(DjangoRepository(), cache_ttl=0)
+        assert later.categories.list(enabled=None, limit=100) == later.categories.list(enabled=None)
+        assert ROOT_CATEGORY_NAME not in {category.name for category in later.categories.list(enabled=None, limit=100)}
 
 
 class TestTheMigrationFile:
