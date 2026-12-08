@@ -13,7 +13,7 @@ from taxomesh.application.collections.categories import CategoryCollection
 from taxomesh.application.collections.items import ItemCollection
 from taxomesh.application.collections.tags import TagCollection
 from taxomesh.application.service import TaxomeshService
-from taxomesh.contrib.api import handlers
+from taxomesh.contrib.api import handlers, serializers
 from taxomesh.contrib.api.errors import to_tuple
 from taxomesh.contrib.api.schemas import (
     AddCategoryParentRequest,
@@ -34,6 +34,7 @@ from taxomesh.exceptions import (
     TaxomeshExternalIdConflictError,
     TaxomeshItemNotFoundError,
     TaxomeshTagNotFoundError,
+    TaxomeshValidationError,
     TaxomeshVersionConflictError,
 )
 
@@ -988,3 +989,52 @@ class TestHandlerNames:
         """A lookup handler's return annotation admits ``None``: a miss is not an error."""
         returns = inspect.signature(_HANDLERS[name], eval_str=True).return_annotation
         assert type(None) in get_args(returns), f"{name} returns {returns}, which cannot be None"
+
+
+# ---------------------------------------------------------------------------
+# Pages of the two listing handlers
+# ---------------------------------------------------------------------------
+
+
+class TestListingPages:
+    """``categories_list`` and ``items_list`` pass ``limit`` and ``offset`` to the service, in today's form."""
+
+    @pytest.fixture
+    def shelf(self, service: TaxomeshService) -> Category:
+        """A category with five children and five items placed in it."""
+        shelf = service.categories.create(name="Shelf")
+        for n in range(5):
+            service.categories.add_parent(service.categories.create(name=f"Child {n}"), shelf)
+            service.items.place_in(service.items.create(name=f"Item {n}"), shelf, sort_index=n)
+        return shelf
+
+    def test_items_list_returns_the_services_page(self, service: TaxomeshService, shelf: Category) -> None:
+        assert handlers.items_list(service, limit=2, offset=1) == service.items.list(limit=2, offset=1)
+        page = handlers.items_list(service, category_id=shelf.category_id, limit=2, offset=1)
+        assert page == service.items.list(category=shelf, limit=2, offset=1)
+        full = handlers.items_list(service, category_id=shelf.category_id)
+        assert serializers.items_to_list(page) == serializers.items_to_list(full)[1:3]
+
+    def test_categories_list_returns_the_services_page(self, service: TaxomeshService, shelf: Category) -> None:
+        assert handlers.categories_list(service, offset=2) == service.categories.list(offset=2)
+        page = handlers.categories_list(service, parent_id=shelf.category_id, limit=2, offset=1)
+        assert page == service.categories.list(parent=shelf, limit=2, offset=1)
+        full = handlers.categories_list(service, parent_id=shelf.category_id)
+        assert serializers.categories_to_list(page) == serializers.categories_to_list(full)[1:3]
+
+    @pytest.mark.parametrize(("limit", "offset"), [(0, 0), (None, -1)], ids=["limit-0", "offset-minus-1"])
+    def test_a_refused_page_maps_to_422(self, service: TaxomeshService, limit: int | None, offset: int) -> None:
+        for call in (
+            lambda: handlers.items_list(service, limit=limit, offset=offset),
+            lambda: handlers.categories_list(service, limit=limit, offset=offset),
+        ):
+            with pytest.raises(TaxomeshValidationError) as raised:
+                call()
+            assert to_tuple(raised.value)[0] == 422
+
+    def test_a_wrong_address_maps_to_404_even_past_the_end(self, service: TaxomeshService) -> None:
+        with pytest.raises(TaxomeshCategoryNotFoundError) as category:
+            handlers.items_list(service, category_id=uuid4(), offset=10**6)
+        with pytest.raises(TaxomeshItemNotFoundError) as item:
+            handlers.categories_list(service, item_id=uuid4(), limit=1)
+        assert (to_tuple(category.value)[0], to_tuple(item.value)[0]) == (404, 404)

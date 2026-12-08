@@ -30,6 +30,10 @@ def test_nothing_that_a_rolled_back_transaction_read_is_served_afterwards(held: 
     assert after == {"by external id": False, "item": False, "category": False, "listed": [], "found": []}
 
 
+def test_a_page_read_inside_a_rolled_back_transaction_is_not_served_afterwards(held: Printed) -> None:
+    assert held["paged rollback"] == {"inside": ["Paged phantom"], "after": []}
+
+
 def test_another_thread_never_reads_a_row_that_is_not_committed(held: Printed) -> None:
     assert held["uncommitted"] == {
         "A": True,

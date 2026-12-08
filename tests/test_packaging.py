@@ -71,7 +71,7 @@ _PUBLIC_EXPORTS: Final[Mapping[str, frozenset[str]]] = {
     "taxomesh.domain.graph": frozenset({"CategoryNode", "TaxomeshGraph"}),
     "taxomesh.domain.related": frozenset({"RelatedItems"}),
     "taxomesh.domain.info": frozenset({"RepositoryInfo", "TaxomeshInfo"}),
-    "taxomesh.ports.repository": frozenset({"TaxomeshRepositoryBase"}),
+    "taxomesh.ports.repository": frozenset({"TaxomeshPagedRepositoryBase", "TaxomeshRepositoryBase"}),
     # ``UnsetType`` travels with ``UNSET``: the sentinel is unannotatable without its type.
     # ``normalise_external_id`` is not here — it is the conversion rule, not a public type.
     "taxomesh.domain.types": frozenset({"UNSET", "Direction", "ExternalId", "UnsetType"}),

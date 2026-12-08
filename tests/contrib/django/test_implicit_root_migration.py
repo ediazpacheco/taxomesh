@@ -9,8 +9,12 @@ planted through the repository port, which is the only way to store those shapes
 """
 
 import importlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
+from typing import Any
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -19,6 +23,7 @@ django = pytest.importorskip("django", reason="Django is not installed")
 
 from django.apps import apps  # noqa: E402
 from django.db import connection, migrations  # noqa: E402
+from django.db.models.query import QuerySet  # noqa: E402
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
 from taxomesh.application.service import TaxomeshService  # noqa: E402
@@ -26,6 +31,7 @@ from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
     CategoryParentLinkModel,
     ItemParentLinkModel,
+    _implicit_root,
 )
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 from taxomesh.domain.models import Category, CategoryParentLink, ItemParentLink  # noqa: E402
@@ -73,6 +79,21 @@ def _rows() -> tuple[set[tuple[UUID, UUID, int]], set[tuple[UUID, UUID, int]], s
         set(ItemParentLinkModel.objects.values_list("item_id", "category_id", "sort_index")),
         set(CategoryModel.objects.values_list("category_id", "name")),
     )
+
+
+@contextmanager
+def _names_compared_without_case() -> Iterator[None]:
+    """Make ``filter(name=…)`` match as a collation that ignores case does, such as MySQL's default."""
+    filter_ = QuerySet.filter
+
+    # Any: the migration's historical models are classes that the type checker does not know.
+    def ignoring_case(self: QuerySet[Any], *args: Any, **kwargs: Any) -> QuerySet[Any]:
+        if "name" in kwargs:
+            kwargs["name__iexact"] = kwargs.pop("name")
+        return filter_(self, *args, **kwargs)
+
+    with patch.object(QuerySet, "filter", ignoring_case):
+        yield
 
 
 def _without_a_root() -> DjangoRepository:
@@ -135,6 +156,48 @@ class TestTheMigrationStoresOneRoot:
         later = TaxomeshService(DjangoRepository(), cache_ttl=0)
         assert sorted(category.name for category in later.categories.roots()) == ["Jazz", "Made by the second"]
         assert ROOT_CATEGORY_NAME not in {category.name for category in later.categories.list(enabled=None)}
+
+    def test_a_category_that_a_collation_without_case_matches_is_not_a_root(self) -> None:
+        """Under such a collation, ``name = '__root__'`` matches ``__ROOT__``; the migration keeps the exact name."""
+        repository = _without_a_root()
+        namesake = repository.save_category(Category(category_id=FIRST_ROOT, name=ROOT_CATEGORY_NAME.upper()))
+        repository.save_category(Category(category_id=SECOND_ROOT, name=ROOT_CATEGORY_NAME))
+        loose = repository.save_category(Category(name="Loose"))
+
+        with _names_compared_without_case():
+            _forward()
+
+        assert _roots() == [SECOND_ROOT]
+        assert CategoryModel.objects.get(pk=FIRST_ROOT).name == ROOT_CATEGORY_NAME.upper()
+        assert set(_parents(namesake)) == {SECOND_ROOT}
+        assert set(_parents(loose)) == {SECOND_ROOT}
+
+    def test_a_root_that_the_old_0011_put_under_a_namesake_is_detached(self) -> None:
+        """Run from the state that the ``0011`` of 1.0.0 to 1.0.3 could leave, the migration leaves no cycle.
+
+        Under a collation without case, that ``0011`` took ``__ROOT__``, the lower key, for the root,
+        and linked under it each category with no parent, the real root included. The migration then
+        takes the real root by its exact name. The root is nobody's child, so its link goes.
+        """
+        repository = _without_a_root()
+        namesake = repository.save_category(Category(category_id=FIRST_ROOT, name=ROOT_CATEGORY_NAME.upper()))
+        root = repository.save_category(Category(category_id=SECOND_ROOT, name=ROOT_CATEGORY_NAME))
+        loose = repository.save_category(Category(name="Loose"))
+        for child in (root, loose):
+            repository.save_category_parent_link(
+                CategoryParentLink(category_id=child.category_id, parent_category_id=FIRST_ROOT, sort_index=0)
+            )
+
+        with _names_compared_without_case():
+            _forward()
+
+        assert _roots() == [SECOND_ROOT]
+        assert _parents(root) == {}
+        assert set(_parents(namesake)) == {SECOND_ROOT}
+        assert list(CategoryModel.objects.filter(_implicit_root()).values_list("pk", flat=True)) == [SECOND_ROOT]
+        later = TaxomeshService(DjangoRepository(), cache_ttl=0)
+        assert later.categories.list(enabled=None, limit=100) == later.categories.list(enabled=None)
+        assert ROOT_CATEGORY_NAME not in {category.name for category in later.categories.list(enabled=None, limit=100)}
 
 
 class TestTheMigrationFile:

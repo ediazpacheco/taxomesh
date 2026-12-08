@@ -4,8 +4,11 @@ Validates that TaxomeshService accepts any Protocol-conforming object without
 requiring inheritance from TaxomeshRepositoryBase.
 """
 
+from collections.abc import Callable, Sequence
+
 from taxomesh.application.service import TaxomeshService
-from tests.service.conftest import InMemoryRepository
+from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from tests.service.conftest import CountingRepository, InMemoryRepository
 
 
 def test_in_memory_repository_has_no_taxomesh_base_in_mro() -> None:
@@ -57,3 +60,54 @@ def test_service_delegates_place_in_to_backend() -> None:
     cat = svc.categories.create(name="C")
     svc.items.place_in(item.item_id, cat.category_id)
     assert len(repo._item_parent_links) == 1
+
+
+def test_in_memory_repository_implements_only_the_1_0_port() -> None:
+    """The test double has every member of the port, and none of its optional extension."""
+    repo = InMemoryRepository()
+    assert isinstance(repo, TaxomeshRepositoryBase)
+    assert not isinstance(repo, TaxomeshPagedRepositoryBase)
+    assert not hasattr(repo, "list_items_page")
+    assert not hasattr(repo, "list_categories_page")
+
+
+def test_a_backend_of_the_1_0_port_is_a_repository_to_mypy_and_to_the_service() -> None:
+    """mypy checks the annotation below, and the service accepts the object."""
+    repository: TaxomeshRepositoryBase = InMemoryRepository()
+    assert TaxomeshService(repository=repository).repository is repository
+
+
+def test_a_counter_registered_only_with_the_port_is_not_the_extension() -> None:
+    """A class that forwards with ``__getattr__`` is the extension only when it registers with it."""
+    counter = CountingRepository(InMemoryRepository())
+    assert isinstance(counter, TaxomeshRepositoryBase)
+    assert not isinstance(counter, TaxomeshPagedRepositoryBase)
+
+
+def test_a_service_over_a_backend_of_the_1_0_port_reads_every_page() -> None:
+    """Every listing form pages over the 1.0 port, with no keyword that its members do not take."""
+    svc = TaxomeshService(repository=InMemoryRepository())
+    parent = svc.categories.create("Parent")
+    tag = svc.tags.create("t")
+    for n in range(5):
+        child = svc.categories.create(f"Child {n}")
+        svc.categories.add_parent(child, parent)
+        item = svc.items.create(f"Item {n}")
+        svc.items.place_in(item, child)
+        svc.items.place_in(item, parent, sort_index=n)
+        svc.items.tag(item, tag)
+    listings: list[Callable[..., Sequence[object]]] = [
+        svc.items.list,
+        lambda **page: svc.items.list(category=parent, **page),
+        lambda **page: svc.items.list(category=parent, tag=tag, **page),
+        lambda **page: svc.items.list(tag=tag, **page),
+        lambda **page: svc.items.list(category=parent, recursive=True, **page),
+        svc.categories.list,
+        lambda **page: svc.categories.list(parent=parent, **page),
+        lambda **page: svc.categories.list(item=item, **page),
+    ]
+    for listing in listings:
+        full = listing()
+        assert listing(limit=2, offset=1) == full[1:3]
+        assert listing(offset=1) == full[1:]
+        assert listing(offset=len(full)) == ()

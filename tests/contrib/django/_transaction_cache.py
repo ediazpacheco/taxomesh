@@ -7,6 +7,8 @@ any transaction, as in a view: each test of the suite runs inside a transaction 
 
 - ``rolled back``: inside the caller's ``transaction.atomic()``, an item is created and read, and a
   category is created and listed; the block rolls back; the same service is read again.
+- ``paged rollback``: the same, with a page of the category listing, read inside the block and
+  after it.
 - ``uncommitted``: thread A creates and reads an item inside its open transaction; thread B, which
   shares the service and is in no transaction of its own, reads it before A ends; then A rolls back,
   and B reads again.
@@ -74,6 +76,19 @@ def rolled_back() -> dict[str, object]:
     }
 
 
+def paged_rollback() -> dict[str, object]:
+    """What a page of a listing serves after the caller's block that wrote and read it rolls back."""
+    svc = TaxomeshService(DjangoRepository())
+    try:
+        with transaction.atomic():
+            svc.categories.create("Paged phantom")
+            inside = [c.name for c in svc.categories.list(limit=10)]
+            raise RolledBack
+    except RolledBack:
+        pass
+    return {"inside": inside, "after": [c.name for c in svc.categories.list(limit=10)]}
+
+
 def uncommitted() -> dict[str, object]:
     """What thread B reads through a shared service while thread A's transaction is open, and after."""
     svc = TaxomeshService(DjangoRepository())
@@ -129,7 +144,13 @@ def closed() -> dict[str, object]:
 
 def main(directory: str) -> None:
     _configure(Path(directory))
-    cases = {"rolled back": rolled_back, "uncommitted": uncommitted, "cached": cached, "closed": closed}
+    cases = {
+        "rolled back": rolled_back,
+        "paged rollback": paged_rollback,
+        "uncommitted": uncommitted,
+        "cached": cached,
+        "closed": closed,
+    }
     print(json.dumps({name: case() for name, case in cases.items()}))
 
 

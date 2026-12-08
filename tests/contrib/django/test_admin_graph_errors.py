@@ -202,7 +202,7 @@ def test_a_storage_failure_as_the_view_builds_its_service_answers_500_in_json(
     assert [c.name for c in svc.categories.roots()] == ["A", "B"]
 
 
-def test_a_storage_failure_as_the_move_reads_the_implicit_root_answers_500_in_json(
+def test_a_storage_failure_as_the_move_reads_the_category_answers_500_in_json(
     admin_client: Client, stored: tuple[TaxomeshService, Category, Category], caplog: pytest.LogCaptureFixture
 ) -> None:
     svc, a, b = stored

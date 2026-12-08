@@ -11,6 +11,7 @@ Python 3.13+. `pip install taxomesh`; the extras `taxomesh[cli]` (the `taxomesh`
 - Collections and the graph do not iterate: `coll.list(...)` lists the rows, and `graph.walk()` visits the nodes. `len(coll)` reads every row.
 - `list*` returns a tuple, `get_many*` a new dict keyed by identifier or by stored external id, and `get_by_slug` and `get_by_external_id` the row or `None`. A batch lookup, and `relation_types`, takes one value or a collection of them.
 - A parameter naming a category, item or tag takes the row or its `UUID` (`CategoryRef`, `ItemRef`, `TagRef`). Anything else, a row of another kind included, raises `TypeError`.
+- `items.list` and `categories.list` take `limit` (`None` or an `int` ≥ 1) and `offset` (an `int` ≥ 0), keyword-only. A page is the listing sliced, `full[offset:offset + limit]`, after the filters and the order. A page past the end is `()`.
 - Filters are keyword-only. `enabled` is `True` (enabled only), `False` (disabled only) or `None` (all). It is `True` by default on `list`, `roots`, `search`, `list_related`, `get_many_related` and `svc.graph()`, and `None` on `get_many` and `get_many_by_external_id`. Subscript, `get`, `in`, `len`, `get_by_slug` and `get_by_external_id` do not filter.
 - Rows are frozen, `metadata` included. `metadata` is plain JSON: dicts with text keys, lists or tuples (stored as lists), text, finite numbers, booleans and `None`. A `StrEnum` or `IntEnum` member is stored as its value. For another `Enum`, pass `.value`.
 - `update(...)` returns a new row. Its fields default to `UNSET`, which keeps the stored value, and `external_id=None` clears the external id. On a category or an item, `expected_version=row.version` raises `TaxomeshVersionConflictError` when the row has changed since.
@@ -37,7 +38,7 @@ svc.categories.get_by_external_id(external_id: ExternalId, /) -> Category | None
 svc.categories.get_by_slug(slug: str, /) -> Category | None
 svc.categories.get_many(categories: CategoryRef | Collection[CategoryRef], /, *, enabled: bool | None = None) -> Mapping[UUID, Category]
 svc.categories.get_many_by_external_id(external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None) -> Mapping[str, Category]
-svc.categories.list(*, parent: CategoryRef | None = None, item: ItemRef | None = None, enabled: bool | None = True) -> Sequence[Category]
+svc.categories.list(*, parent: CategoryRef | None = None, item: ItemRef | None = None, enabled: bool | None = True, limit: int | None = None, offset: int = 0) -> Sequence[Category]
 svc.categories.move(category: CategoryRef, *, from_parent: CategoryRef | None, to_parent: CategoryRef | None, before: CategoryRef | None = None) -> None
 svc.categories.remove_parent(category: CategoryRef, parent: CategoryRef) -> None
 svc.categories.reorder(parent: CategoryRef | None, categories: Sequence[CategoryRef]) -> None
@@ -53,7 +54,7 @@ svc.items.get_by_slug(slug: str, /) -> Item | None
 svc.items.get_many(items: ItemRef | Collection[ItemRef], /, *, enabled: bool | None = None) -> Mapping[UUID, Item]
 svc.items.get_many_by_external_id(external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None) -> Mapping[str, Item]
 svc.items.get_many_related(items: ItemRef | Collection[ItemRef], /, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Mapping[UUID, RelatedItems]
-svc.items.list(*, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, enabled: bool | None = True) -> Sequence[Item]
+svc.items.list(*, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, enabled: bool | None = True, limit: int | None = None, offset: int = 0) -> Sequence[Item]
 svc.items.list_related(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Sequence[Item]
 svc.items.list_relations(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> Sequence[ItemRelationLink]
 svc.items.move(item: ItemRef, *, from_category: CategoryRef, to_category: CategoryRef, before: ItemRef | None = None) -> ItemParentLink
@@ -144,6 +145,9 @@ save_item(item: Item, *, expected_version: int | None = None) -> Item
 save_item_parent_link(link: ItemParentLink) -> None
 save_item_relation_link(link: ItemRelationLink) -> None
 save_tag(tag: Tag) -> None
+## TaxomeshPagedRepositoryBase: the optional extension of the port, for a backend that reads a page in storage
+list_categories_page(*, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Category]
+list_items_page(*, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Item]
 <!-- END GENERATED -->
 
 ## Docs

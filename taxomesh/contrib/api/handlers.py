@@ -56,12 +56,14 @@ from taxomesh.domain.types import UNSET
 # ---------------------------------------------------------------------------
 
 
-def categories_list(
+def categories_list(  # noqa: PLR0913
     service: TaxomeshService,
     *,
     parent_id: UUID | None = None,
     item_id: UUID | None = None,
     enabled: bool | None = True,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> Sequence[Category]:
     """List categories: every one, or the children of a parent, or those that an item is placed in.
 
@@ -72,17 +74,23 @@ def categories_list(
             ``sort_index`` of each placement.
         enabled: ``True`` (the default) returns only the enabled categories, ``False`` only the
             disabled ones, and ``None`` all of them.
+        limit: The most categories that the page holds. ``None`` (the default) is no limit.
+        offset: The position of the first category of the page in the listing. ``0`` (the
+            default) is the first one.
 
     Returns:
-        The matching categories. With neither filter, every category, wherever it is.
-        :func:`categories_roots` lists the top level.
+        The matching categories, or one page of them. With neither filter, every category,
+        wherever it is. :func:`categories_roots` lists the top level.
 
     Raises:
-        TaxomeshValidationError: If both ``parent_id`` and ``item_id`` are given.
+        TaxomeshValidationError: If both ``parent_id`` and ``item_id`` are given, if ``limit`` is
+            less than 1, or if ``offset`` is less than 0.
         TaxomeshCategoryNotFoundError: If ``parent_id`` names a category that is not stored.
         TaxomeshItemNotFoundError: If ``item_id`` names an item that is not stored.
+        TypeError: If ``limit`` is neither an ``int`` nor ``None``, or ``offset`` not an ``int``.
+            The application parses a query string first: ``limit="25"`` is the wrong type.
     """
-    return service.categories.list(parent=parent_id, item=item_id, enabled=enabled)
+    return service.categories.list(parent=parent_id, item=item_id, enabled=enabled, limit=limit, offset=offset)
 
 
 def categories_roots(service: TaxomeshService, *, enabled: bool | None = True) -> Sequence[Category]:
@@ -278,13 +286,15 @@ def categories_search(service: TaxomeshService, *, params: SearchCategoriesReque
 # ---------------------------------------------------------------------------
 
 
-def items_list(
+def items_list(  # noqa: PLR0913
     service: TaxomeshService,
     *,
     category_id: UUID | None = None,
     recursive: bool = False,
     tag_id: UUID | None = None,
     enabled: bool | None = True,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> Sequence[Item]:
     """List items: every one, or those in a category, or those that have a tag, or both.
 
@@ -299,15 +309,23 @@ def items_list(
             category.
         enabled: ``True`` (the default) returns only the enabled items, ``False`` only the
             disabled ones, and ``None`` all of them.
+        limit: The most items that the page holds. ``None`` (the default) is no limit.
+        offset: The position of the first item of the page in the listing. ``0`` (the default) is
+            the first one.
 
     Returns:
-        The matching items.
+        The matching items, or one page of them.
 
     Raises:
         TaxomeshCategoryNotFoundError: If ``category_id`` names a category that is not stored.
         TaxomeshTagNotFoundError: If ``tag_id`` names a tag that is not stored.
+        TaxomeshValidationError: If ``limit`` is less than 1, or ``offset`` less than 0.
+        TypeError: If ``limit`` is neither an ``int`` nor ``None``, or ``offset`` not an ``int``.
+            The application parses a query string first: ``limit="25"`` is the wrong type.
     """
-    return service.items.list(category=category_id, recursive=recursive, tag=tag_id, enabled=enabled)
+    return service.items.list(
+        category=category_id, recursive=recursive, tag=tag_id, enabled=enabled, limit=limit, offset=offset
+    )
 
 
 def items_get(service: TaxomeshService, item_id: UUID) -> Item | None:

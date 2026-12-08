@@ -44,6 +44,8 @@ EXTERNAL_ID_HELP: Final[str] = "External id, stored as written"
 ENABLED_HELP: Final[str] = "Enable or disable (with neither, the state stays)"
 RELATION_TYPE_HELP: Final[str] = "Only this relation type (repeat the option for several)"
 CATEGORY_STATE_HELP: Final[str] = "Which categories to list: enabled, disabled or all"
+LIMIT_HELP: Final[str] = "Print at most this many rows (by default, every row)"
+OFFSET_HELP: Final[str] = "Skip this many rows before the first one printed (by default, 0)"
 
 
 class EnabledState(StrEnum):
@@ -187,11 +189,15 @@ def category_list(
     parent_id: UUID | None = typer.Option(None, "--parent-id", help="Only this parent's children"),
     item_id: UUID | None = typer.Option(None, "--item-id", help="Only the categories this item is placed in"),
     state: EnabledState = typer.Option(EnabledState.ENABLED, "--state", help=CATEGORY_STATE_HELP),
+    limit: int | None = typer.Option(None, "--limit", help=LIMIT_HELP),
+    offset: int = typer.Option(0, "--offset", help=OFFSET_HELP),
 ) -> None:
     """List categories: every one, the children of a parent, or the categories an item is placed in."""
     svc = _service(ctx)
     with _cli_errors():
-        categories = svc.categories.list(parent=parent_id, item=item_id, enabled=STATE_FILTERS[state])
+        categories = svc.categories.list(
+            parent=parent_id, item=item_id, enabled=STATE_FILTERS[state], limit=limit, offset=offset
+        )
     _echo_rows("Categories", categories)
 
 
@@ -313,11 +319,20 @@ def item_list(
     state: EnabledState = typer.Option(
         EnabledState.ENABLED, "--state", help="Which items to list: enabled, disabled or all"
     ),
+    limit: int | None = typer.Option(None, "--limit", help=LIMIT_HELP),
+    offset: int = typer.Option(0, "--offset", help=OFFSET_HELP),
 ) -> None:
     """List items: every one, the items in a category, the items with a tag, or both."""
     svc = _service(ctx)
     with _cli_errors():
-        items = svc.items.list(category=category_id, recursive=recursive, tag=tag_id, enabled=STATE_FILTERS[state])
+        items = svc.items.list(
+            category=category_id,
+            recursive=recursive,
+            tag=tag_id,
+            enabled=STATE_FILTERS[state],
+            limit=limit,
+            offset=offset,
+        )
     _echo_rows("Items", items)
 
 

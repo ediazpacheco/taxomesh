@@ -18,6 +18,10 @@ services that start at the same moment on a new database find the same root.
 
 The reverse migration does nothing. This migration does not change the schema, and every database
 needs the row of the implicit root.
+
+A root is a row whose name is exactly ``__root__``. The database compares names under its
+collation, and under one that ignores case, a valid category named ``__ROOT__`` matches too. So the
+migration compares the name again in Python, as the service does.
 """
 
 from uuid import uuid4
@@ -35,7 +39,11 @@ def _store_one_root(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None
     alias = schema_editor.connection.alias
     categories = apps.get_model(APP_LABEL, "CategoryModel").objects.using(alias)
     links = apps.get_model(APP_LABEL, "CategoryParentLinkModel").objects.using(alias)
-    roots = list(categories.filter(name=ROOT_CATEGORY_NAME).order_by("pk"))
+    # The database compares names under its collation, which can ignore case: Python keeps the exact
+    # name, as the service does.
+    roots = [
+        row for row in categories.filter(name=ROOT_CATEGORY_NAME).order_by("pk") if row.name == ROOT_CATEGORY_NAME
+    ]
     if not roots:
         categories.create(category_id=uuid4(), name=ROOT_CATEGORY_NAME)
     for other in roots[1:]:

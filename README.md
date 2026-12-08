@@ -102,7 +102,9 @@ an item or a tag. A key is a row or its `UUID`. Tags have no slug, no external i
 | `coll.list(...)`, `coll.search(...)` | a `tuple` | `()`; a filter naming an entity that is not stored raises |
 
 The collections are not mappings and do not iterate ([why](https://github.com/ediazpacheco/taxomesh/blob/main/docs/design.md#the-law-subscript-raises-get-never-does)):
-`coll.list(...)` lists the rows, and `len()` reads every row.
+`coll.list(...)` lists the rows, and `len()` reads every row. `svc.items.list` and `svc.categories.list`
+also take `limit` and `offset`, and return one page: the listing sliced, `full[offset:offset + limit]`
+([Pages](https://github.com/ediazpacheco/taxomesh/blob/main/docs/python-api.md#pages)).
 
 ## What it does
 

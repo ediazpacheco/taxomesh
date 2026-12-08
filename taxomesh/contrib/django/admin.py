@@ -47,6 +47,7 @@ from taxomesh.contrib.django.models import (
     ItemTagLinkModel,
     TagModel,
     TaxomeshDebugProxy,
+    _implicit_root,
 )
 from taxomesh.contrib.django.widgets import JsonEditorFormField, JsonEditorWidget, TaxomeshLinkedFKWidget
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
@@ -452,11 +453,11 @@ def _get_item_category_ids(obj: Any, external_id_attr: str) -> list[UUID]:
         The identifiers of the categories. The list is empty when no item has that external id.
     """
     external_id = str(getattr(obj, external_id_attr))
-    svc = TaxomeshService(repository=DjangoRepository())
+    svc = _new_service()
     item = svc.items.get_by_external_id(external_id)
     if item is None:
         return []
-    return [link.category_id for link in svc.repository.list_item_parent_links() if link.item_id == item.item_id]
+    return [link.category_id for link in svc.repository.list_item_parent_links(item_ids=[item.item_id])]
 
 
 class _CategoriesWidget(FilteredSelectMultiple):
@@ -508,12 +509,11 @@ def _reconcile_categories(obj: Any, form: Any, external_id_attr: str) -> None:
     ):
         return
     external_id = str(getattr(obj, external_id_attr))
-    svc = TaxomeshService(repository=DjangoRepository())
+    svc = _new_service()
     item = svc.items.get_by_external_id(external_id)
     if item is None:
         return
-    all_links = svc.repository.list_item_parent_links()
-    current_ids = {link.category_id for link in all_links if link.item_id == item.item_id}
+    current_ids = {link.category_id for link in svc.repository.list_item_parent_links(item_ids=[item.item_id])}
     selected = {cat.category_id for cat in form.cleaned_data[_CATEGORIES_FIELD]}
     # The categories that the item is in and the field offers: only these can be deselected.
     offered_ids = set(field.queryset.filter(category_id__in=current_ids).values_list("category_id", flat=True))
@@ -807,7 +807,7 @@ class _CategoryLinkInline(_LinkInlineMixin, _CategoryParentLinkTabular):
         Returns:
             The form field, whose choices are the stored categories without the implicit root.
         """
-        kwargs["queryset"] = CategoryModel.objects.exclude(name=ROOT_CATEGORY_NAME)
+        kwargs["queryset"] = CategoryModel.objects.exclude(_implicit_root())
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
@@ -836,7 +836,7 @@ class CategoryParentLinkInline(_CategoryLinkInline):
         Returns:
             The category's parent links, without the one to the implicit root.
         """
-        return super().get_queryset(request).exclude(parent_category__name=ROOT_CATEGORY_NAME)
+        return super().get_queryset(request).exclude(_implicit_root("parent_category__"))
 
 
 # ---------------------------------------------------------------------------
@@ -1057,7 +1057,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         Args:
             request: The current HTTP request.
         """
-        return super().get_queryset(request).exclude(name=ROOT_CATEGORY_NAME)
+        return super().get_queryset(request).exclude(_implicit_root())
 
     def get_urls(self) -> list[URLPattern]:
         """Add the URLs of the graph page and its views to the URLs of the admin."""
@@ -1194,8 +1194,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
 
         try:
             svc = self._make_service()
-            node = svc.repository.find_category(node_uuid)
-            if node is not None and node.name == ROOT_CATEGORY_NAME:
+            if kind == DRAG_KIND_CATEGORY and node_uuid == svc._root_id:
                 return JsonResponse({"error": "The implicit root cannot be moved"}, status=HTTPStatus.BAD_REQUEST)
             if kind == DRAG_KIND_ITEM:
                 if old_parent_uuid is None or new_parent_uuid is None:
@@ -1470,7 +1469,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         if obj is None or obj._state.adding:
             return None
         return CategoryParentLinkModel.objects.filter(
-            category_id=obj.category_id, parent_category__name=ROOT_CATEGORY_NAME
+            _implicit_root("parent_category__"), category_id=obj.category_id
         ).exists()
 
     def delete_model(self, request: HttpRequest, obj: CategoryModel) -> None:

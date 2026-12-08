@@ -11,10 +11,37 @@ The full entries of that series are in
 The changes of 1.0.0 were first dated as 0.2.0 in this file, on 2026-10-12; that version was never
 tagged or published.
 
-## [Unreleased]
+## [1.1.0] — 2026-12-08
+
+1.1.0 adds pages to the item and category listings: `limit` and `offset` read one page of a
+listing, and on Django a page reads and builds only its rows. A call without them returns what it
+returned in 1.0.3. The port does not change, so a backend written for 1.0 keeps working.
+
+### Added
+
+- `svc.items.list` and `svc.categories.list` take `limit` and `offset`, keyword-only. A page is the
+  listing that the same call returns without them, sliced: `full[offset:offset + limit]`. The
+  filters, `enabled` and the order apply before the cut. A page past the end is `()`, and a filter
+  that names an entity that is not stored raises its not-found error, as without a page. `limit` is
+  `None` or an `int` from 1, and `offset` is an `int` from 0. A value of the wrong type raises
+  `TypeError`, and a value out of range raises `TaxomeshValidationError`.
+- `TaxomeshPagedRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
+  backend that implements it reads one page in storage. `DjangoRepository` implements it, so a
+  Django page of six listings is one query, after the check of each filter, and builds only the
+  rows of the page, at any size of the listing. The recursive item listing and the item listing
+  filtered by a tag alone read their full listing and slice it, because the service makes their
+  order. `YamlRepository`, `JsonRepository` and a backend of the 1.0 port slice the full listing,
+  so a page costs what the full listing costs.
+- The HTTP handlers `items_list` and `categories_list` take `limit` and `offset`, and return the
+  page as the service's tuple, as they return a listing. The serializers turn it into the same JSON
+  list as before. The commands `taxomesh item list` and `taxomesh category list` take
+  `--limit` and `--offset`, and their total line counts the rows printed.
 
 ### Changed
 
+- The package description, which PyPI shows, is "Multi-parent category graphs for Python with
+  dict-like collections, ordered item placements, and typed relations." It is also the first
+  paragraph of the docstring of `taxomesh`, which `help(taxomesh)` shows, above the text it had.
 - The docstrings of the package, which `help()` shows, are in shorter sentences with plainer words.
   Sentences that said less or more than the code does are corrected. No signature changes. The
   JSON Schema of a request model of `taxomesh.contrib.api.schemas` gives the class docstring as its
@@ -31,6 +58,19 @@ tagged or published.
   `roots()` and `graph().roots` of that service left out the categories of the file. Only a
   repository built later over the same file listed them. The file repository now links each category
   that holds no parent link to the root in the write that stores the root.
+- On Django, under a collation that ignores case, such as MySQL's default, a category named like
+  the implicit root, such as `__ROOT__`, was taken for it. Each write renamed that category to
+  `__root__`. The admin left it out of its category list, of its category choices and of the parent
+  links that it shows, and showed its children at the top level. Django now takes for the implicit
+  root only the category named `__root__` that holds no parent link. The migrations that store and
+  repair the implicit root, `0011` and `0012`, compare its name exactly: under such a collation,
+  `0012` could keep `__ROOT__` as the root and delete the real one. They also take off any parent link
+  that the root holds: run after the `0011` of 1.0.0 to 1.0.3, they could leave the root and
+  `__ROOT__` each under the other. A database that has applied them is not affected. Where the lock of 1.0.0 to 1.0.3 already renamed a category to `__root__`, a
+  service now takes for the root the row of that name that holds no parent link, not the first one.
+- The categories field that `ItemCategoryAssignmentMixin` adds to an admin page read every placement
+  in the database to find the categories of one item, when it showed the field and when it saved it.
+  It now reads the placements of that item only.
 
 ## [1.0.3] — 2026-10-21
 

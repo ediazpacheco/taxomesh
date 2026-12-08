@@ -636,7 +636,7 @@ wheels = [
 
 [[package]]
 name = "taxomesh"
-version = "1.0.3"
+version = "1.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },

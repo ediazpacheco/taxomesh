@@ -571,30 +571,18 @@ class TestGetItemCategoryIdsHelper:
         obj = MagicMock()
         obj.pk = "ext-1"
         item_id = uuid4()
-        cat_id_a = uuid4()
-        other_item_id = uuid4()
-        cat_id_b = uuid4()  # belongs to a different item — must be excluded
-
-        mock_item = MagicMock()
-        mock_item.item_id = item_id
-
-        link_own = MagicMock()
-        link_own.item_id = item_id
-        link_own.category_id = cat_id_a
-
-        link_other = MagicMock()
-        link_other.item_id = other_item_id
-        link_other.category_id = cat_id_b
+        category_id = uuid4()
 
         with patch(_PATCH_TARGET) as MockSvc:
             mock_svc = MagicMock()
             MockSvc.return_value = mock_svc
-            mock_svc.items.get_by_external_id.return_value = mock_item
-            mock_svc.repository.list_item_parent_links.return_value = [link_own, link_other]
+            mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
+            mock_svc.repository.list_item_parent_links.return_value = [_placement(item_id, category_id)]
 
             result = _get_item_category_ids(obj, "pk")
 
-        assert result == [cat_id_a]
+        mock_svc.repository.list_item_parent_links.assert_called_once_with(item_ids=[item_id])
+        assert result == [category_id]
 
 
 def _form_that_showed_the_field(*selected: UUID, offered: tuple[UUID, ...] = ()) -> MagicMock:
@@ -745,6 +733,7 @@ class TestReconcileCategoriesHelper:
                 _placement(item_id, cat_id_remove),
             ]
             _reconcile_categories(obj, form, "pk")
+            mock_svc.repository.list_item_parent_links.assert_called_once_with(item_ids=[item_id])
             mock_svc.items.place_in.assert_called_once_with(item_id, cat_id_add)
             mock_svc.items.remove_from.assert_called_once_with(item_id, cat_id_remove)
 

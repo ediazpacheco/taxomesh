@@ -28,6 +28,9 @@ are `enabled`, and `--relation-type`, repeated, is `relation_types`. An option t
 ends in `-id`, as HTTP names it: `--parent-id`, `--category-id`, `--item-id`, `--tag-id`. `graph`
 and `version` stand alone, and every command takes `--help`.
 
+`item list` and `category list` take `--limit` and `--offset`, the member's `limit` and `offset`,
+and print one page. Their total line counts the rows printed.
+
 The lookups by key (`get`, `get_by_slug`, `get_by_external_id` and the `get_many` forms),
 `search`, `move` and `reorder` have no command. No `create` or `update` command takes metadata, and
 no `update` command takes `--external-id`: set them from Python or over HTTP.
@@ -74,14 +77,14 @@ A script generates these tables from the application, and a test fails when they
 |---|---|
 | `taxomesh version` | Print the taxomesh package version and exit. |
 | `taxomesh graph [--show-relations/--no-show-relations] [--max-depth INTEGER] [--state enabled\|disabled\|all]` | Draw the category graph as a tree, from the top-level categories down. |
-| `taxomesh category list [--parent-id UUID] [--item-id UUID] [--state enabled\|disabled\|all]` | List categories: every one, the children of a parent, or the categories an item is placed in. |
+| `taxomesh category list [--parent-id UUID] [--item-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List categories: every one, the children of a parent, or the categories an item is placed in. |
 | `taxomesh category roots [--state enabled\|disabled\|all]` | List the top level: the categories that have no parent. |
 | `taxomesh category create --name TEXT [--description TEXT] [--slug TEXT] [--external-id TEXT]` | Create a category at the top level. |
 | `taxomesh category add-parent CATEGORY_ID --parent-id UUID [--sort-index INTEGER]` | Add a parent to a category. A category with a parent is not at the top level. |
 | `taxomesh category remove-parent CATEGORY_ID --parent-id UUID` | Remove one parent from a category. Its other parents stay (idempotent). |
 | `taxomesh category update CATEGORY_ID [--name TEXT] [--description TEXT] [--slug TEXT] [--enable/--disable]` | Update a category's name, description, slug or enabled state. An omitted option keeps the stored value. |
 | `taxomesh category delete CATEGORY_ID` | Delete a category, and every link that names it. |
-| `taxomesh item list [--category-id UUID] [--recursive] [--tag-id UUID] [--state enabled\|disabled\|all]` | List items: every one, the items in a category, the items with a tag, or both. |
+| `taxomesh item list [--category-id UUID] [--recursive] [--tag-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List items: every one, the items in a category, the items with a tag, or both. |
 | `taxomesh item create --name TEXT [--slug TEXT] [--external-id TEXT]` | Create an item. |
 | `taxomesh item update ITEM_ID [--name TEXT] [--slug TEXT] [--enable/--disable]` | Update an item's name, slug or enabled state. An omitted option keeps the stored value. |
 | `taxomesh item delete ITEM_ID` | Delete an item, and every link that names it. |

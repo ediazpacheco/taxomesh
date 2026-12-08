@@ -92,4 +92,31 @@ that check them on the shipped backends.
   each such category to it. The file backends link them when they load a file that holds the root,
   or in the write that stores it, and Django's migrations `0011` and `0012` do it once.
 
+## Read a page in storage
+
+A backend that can read one page of a listing in storage implements `TaxomeshPagedRepositoryBase`
+beside the port. The port does not require it, and `DjangoRepository` implements it. The docstring
+of each of its two members states the contract:
+
+| Member | Rows and order |
+|---|---|
+| `list_items_page(*, category_id=None, tag_id=None, enabled=True, offset=0, limit=None)` | As `list_items`, by name, then identifier. With `category_id`, the items placed there, by the sort index of the placement, then identifier. `tag_id` keeps the items that have the tag. |
+| `list_categories_page(*, parent_category_id=None, item_id=None, enabled=True, offset=0, limit=None)` | As `list_categories`, by name, then identifier. With a filter, the children of the parent or the categories of the item, by the sort index of the link, then identifier. |
+
+- A member applies the filters and `enabled`, then the order, then the cut:
+  `rows[offset:offset + limit]`.
+- A page never holds the implicit root: the category named `__root__` that holds no parent link.
+  Leave it out by both, not by the name alone. Under a collation that ignores case, the name of a
+  valid category, `__ROOT__`, matches the root's name too.
+- It accepts any `int` from 0 as `offset`. A page past the end, or a filter that names no stored
+  entity, is empty.
+- The service calls a member only for a page of a listing whose order comes from storage. It makes
+  the order of `items.list(category=…, recursive=True)` and of `items.list(tag=…)` without
+  `category` itself, so it reads their full listing and slices it.
+- The service checks with `isinstance`, once. A class that gives the members through `__getattr__`
+  passes itself to `TaxomeshPagedRepositoryBase.register`.
+
+YAML and JSON do not implement it: their store is in memory, so a page costs what the full listing
+costs.
+
 ← [Back to README](../README.md)

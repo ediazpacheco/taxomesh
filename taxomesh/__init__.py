@@ -1,10 +1,12 @@
-"""taxomesh gives a multi-parent category graph a Python stdlib-style interface: categories, items and
+"""Multi-parent category graphs for Python with dict-like collections, ordered item placements, and typed relations.
+
+taxomesh gives a multi-parent category graph a Python stdlib-style interface: categories, items and
 tags take subscript, get, in, len and del as a dict does. The graph is stored in a YAML file, a JSON
 file, the Django ORM or a backend of your own.
 
 You place items in categories, tag them, and relate them to other items. A category has its own sort
 index under each parent, and an item under each category. A storage backend of your own implements
-``TaxomeshRepositoryBase``.
+``TaxomeshRepositoryBase``, and may implement ``TaxomeshPagedRepositoryBase`` to read a page in storage.
 """
 
 import logging
@@ -41,7 +43,7 @@ from taxomesh.exceptions import (
     TaxomeshValidationError,
     TaxomeshVersionConflictError,
 )
-from taxomesh.ports.repository import TaxomeshRepositoryBase
+from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
 
 __version__ = version("taxomesh")
 
@@ -81,8 +83,9 @@ __all__ = [
     "RelatedItems",
     "TaxomeshInfo",
     "RepositoryInfo",
-    # Repository port
+    # Repository port, and its optional extension
     "TaxomeshRepositoryBase",
+    "TaxomeshPagedRepositoryBase",
     # Public types
     "ExternalId",
     "UnsetType",
