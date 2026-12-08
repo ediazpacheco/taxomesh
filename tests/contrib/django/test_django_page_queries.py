@@ -27,6 +27,7 @@ from django.test.utils import CaptureQueriesContext  # noqa: E402
 from taxomesh.adapters.repositories import django_repository  # noqa: E402
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
 from taxomesh.application.service import TaxomeshService  # noqa: E402
+from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 from taxomesh.domain.models import Category, Item  # noqa: E402
 from taxomesh.domain.models.base import ModelBase  # noqa: E402
 from taxomesh.ports.repository import TaxomeshPagedRepositoryBase  # noqa: E402
@@ -182,3 +183,42 @@ def test_an_offset_past_what_sql_stores_reads_no_page(corpus: Corpus) -> None:
 def test_the_parent_and_item_forms_together_raise_value_error() -> None:
     with pytest.raises(ValueError, match="^Pass parent_category_id or item_id, not both$"):
         DjangoRepository().list_categories_page(parent_category_id=uuid4(), item_id=uuid4())
+
+
+def test_a_category_named_like_the_root_that_has_a_parent_is_in_every_page() -> None:
+    """Only the implicit root is left out of a page, not every category whose name matches it.
+
+    A database compares names under its collation. Under one that ignores case, as MySQL's default
+    does, a valid category named ``__ROOT__`` matches the root's name. Such a category holds a parent
+    link, and the implicit root holds none. The test stores a category with the root's exact name,
+    which every collation matches, after the service has found the real root, and gives it a
+    parent: each page must hold it where the full listing does.
+    """
+    from taxomesh.contrib.django.models import (  # noqa: PLC0415
+        CategoryModel,
+        CategoryParentLinkModel,
+        ItemParentLinkModel,
+    )
+
+    service = TaxomeshService(repository=DjangoRepository())
+    parent = service.categories.create("Parent")
+    item = service.items.create("Item")
+    for n in range(3):
+        child = service.categories.create(f"Child {n}")
+        service.categories.add_parent(child, parent, sort_index=n)
+        service.items.place_in(item, child, sort_index=n)
+    namesake = CategoryModel.objects.create(name=ROOT_CATEGORY_NAME)
+    CategoryParentLinkModel.objects.create(category=namesake, parent_category_id=parent.category_id, sort_index=1)
+    ItemParentLinkModel.objects.create(item_id=item.item_id, category=namesake, sort_index=1)
+
+    listings: list[Callable[..., Sequence[Category]]] = [
+        service.categories.list,
+        lambda **page: service.categories.list(parent=parent, **page),
+        lambda **page: service.categories.list(item=item, **page),
+    ]
+    for listing in listings:
+        service._cache.clear()
+        full = listing()
+        assert namesake.category_id in {category.category_id for category in full}
+        for offset in range(len(full) + 1):
+            assert listing(limit=2, offset=offset) == full[offset : offset + 2]

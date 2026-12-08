@@ -33,7 +33,8 @@ returned in 1.0.3. The port does not change, so a backend written for 1.0 keeps 
   order. `YamlRepository`, `JsonRepository` and a backend of the 1.0 port slice the full listing,
   so a page costs what the full listing costs.
 - The HTTP handlers `items_list` and `categories_list` take `limit` and `offset`, and return the
-  page as a list, as before. The commands `taxomesh item list` and `taxomesh category list` take
+  page as the service's tuple, as they return a listing. The serializers turn it into the same JSON
+  list as before. The commands `taxomesh item list` and `taxomesh category list` take
   `--limit` and `--offset`, and their total line counts the rows printed.
 
 ### Changed

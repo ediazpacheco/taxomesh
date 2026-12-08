@@ -104,7 +104,10 @@ of each of its two members states the contract:
 | `list_categories_page(*, parent_category_id=None, item_id=None, enabled=True, offset=0, limit=None)` | As `list_categories`, by name, then identifier. With a filter, the children of the parent or the categories of the item, by the sort index of the link, then identifier. |
 
 - A member applies the filters and `enabled`, then the order, then the cut:
-  `rows[offset:offset + limit]`. A page never holds the implicit root.
+  `rows[offset:offset + limit]`.
+- A page never holds the implicit root: the category named `__root__` that holds no parent link.
+  Leave it out by both, not by the name alone. Under a collation that ignores case, the name of a
+  valid category, `__ROOT__`, matches the root's name too.
 - It accepts any `int` from 0 as `offset`. A page past the end, or a filter that names no stored
   entity, is empty.
 - The service calls a member only for a page of a listing whose order comes from storage. It makes

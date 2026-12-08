@@ -45,6 +45,7 @@ from taxomesh.exceptions import (
     TaxomeshRootCategoryError,
     TaxomeshValidationError,
 )
+from taxomesh.ports.repository import TaxomeshPagedRepositoryBase
 from taxomesh.utils.memoize import Miss, ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -430,21 +431,34 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             raise TaxomeshValidationError("Pass parent or item, not both")
         if limit is None and offset == 0:
             return self._listing(parent_id, item_id, enabled)
-        return self._listing_page(parent_id, item_id, enabled, offset, limit)
+        if self._paged is not None:
+            return self._stored_page(self._paged, parent_id, item_id, enabled, offset, limit)
+        # The slice is not cached on its own, so it expires with the listing it is cut from.
+        return _page(self._listing(parent_id, item_id, enabled), offset, limit)
 
     @memoize
-    def _listing_page(
-        self, parent_id: UUID | None, item_id: UUID | None, enabled: bool | None, offset: int, limit: int | None, /
+    def _stored_page(
+        self,
+        pages: TaxomeshPagedRepositoryBase,
+        parent_id: UUID | None,
+        item_id: UUID | None,
+        enabled: bool | None,
+        offset: int,
+        limit: int | None,
+        /,
     ) -> Sequence[Category]:
-        """The cached read of one page behind :meth:`list`, keyed by identifiers.
+        """The cached read of one page through the extension of the port, after the check of the filter.
 
-        The repository reads the page when it implements ``TaxomeshPagedRepositoryBase``, and the
-        method primes each row of the page, as :meth:`_listing` primes each row that it reads.
-        Otherwise the page is a slice of :meth:`_listing`.
+        The method primes each row of the page, as :meth:`_listing` primes each row that it reads.
+
+        Args:
+            pages: The repository, as the extension of the port that :meth:`list` found it to be.
+            parent_id: The parent filter, or ``None``.
+            item_id: The item filter, or ``None``.
+            enabled: The ``enabled`` filter.
+            offset: The position of the first row of the page.
+            limit: The most rows of the page, or ``None``.
         """
-        pages = self._paged
-        if pages is None:
-            return _page(self._listing(parent_id, item_id, enabled), offset, limit)
         if item_id is not None:
             self._service.items[item_id]
         elif parent_id is not None:

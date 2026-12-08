@@ -945,6 +945,13 @@ def _items_reference(
     return rows
 
 
+def _is_implicit_root(repo: TaxomeshRepositoryBase, category: Category) -> bool:
+    """Whether this is the implicit root: the category named ``__root__`` that holds no parent link."""
+    return category.name == ROOT_CATEGORY_NAME and not repo.list_category_parent_links(
+        category_ids=[category.category_id]
+    )
+
+
 def _categories_reference(
     repo: TaxomeshRepositoryBase, *, parent_category_id: UUID | None, item_id: UUID | None, enabled: bool | None
 ) -> list[Category]:
@@ -955,9 +962,9 @@ def _categories_reference(
     elif item_id is not None:
         ids = _sorted_ids(repo.list_item_parent_links(item_ids=[item_id]), lambda link: link.category_id)
     else:
-        return [row for row in repo.list_categories(enabled=enabled) if row.name != ROOT_CATEGORY_NAME]
+        return [row for row in repo.list_categories(enabled=enabled) if not _is_implicit_root(repo, row)]
     found = repo.map_categories_by_id(set(ids), enabled=enabled)
-    return [found[i] for i in ids if i in found and found[i].name != ROOT_CATEGORY_NAME]
+    return [found[i] for i in ids if i in found and not _is_implicit_root(repo, found[i])]
 
 
 class TestPagedListings:
@@ -968,6 +975,7 @@ class TestPagedListings:
     """
 
     ROOT = _uuid(900)
+    NAMESAKE = _uuid(901)
     PARENT = _uuid(1)
     CATEGORY = _uuid(2)
     ITEM = _uuid(101)
@@ -986,14 +994,17 @@ class TestPagedListings:
             repo.save_category_parent_link(
                 CategoryParentLink(category_id=_uuid(child), parent_category_id=self.PARENT, sort_index=sort_index)
             )
+        # A category with the root's name that holds a parent link is not the root, as a name that a
+        # case-insensitive collation matches is not: it takes its place in every page.
+        repo.save_category(Category(category_id=self.NAMESAKE, name=ROOT_CATEGORY_NAME))
         repo.save_category_parent_link(
-            CategoryParentLink(category_id=self.ROOT, parent_category_id=self.PARENT, sort_index=0)
+            CategoryParentLink(category_id=self.NAMESAKE, parent_category_id=self.PARENT, sort_index=0)
         )
         for item, sort_index in ((101, 1), (102, 0), (103, 0), (104, 2), (105, 3)):
             repo.save_item_parent_link(
                 ItemParentLink(item_id=_uuid(item), category_id=self.CATEGORY, sort_index=sort_index)
             )
-        for category, sort_index in ((3, 0), (5, 0), (4, 1), (900, 0)):
+        for category, sort_index in ((3, 0), (5, 0), (4, 1), (900, 0), (901, 2)):
             repo.save_item_parent_link(
                 ItemParentLink(item_id=self.ITEM, category_id=_uuid(category), sort_index=sort_index)
             )
@@ -1052,15 +1063,31 @@ class TestPagedListings:
         assert [row.category_id for row in pages.list_categories_page(parent_category_id=self.PARENT)] == [
             _uuid(2),
             _uuid(3),
+            self.NAMESAKE,
             _uuid(6),
         ]
-        assert [row.name for row in pages.list_categories_page()] == ["Banana", "Parent", "Same", "Same", "apple"]
+        assert [row.name for row in pages.list_categories_page()] == [
+            "Banana",
+            "Parent",
+            "Same",
+            "Same",
+            ROOT_CATEGORY_NAME,
+            "apple",
+        ]
 
     def test_the_implicit_root_never_takes_a_position(self, paged_repo: TaxomeshRepositoryBase) -> None:
         pages = _pages(paged_repo)
         for parent_id, item_id in self._category_forms():
             listed = pages.list_categories_page(parent_category_id=parent_id, item_id=item_id, enabled=None)
             assert self.ROOT not in {row.category_id for row in listed}, (parent_id, item_id)
+
+    def test_a_namesake_of_the_root_that_holds_a_parent_link_takes_its_place(
+        self, paged_repo: TaxomeshRepositoryBase
+    ) -> None:
+        pages = _pages(paged_repo)
+        for parent_id, item_id in self._category_forms():
+            listed = pages.list_categories_page(parent_category_id=parent_id, item_id=item_id, enabled=None)
+            assert self.NAMESAKE in {row.category_id for row in listed}, (parent_id, item_id)
 
     def test_each_row_comes_once_and_is_a_row(self, paged_repo: TaxomeshRepositoryBase) -> None:
         pages = _pages(paged_repo)

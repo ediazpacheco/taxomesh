@@ -245,8 +245,10 @@ page is the listing that the same call returns without them, sliced: `full[offse
   below 0 raises `TaxomeshValidationError`. `True` and `False` are the integers 1 and 0.
 - Each order ends in an identifier, so no two rows tie. While the store does not change, the pages
   of a listing hold each row once. A write between two reads, through this service or another
-  writer, can move a row across the cut, so a page can skip or repeat a row. A page within
-  `cache_ttl` can come from the cache.
+  writer, can move a row across the cut, so a page can skip or repeat a row. A page can come from
+  the cache, as any listing can, for up to `cache_ttl` after the read that its rows come from. So
+  the pages of one walk can show the store at different moments, even when the last write came
+  before the walk began.
 
 | Backend | Storage reads of one page |
 |---|---|

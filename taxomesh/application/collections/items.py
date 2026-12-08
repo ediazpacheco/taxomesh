@@ -49,6 +49,7 @@ from taxomesh.domain.types import (
     normalise_relation_type,
 )
 from taxomesh.exceptions import TaxomeshItemNotFoundError, TaxomeshNotFoundError, TaxomeshValidationError
+from taxomesh.ports.repository import TaxomeshPagedRepositoryBase
 from taxomesh.utils.memoize import ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -350,29 +351,35 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         tag_id = None if tag is None else tag_id_of(tag)
         if limit is None and offset == 0:
             return self._listing(category_id, recursive, tag_id, enabled)
-        return self._listing_page(category_id, recursive, tag_id, enabled, offset, limit)
+        # A listing's order comes from storage unless the service makes it: the recursive listing
+        # of a category, and the listing of a tag alone.
+        ordered_in_storage = tag_id is None if category_id is None else not recursive
+        if self._paged is not None and ordered_in_storage:
+            return self._stored_page(self._paged, category_id, tag_id, enabled, offset, limit)
+        # The slice is not cached on its own, so it expires with the listing it is cut from.
+        return _page(self._listing(category_id, recursive, tag_id, enabled), offset, limit)
 
     @memoize
-    def _listing_page(
+    def _stored_page(
         self,
+        pages: TaxomeshPagedRepositoryBase,
         category_id: UUID | None,
-        recursive: bool,
         tag_id: UUID | None,
         enabled: bool | None,
         offset: int,
         limit: int | None,
         /,
     ) -> Sequence[Item]:
-        """The cached read of one page behind :meth:`list`, keyed by identifiers.
+        """The cached read of one page through the extension of the port, after the check of each filter.
 
-        The repository reads the page when it implements ``TaxomeshPagedRepositoryBase`` and the
-        order of the listing comes from storage: with no category, when no tag filters it; with a
-        category, when it is not recursive. Otherwise the page is a slice of :meth:`_listing`.
+        Args:
+            pages: The repository, as the extension of the port that :meth:`list` found it to be.
+            category_id: The category filter, or ``None``.
+            tag_id: The tag filter, or ``None``.
+            enabled: The ``enabled`` filter.
+            offset: The position of the first row of the page.
+            limit: The most rows of the page, or ``None``.
         """
-        pages = self._paged
-        ordered_in_storage = tag_id is None if category_id is None else not recursive
-        if pages is None or not ordered_in_storage:
-            return _page(self._listing(category_id, recursive, tag_id, enabled), offset, limit)
         if category_id is not None:
             self._service.categories[category_id]
         if tag_id is not None:

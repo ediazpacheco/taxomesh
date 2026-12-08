@@ -12,6 +12,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -27,6 +28,7 @@ from taxomesh import (
     TaxomeshValidationError,
 )
 from taxomesh.ports.repository import TaxomeshPagedRepositoryBase
+from taxomesh.utils.memoize import ReadCache
 from tests.service.conftest import CountedService
 
 # Offsets and limits beyond what any table holds, and beyond what SQL stores as a 64-bit integer.
@@ -475,3 +477,41 @@ class TestReadPath:
             assert _page_reads(counting_service) == 1  # each page is a read of its own
         else:
             assert counting_service.reads.total == 0  # the full listing is in the cache
+
+
+# The listings that hold at least one row in ``_store``.
+NON_EMPTY_FORMS: list[Form] = [
+    form
+    for form in FORMS
+    if form.name not in {"items-tag-with-no-item", "items-empty-category", "categories-parent-with-no-child"}
+]
+
+
+class TestPageLifetime:
+    """A page is served for at most ``cache_ttl`` after the storage read that its rows come from.
+
+    A page that is a slice of the full listing expires with that listing. So a page read from a
+    listing cached before a write shows the write once the listing's lifetime ends, as the full
+    listing does.
+    """
+
+    @pytest.mark.parametrize("form", NON_EMPTY_FORMS, ids=lambda form: form.name)
+    def test_a_page_is_never_older_than_the_cache_lifetime(self, service: TaxomeshService, form: Form) -> None:
+        clock = [0.0]
+        with patch.object(ReadCache, "now", lambda _cache: clock[0]):
+            filters = form.filters(_store(service))
+            writer = TaxomeshService(service.repository)
+            listing = _listing(service, form)
+            service._cache.clear()
+
+            first = listing(**filters)[0]  # t = 0: the full listing is read and cached
+            clock[0] = 0.5
+            if form.collection == "items":
+                writer.items.update(untyped(first).item_id, name="zz renamed")
+            else:
+                writer.categories.update(untyped(first).category_id, name="zz renamed")
+            clock[0] = 4.0
+            listing(**filters, limit=1)  # t = 4: within the lifetime of the read at t = 0
+            clock[0] = 6.0  # 6 s after the read at t = 0, with a lifetime of 5 s
+
+            assert listing(**filters, limit=1) == listing(**filters)[:1]

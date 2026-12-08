@@ -43,7 +43,7 @@ from taxomesh.exceptions import (
 )
 
 if TYPE_CHECKING:
-    from django.db.models import Manager, Model, QuerySet
+    from django.db.models import Manager, Model, Q, QuerySet
 
     from taxomesh.contrib.django.models import CategoryModel, ItemModel
 
@@ -1218,8 +1218,12 @@ class DjangoRepository:
         """Return one page of the stored categories, without the implicit root, read in one query.
 
         The filter, ``enabled``, the order and the cut are part of the query, so the method builds
-        only the rows of the page. The implicit root is left out by its name, as the admin leaves
-        it out.
+        only the rows of the page. The implicit root is the category named ``__root__`` that holds
+        no parent link: every other category holds one, to a parent or to the root. The name alone
+        is not enough. A database compares names under its collation, and under one that ignores
+        case, such as MySQL's default, ``__ROOT__`` matches the root's name: a valid category that
+        holds a parent link. A child holds a parent link too, so the form by parent never meets the
+        root.
 
         Args:
             parent_category_id: When given, only the children of this parent, ordered by
@@ -1248,15 +1252,26 @@ class DjangoRepository:
         with _storage_errors():
             if parent_category_id is not None:
                 children = self._parent_links.filter(parent_category_id=parent_category_id)
-                children = children.exclude(category__name=ROOT_CATEGORY_NAME)
                 return _rows_of_links(children, "category", Category, enabled=enabled, cut=cut)
             if item_id is not None:
-                placements = self._placements.filter(item_id=item_id).exclude(category__name=ROOT_CATEGORY_NAME)
+                placements = self._placements.filter(item_id=item_id).exclude(self._implicit_root("category__name"))
                 return _rows_of_links(placements, "category", Category, enabled=enabled, cut=cut)
-            categories = self._categories.exclude(name=ROOT_CATEGORY_NAME)
+            categories = self._categories.exclude(self._implicit_root("name"))
             if enabled is not None:
                 categories = categories.filter(enabled=enabled)
             return [_row(Category, row) for row in categories.order_by("name", "category_id")[cut]]
+
+    def _implicit_root(self, name: str) -> "Q":
+        """Return the condition that the category of a row is the implicit root: its name, and no parent link.
+
+        Args:
+            name: The lookup of the category's name from the queried model: ``"name"`` on a category,
+                ``"category__name"`` on a link. The category's identifier is ``category_id`` on both.
+        """
+        from django.db.models import Exists, OuterRef, Q  # noqa: PLC0415
+
+        parent_links = self._parent_links.filter(category_id=OuterRef("category_id"))
+        return Q(~Exists(parent_links), **{name: ROOT_CATEGORY_NAME})
 
     # ------------------------------------------------------------------
     # Members for Django only, outside the port

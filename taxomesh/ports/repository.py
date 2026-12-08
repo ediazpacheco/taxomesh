@@ -872,8 +872,8 @@ class TaxomeshPagedRepositoryBase(Protocol):
     calls a member below only for a call that gives a page, ``limit`` or ``offset``, and only for a
     listing whose order comes from storage. The recursive item listing and the item listing filtered
     by a tag alone have an order that the service makes, so the service never calls a member for
-    them. For every other page, and on a backend without this extension, the service reads the full
-    listing and slices it.
+    them. For those two listings, and for every page on a backend without this extension, the
+    service reads the full listing and slices it.
 
     The service checks that each filter names a stored entity before the call. It passes only an
     ``offset`` that is an ``int`` of at least 0, and a ``limit`` that is ``None`` or an ``int`` of at
@@ -945,8 +945,10 @@ class TaxomeshPagedRepositoryBase(Protocol):
         - With ``item_id``, the categories that the item is placed in that ``enabled`` keeps,
           ordered by the ``(sort_index ASC, category_id ASC)`` of its placements.
 
-        The implicit root, the ``Category`` named ``__root__``, is never in a page and never takes a
-        position. Then the member cuts the rows: ``rows[offset:offset + limit]``, or
+        The implicit root is never in a page and never takes a position. It is the ``Category`` named
+        ``__root__`` that holds no parent link: every other category holds one. Leave it out by both,
+        not by the name alone. Under a collation that ignores case, the name of a valid category,
+        ``__ROOT__``, matches the root's name too. Then the member cuts the rows: ``rows[offset:offset + limit]``, or
         ``rows[offset:]`` when ``limit`` is ``None``. A category comes at most once.
 
         The service never passes both filters. A backend may raise ``ValueError`` for that call.
