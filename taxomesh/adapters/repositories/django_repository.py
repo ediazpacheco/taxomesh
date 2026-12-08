@@ -245,12 +245,12 @@ class DjangoRepository:
         """
         from django.db import DatabaseError, transaction  # noqa: PLC0415
 
-        from taxomesh.contrib.django.models import implicit_root  # noqa: PLC0415
+        from taxomesh.contrib.django.models import _implicit_root  # noqa: PLC0415
 
         body_raised = False
         try:
             with transaction.atomic(using=self._using):
-                self._categories.filter(implicit_root()).update(name=ROOT_CATEGORY_NAME)
+                self._categories.filter(_implicit_root()).update(name=ROOT_CATEGORY_NAME)
                 try:
                     yield
                 except BaseException:
@@ -1246,7 +1246,7 @@ class DjangoRepository:
             ValueError: If both ``parent_category_id`` and ``item_id`` are given.
             TaxomeshRepositoryError: On a database error.
         """
-        from taxomesh.contrib.django.models import implicit_root  # noqa: PLC0415
+        from taxomesh.contrib.django.models import _implicit_root  # noqa: PLC0415
 
         if parent_category_id is not None and item_id is not None:
             raise ValueError("Pass parent_category_id or item_id, not both")
@@ -1258,9 +1258,9 @@ class DjangoRepository:
                 children = self._parent_links.filter(parent_category_id=parent_category_id)
                 return _rows_of_links(children, "category", Category, enabled=enabled, cut=cut)
             if item_id is not None:
-                placements = self._placements.filter(item_id=item_id).exclude(implicit_root("category__"))
+                placements = self._placements.filter(item_id=item_id).exclude(_implicit_root("category__"))
                 return _rows_of_links(placements, "category", Category, enabled=enabled, cut=cut)
-            categories = self._categories.exclude(implicit_root())
+            categories = self._categories.exclude(_implicit_root())
             if enabled is not None:
                 categories = categories.filter(enabled=enabled)
             return [_row(Category, row) for row in categories.order_by("name", "category_id")[cut]]
@@ -1284,6 +1284,6 @@ class DjangoRepository:
             Building it reads nothing. When the caller evaluates it, Django raises a database
             error as its ``DatabaseError``.
         """
-        from taxomesh.contrib.django.models import implicit_root  # noqa: PLC0415
+        from taxomesh.contrib.django.models import _implicit_root  # noqa: PLC0415
 
-        return self._categories.filter(enabled=True).exclude(implicit_root())
+        return self._categories.filter(enabled=True).exclude(_implicit_root())

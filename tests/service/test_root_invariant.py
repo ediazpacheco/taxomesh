@@ -15,6 +15,7 @@ from uuid import UUID
 import pytest
 
 from taxomesh.application.service import TaxomeshService
+from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.models import Category, CategoryParentLink
 from taxomesh.exceptions import TaxomeshCyclicDependencyError, TaxomeshValidationError
 from tests.service.conftest import CountedService
@@ -474,3 +475,27 @@ class TestAddedReads:
 
         assert counting_service.reads.count_of("list_category_parent_links") == 1
         assert counting_service.reads.total == 4
+
+
+class TestTheRootThatAServiceFinds:
+    """A service takes for the implicit root the category named ``__root__`` that holds no parent link."""
+
+    def test_a_namesake_that_holds_a_parent_link_is_not_taken_for_the_root(self, service: TaxomeshService) -> None:
+        """A store can hold a second row with the root's exact name.
+
+        On Django under a collation that ignores case, the lock of 1.0.0 to 1.0.3 renamed a
+        category named ``__ROOT__`` to ``__root__``. That row holds a parent link, as every
+        category but the root does. Its identifier here is the lowest, so it is the first row of
+        that name in the port's listing.
+        """
+        top = service.categories.create("Top")
+        namesake = Category(category_id=UUID(int=0), name=ROOT_CATEGORY_NAME)
+        service.repository.save_category(namesake)
+        service.repository.save_category_parent_link(
+            CategoryParentLink(category_id=namesake.category_id, parent_category_id=top.category_id, sort_index=0)
+        )
+
+        later = TaxomeshService(service.repository)
+
+        assert later._root_id == service._root_id
+        assert later.categories[namesake.category_id].name == ROOT_CATEGORY_NAME

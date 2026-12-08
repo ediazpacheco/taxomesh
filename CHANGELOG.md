@@ -64,7 +64,12 @@ returned in 1.0.3. The port does not change, so a backend written for 1.0 keeps 
   links that it shows, and showed its children at the top level. Django now takes for the implicit
   root only the category named `__root__` that holds no parent link. The migrations that store and
   repair the implicit root, `0011` and `0012`, compare its name exactly: under such a collation,
-  `0012` could keep `__ROOT__` as the root and delete the real one.
+  `0012` could keep `__ROOT__` as the root and delete the real one. A database that has applied them
+  is not affected. Where the lock of 1.0.0 to 1.0.3 already renamed a category to `__root__`, a
+  service now takes for the root the row of that name that holds no parent link, not the first one.
+- The categories field that `ItemCategoryAssignmentMixin` adds to an admin page read every placement
+  in the database to find the categories of one item, when it showed the field and when it saved it.
+  It now reads the placements of that item only.
 
 ## [1.0.3] — 2026-10-21
 

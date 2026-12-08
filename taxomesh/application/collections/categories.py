@@ -19,7 +19,7 @@ from taxomesh.application.collections.base import (
     _require_collection,
     _require_enabled,
     _require_limit,
-    _require_offset,
+    _require_page,
     _require_plain_json,
     _require_sequence,
     _require_text,
@@ -45,7 +45,6 @@ from taxomesh.exceptions import (
     TaxomeshRootCategoryError,
     TaxomeshValidationError,
 )
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase
 from taxomesh.utils.memoize import Miss, ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -422,9 +421,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             never takes a position in a page. :meth:`roots` lists the top level.
         """
         _require_enabled(enabled)
-        if limit is not None:
-            _require_limit(limit)
-        _require_offset(offset)
+        _require_page(limit, offset)
         parent_id = None if parent is None else category_id_of(parent)
         item_id = None if item is None else item_id_of(item)
         if parent_id is not None and item_id is not None:
@@ -432,14 +429,13 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         if limit is None and offset == 0:
             return self._listing(parent_id, item_id, enabled)
         if self._paged is not None:
-            return self._stored_page(self._paged, parent_id, item_id, enabled, offset, limit)
+            return self._stored_page(parent_id, item_id, enabled, offset, limit)
         # The slice is not cached on its own, so it expires with the listing it is cut from.
         return _page(self._listing(parent_id, item_id, enabled), offset, limit)
 
     @memoize
     def _stored_page(
         self,
-        pages: TaxomeshPagedRepositoryBase,
         parent_id: UUID | None,
         item_id: UUID | None,
         enabled: bool | None,
@@ -450,15 +446,12 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         """The cached read of one page through the extension of the port, after the check of the filter.
 
         The method primes each row of the page, as :meth:`_listing` primes each row that it reads.
-
-        Args:
-            pages: The repository, as the extension of the port that :meth:`list` found it to be.
-            parent_id: The parent filter, or ``None``.
-            item_id: The item filter, or ``None``.
-            enabled: The ``enabled`` filter.
-            offset: The position of the first row of the page.
-            limit: The most rows of the page, or ``None``.
+        :meth:`list` calls this method only when the repository implements the extension. The method
+        reads ``_paged`` itself rather than take the repository as an argument: the cache keys an entry
+        by the arguments, and a repository need not be hashable.
         """
+        pages = self._paged
+        assert pages is not None  # list() checked it
         if item_id is not None:
             self._service.items[item_id]
         elif parent_id is not None:

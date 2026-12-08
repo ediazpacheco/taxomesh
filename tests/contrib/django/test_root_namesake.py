@@ -48,7 +48,7 @@ class Store:
 def store() -> Store:
     service = TaxomeshService(repository=DjangoRepository())
     top = service.categories.create("Top")
-    namesake = CategoryModel.objects.create(name=ROOT_CATEGORY_NAME)
+    namesake = CategoryModel.objects.create(category_id=UUID(int=0), name=ROOT_CATEGORY_NAME)
     CategoryParentLinkModel.objects.create(category=namesake, parent_category_id=top.category_id, sort_index=0)
     child = CategoryModel.objects.create(name="Child")
     CategoryParentLinkModel.objects.create(category=child, parent_category=namesake, sort_index=0)
@@ -58,6 +58,18 @@ def store() -> Store:
 def _request() -> HttpRequest:
     request: HttpRequest = MagicMock(spec=HttpRequest)
     return request
+
+
+def test_a_new_service_takes_the_real_root(store: Store) -> None:
+    """The namesake holds the lowest identifier, so it is the first row of the root's name."""
+    service = TaxomeshService(DjangoRepository())
+
+    assert service._root_id == store.root
+    assert service.categories.list(limit=10) == service.categories.list()
+    assert service.categories[store.namesake].name == ROOT_CATEGORY_NAME
+    assert [row.category_id for row in service.categories.roots()] == [store.top]
+    added = service.categories.create("Another top-level category")
+    assert CategoryParentLinkModel.objects.get(category_id=added.category_id).parent_category_id == store.root
 
 
 def test_the_write_lock_updates_the_root_alone(store: Store) -> None:

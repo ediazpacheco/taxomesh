@@ -81,11 +81,11 @@ class TaxomeshService:
     ) -> None:
         """Build the service over one repository, and store the implicit root if it is absent.
 
-        Building a service reads every stored category once, to find the implicit root by its
-        reserved name. When no root is stored, the service reads the categories again inside one
-        ``atomic()`` block and stores one root there. So two services built at the same moment over
-        one repository, or over one Django database, store one root. Build one service and share
-        it, rather than one for each request.
+        Building a service reads every stored category once, to find the implicit root: the
+        category with the reserved name that holds no parent link. When no root is stored, the
+        service reads the categories again inside one ``atomic()`` block and stores one root there.
+        So two services built at the same moment over one repository, or over one Django database,
+        store one root. Build one service and share it, rather than one for each request.
 
         Args:
             repository: The repository to use. When the caller gives one, the service reads no
@@ -190,7 +190,8 @@ class TaxomeshService:
         The method reads every stored category to find the implicit root by its reserved name.
         ``__init__`` calls the method once. On a store that holds the root, this is the one storage
         read that building a service makes. The service needs that read because the port has no
-        lookup by name.
+        lookup by name. A store that holds a second row of that name costs one more read: see
+        :meth:`_find_root`.
 
         When the root is absent, the method reads again inside one ``atomic()`` block, and stores
         the root only if it is still absent. A service that another thread or worker builds at the
@@ -210,11 +211,20 @@ class TaxomeshService:
             return root.category_id
 
     def _find_root(self) -> UUID | None:
-        """Return the identifier of the stored implicit root, or ``None`` when none is stored."""
-        return next(
-            (cat.category_id for cat in self._repo.list_categories(enabled=None) if cat.name == ROOT_CATEGORY_NAME),
-            None,
-        )
+        """Return the identifier of the stored implicit root, or ``None`` when none is stored.
+
+        The root is the category with the reserved name that holds no parent link: every other
+        category holds one. A store can hold a second row of that name. On Django under a collation
+        that ignores case, the write lock of 1.0.0 to 1.0.3 renamed a category named ``__ROOT__`` to
+        ``__root__``. With more than one such row, the method reads their parent links and keeps
+        the first that holds none. When each of them holds one, it keeps the first, so it never
+        stores a second root beside a stored one.
+        """
+        named = [cat.category_id for cat in self._repo.list_categories(enabled=None) if cat.name == ROOT_CATEGORY_NAME]
+        if len(named) <= 1:
+            return named[0] if named else None
+        linked = {link.category_id for link in self._repo.list_category_parent_links(category_ids=named)}
+        return next((category_id for category_id in named if category_id not in linked), named[0])
 
     @memoize
     def _load_graph_rows(self, *, enabled: bool | None, include_items: bool) -> _GraphRows:

@@ -17,7 +17,7 @@ Each of the seven models sets ``Meta.app_label`` to ``APP_LABEL`` and ``Meta.db_
 ``*_TABLE`` constant in this module. The two proxies set ``app_label`` only, and use the table of
 ``CategoryModel``.
 
-:func:`implicit_root` is the one condition by which a query recognizes the implicit root.
+:func:`_implicit_root` is the one condition by which a query recognizes the implicit root.
 """
 
 from typing import Final
@@ -301,7 +301,7 @@ class TaxomeshDebugProxy(CategoryModel):
 # ---------------------------------------------------------------------------
 
 
-def implicit_root(path: str = "") -> models.Q:
+def _implicit_root(path: str = "") -> models.Q:
     """Return the condition that a category is the implicit root: named ``__root__``, and nobody's child.
 
     Every other category holds a parent link, to a parent or to the root, so the two conditions
@@ -318,8 +318,8 @@ def implicit_root(path: str = "") -> models.Q:
 
     Example::
 
-        CategoryModel.objects.exclude(implicit_root())  # every category but the root
-        CategoryParentLinkModel.objects.exclude(implicit_root("parent_category__"))  # no link to it
+        CategoryModel.objects.exclude(_implicit_root())  # every category but the root
+        CategoryParentLinkModel.objects.exclude(_implicit_root("parent_category__"))  # no link to it
     """
     parent_links = CategoryParentLinkModel.objects.filter(category_id=models.OuterRef(f"{path}category_id"))
     return models.Q(~models.Exists(parent_links), **{f"{path}name": ROOT_CATEGORY_NAME})

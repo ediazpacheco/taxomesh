@@ -240,17 +240,19 @@ def _require_limit(limit: object, /) -> None:
         raise TaxomeshValidationError(f"limit must be ≥ 1, got {limit}")
 
 
-def _require_offset(offset: object, /) -> None:
-    """Refuse a page offset that is not an integer of at least 0.
+def _require_page(limit: object, offset: object, /) -> None:
+    """Refuse a page limit that is neither ``None`` nor an integer from 1, then an offset below 0 or not an int.
 
     The offset is the position of the first row of a page, and the first row is at 0. A float is
-    the wrong type, as it is for ``limit``. ``True`` and ``False`` are the integers 1 and 0, as they
-    are for ``limit``.
+    the wrong type for either. ``True`` and ``False`` are the integers 1 and 0, as they are for the
+    search ``limit``.
 
     Raises:
-        TypeError: If ``offset`` is not an ``int``.
-        TaxomeshValidationError: If ``offset`` is less than 0.
+        TypeError: If ``limit`` is neither an ``int`` nor ``None``, or ``offset`` is not an ``int``.
+        TaxomeshValidationError: If ``limit`` is less than 1, or ``offset`` is less than 0.
     """
+    if limit is not None:
+        _require_limit(limit)
     if not isinstance(offset, int):
         raise TypeError(f"offset must be an int, not {type(offset).__name__}")
     if offset < 0:

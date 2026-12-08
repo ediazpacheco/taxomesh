@@ -56,7 +56,7 @@ from taxomesh.domain.types import UNSET
 # ---------------------------------------------------------------------------
 
 
-def categories_list(
+def categories_list(  # noqa: PLR0913
     service: TaxomeshService,
     *,
     parent_id: UUID | None = None,
@@ -286,7 +286,7 @@ def categories_search(service: TaxomeshService, *, params: SearchCategoriesReque
 # ---------------------------------------------------------------------------
 
 
-def items_list(
+def items_list(  # noqa: PLR0913
     service: TaxomeshService,
     *,
     category_id: UUID | None = None,

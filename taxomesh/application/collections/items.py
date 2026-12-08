@@ -20,7 +20,7 @@ from taxomesh.application.collections.base import (
     _require_collection,
     _require_enabled,
     _require_limit,
-    _require_offset,
+    _require_page,
     _require_plain_json,
     _require_sequence,
     _require_text,
@@ -49,7 +49,6 @@ from taxomesh.domain.types import (
     normalise_relation_type,
 )
 from taxomesh.exceptions import TaxomeshItemNotFoundError, TaxomeshNotFoundError, TaxomeshValidationError
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase
 from taxomesh.utils.memoize import ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -344,9 +343,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             # the rows at positions 50 to 74 of svc.items.list(category=music)
         """
         _require_enabled(enabled)
-        if limit is not None:
-            _require_limit(limit)
-        _require_offset(offset)
+        _require_page(limit, offset)
         category_id = None if category is None else category_id_of(category)
         tag_id = None if tag is None else tag_id_of(tag)
         if limit is None and offset == 0:
@@ -355,14 +352,13 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         # of a category, and the listing of a tag alone.
         ordered_in_storage = tag_id is None if category_id is None else not recursive
         if self._paged is not None and ordered_in_storage:
-            return self._stored_page(self._paged, category_id, tag_id, enabled, offset, limit)
+            return self._stored_page(category_id, tag_id, enabled, offset, limit)
         # The slice is not cached on its own, so it expires with the listing it is cut from.
         return _page(self._listing(category_id, recursive, tag_id, enabled), offset, limit)
 
     @memoize
     def _stored_page(
         self,
-        pages: TaxomeshPagedRepositoryBase,
         category_id: UUID | None,
         tag_id: UUID | None,
         enabled: bool | None,
@@ -372,14 +368,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     ) -> Sequence[Item]:
         """The cached read of one page through the extension of the port, after the check of each filter.
 
-        Args:
-            pages: The repository, as the extension of the port that :meth:`list` found it to be.
-            category_id: The category filter, or ``None``.
-            tag_id: The tag filter, or ``None``.
-            enabled: The ``enabled`` filter.
-            offset: The position of the first row of the page.
-            limit: The most rows of the page, or ``None``.
+        :meth:`list` calls this method only when the repository implements the extension. The method
+        reads ``_paged`` itself rather than take the repository as an argument: the cache keys an entry
+        by the arguments, and a repository need not be hashable.
         """
+        pages = self._paged
+        assert pages is not None  # list() checked it
         if category_id is not None:
             self._service.categories[category_id]
         if tag_id is not None:

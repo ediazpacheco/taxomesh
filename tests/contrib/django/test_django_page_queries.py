@@ -152,6 +152,25 @@ def test_django_implements_the_extension() -> None:
     assert isinstance(DjangoRepository(), TaxomeshPagedRepositoryBase)
 
 
+@pytest.mark.django_db(transaction=True)
+def test_an_unhashable_repository_can_cache_pages() -> None:
+    @dataclass(init=False)
+    class UnhashableRepository(DjangoRepository):
+        pass
+
+    service = TaxomeshService(UnhashableRepository())
+    category = service.categories.create("Jazz")
+    item = service.items.create("Giant Steps")
+    assert service.categories.list(limit=1) == (category,)
+    assert service.items.list(limit=1) == (item,)
+
+    with CaptureQueriesContext(connection) as queries:
+        assert service.categories.list(limit=1) == (category,)
+        assert service.items.list(limit=1) == (item,)
+
+    assert len(queries) == 0
+
+
 @pytest.mark.parametrize("listing", SQL_LISTINGS, ids=lambda listing: listing.name)
 def test_a_page_reads_and_builds_only_its_rows(corpus: Corpus, listing: SqlListing) -> None:
     full = listing.read(corpus)
