@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700" role="img" aria-labelledby="title description">
+  <title id="title">Shared categories and ordered placements</title>
+  <desc id="description">Music has two child categories: Favorites and Jazz. Genres is also a parent of the same Jazz category. A single item named Kind of Blue, with external id catalog:42, is placed in Jazz with sort_index 0 and in Favorites with sort_index 10. The sort index belongs to each placement, not to the item or a path through the category graph. Solid arrows run from parent category to child category. Dashed arrows show item placements.</desc>
+  <defs>
+    <marker id="parent-arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="#3756a5"/></marker>
+    <marker id="placement-arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="#177461"/></marker>
+  </defs>
+  <rect width="1000" height="700" rx="20" fill="#f7f9fc"/>
+  <g font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+    <text x="500" y="48" font-size="25" font-weight="700" fill="#152445">Shared categories and ordered placements</text>
+    <path d="M290,170 L265,288" stroke="#3756a5" stroke-width="3" fill="none" marker-end="url(#parent-arrow)"/>
+    <path d="M350,170 L655,288" stroke="#3756a5" stroke-width="3" fill="none" marker-end="url(#parent-arrow)"/>
+    <path d="M730,170 L735,288" stroke="#3756a5" stroke-width="3" fill="none" marker-end="url(#parent-arrow)"/>
+    <path d="M265,370 L425,498" stroke="#177461" stroke-width="3" stroke-dasharray="8 6" fill="none" marker-end="url(#placement-arrow)"/>
+    <path d="M735,370 L575,498" stroke="#177461" stroke-width="3" stroke-dasharray="8 6" fill="none" marker-end="url(#placement-arrow)"/>
+    <rect x="170" y="90" width="240" height="80" rx="12" fill="#ffffff" stroke="#3756a5" stroke-width="2"/>
+    <text x="290" y="123" font-size="23" font-weight="700" fill="#152445">Music</text>
+    <text x="290" y="150" font-size="17" fill="#526078">category</text>
+    <rect x="610" y="90" width="240" height="80" rx="12" fill="#ffffff" stroke="#3756a5" stroke-width="2"/>
+    <text x="730" y="123" font-size="23" font-weight="700" fill="#152445">Genres</text>
+    <text x="730" y="150" font-size="17" fill="#526078">category</text>
+    <text x="178" y="235" font-size="17" fill="#3756a5">parent link</text>
+    <text x="500" y="207" font-size="17" fill="#3756a5">parent link</text>
+    <text x="817" y="235" font-size="17" fill="#3756a5">parent link</text>
+    <rect x="135" y="290" width="260" height="80" rx="12" fill="#ffffff" stroke="#3756a5" stroke-width="2"/>
+    <text x="265" y="323" font-size="23" font-weight="700" fill="#152445">Favorites</text>
+    <text x="265" y="350" font-size="17" fill="#526078">category</text>
+    <rect x="605" y="290" width="260" height="80" rx="12" fill="#e8eefc" stroke="#3756a5" stroke-width="2"/>
+    <text x="735" y="323" font-size="23" font-weight="700" fill="#152445">Jazz</text>
+    <text x="735" y="350" font-size="17" fill="#526078">one category, two parents</text>
+    <text x="214" y="429" font-size="17" fill="#177461">placement</text>
+    <text x="214" y="454" font-size="18" font-weight="700" fill="#154e43">sort_index = 10</text>
+    <text x="786" y="429" font-size="17" fill="#177461">placement</text>
+    <text x="786" y="454" font-size="18" font-weight="700" fill="#154e43">sort_index = 0</text>
+    <rect x="325" y="500" width="350" height="88" rx="12" fill="#e9f6f1" stroke="#177461" stroke-width="2"/>
+    <text x="500" y="533" font-size="23" font-weight="700" fill="#154e43">Kind of Blue</text>
+    <text x="500" y="563" font-size="17" fill="#375e55">one item · external_id="catalog:42"</text>
+    <text x="500" y="635" font-size="17" fill="#526078">Each placement has its own sort_index. Lower values come first within that category.</text>
+    <text x="500" y="666" font-size="16" fill="#526078">Solid arrows: parent links. Dashed arrows: item placements.</text>
+  </g>
+</svg>

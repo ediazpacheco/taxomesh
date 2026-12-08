@@ -1,6 +1,8 @@
 # taxomesh
 
-taxomesh gives a multi-parent category graph a Python stdlib-style interface: categories, items and tags take subscript, `get`, `in`, `len` and `del` as a `dict` does. The graph is stored in a YAML file, a JSON file, the Django ORM or a backend of your own.
+taxomesh manages multi-parent categories and typed item-to-item relations in Python.
+Its collections support operations familiar from Python's built-in containers.
+Store the taxonomy in YAML, JSON or the Django ORM, or supply your own backend.
 
 [![CI](https://github.com/ediazpacheco/taxomesh/actions/workflows/ci.yml/badge.svg)](https://github.com/ediazpacheco/taxomesh/actions/workflows/ci.yml)
 [![PyPI version](https://img.shields.io/pypi/v/taxomesh.svg)](https://pypi.org/project/taxomesh/)
@@ -8,16 +10,26 @@ taxomesh gives a multi-parent category graph a Python stdlib-style interface: ca
 [![Typed](https://img.shields.io/badge/types-mypy--strict-blue.svg)](https://github.com/ediazpacheco/taxomesh)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/ediazpacheco/taxomesh/blob/main/LICENSE)
 
-## What it is
+## When to use it
 
-taxomesh stores a taxonomy for records that your own system keeps, such as products, articles or
-tracks. It does not store the records themselves: each record stays in your system, and an item or
-a category stands for it through its `external_id`. [LetrasTango](https://letrastango.com/) uses
-taxomesh in production to organize the categories and relations of its tango content.
+Use it when a category needs several parents, an item belongs in several categories, or the order
+depends on where it appears. The categories and their parent links form a graph rather than a strict tree.
 
-Use it when a category has several parents, an item is in several categories, or the order of the
-children depends on the parent. It also gives scripts, admin tools and APIs one set of rules. A flat
-list of choices, or a tree in which each category has one parent, does not need it.
+![Music has Jazz and Favorites as children. Jazz also has Genres as a parent. One Kind of Blue item has separate placements in Jazz and Favorites, with sort_index 0 and 10.](https://raw.githubusercontent.com/ediazpacheco/taxomesh/603a920164858b03784b55061e17eaf17e10db22/docs/images/category-graph.svg)
+
+The quick start below builds this example. Music has two children, and Jazz has two parents.
+Kind of Blue is one item with two placements. Each placement has its own `sort_index`;
+lower values come first within that category.
+
+| Example | What taxomesh stores |
+|---|---|
+| Jazz appears under both Music and Genres | One category with two parent links |
+| An article appears in several editorial collections | One item with a placement and an order in each category |
+| A recording is a cover of another recording | A directed item-to-item relation named `covers` |
+
+An item or category can stand for one of your records, such as a product, article or track,
+through its optional `external_id`. For a flat list or a single-parent tree, a simpler
+structure may be enough.
 
 ## Installation
 
@@ -33,43 +45,50 @@ pip install "taxomesh[django]"   # with the Django ORM backend and admin
 
 ```python
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from taxomesh import TaxomeshService
 from taxomesh.repositories import YamlRepository
 
-Path("quickstart.yaml").unlink(missing_ok=True)  # each run starts with an empty store
-svc = TaxomeshService(YamlRepository("quickstart.yaml"))
+# Temporary storage for this example.
+with TemporaryDirectory() as directory:
+    svc = TaxomeshService(YamlRepository(Path(directory) / "taxonomy.yaml"))
 
-# Categories form a graph: Jazz has two parents, Music and Genres.
-music = svc.categories.create(name="Music")
-genres = svc.categories.create(name="Genres")
-jazz = svc.categories.create(name="Jazz")
-svc.categories.add_parent(jazz, music)
-svc.categories.add_parent(jazz, genres)
+    # Jazz is one category with two parents.
+    music = svc.categories.create(name="Music")
+    genres = svc.categories.create(name="Genres")
+    jazz = svc.categories.create(name="Jazz")
+    favorites = svc.categories.create(name="Favorites")
+    svc.categories.add_parent(jazz, music)
+    svc.categories.add_parent(jazz, genres)
+    svc.categories.add_parent(favorites, music)
 
-# An item stands for a record of yours, and is found again by its external id.
-album = svc.items.create(name="Kind of Blue", external_id="catalog:42")
-svc.items.place_in(album, jazz)
-featured = svc.tags.create(name="featured")
-svc.items.tag(album, featured)
+    # Your catalog keeps the album record.
+    album = svc.items.create(name="Kind of Blue", external_id="catalog:42")
+    jazz_placement = svc.items.place_in(album, jazz, sort_index=0)
+    favorites_placement = svc.items.place_in(album, favorites, sort_index=10)
+    featured = svc.tags.create(name="featured")
+    svc.items.tag(album, featured)
 
-# Read it back.
-assert svc.items.get_by_external_id("catalog:42").item_id == album.item_id
-assert svc.items[album.item_id].name == "Kind of Blue"  # subscript raises when absent
-assert svc.items.get_by_slug("no-such-slug") is None  # get* returns None for a miss
-assert jazz in svc.categories and len(svc.categories) == 3
-assert [c.name for c in svc.categories.list(item=album)] == ["Jazz"]
-assert [i.name for i in svc.items.list(tag=featured)] == ["Kind of Blue"]
-assert [c.name for c in svc.categories.roots()] == ["Music", "Genres"]  # in the order they were made
-
-node = svc.graph()[jazz]  # a read-only snapshot of the whole taxonomy
-assert sorted(parent.category.name for parent in node.parents) == ["Genres", "Music"]
+    # Read through the graph and the collection interface.
+    graph = svc.graph()
+    node = graph[jazz]
+    assert sorted(parent.category.name for parent in node.parents) == ["Genres", "Music"]
+    assert [item.name for item in node.items] == ["Kind of Blue"]
+    assert {child.category.name for child in graph[music].children} == {"Jazz", "Favorites"}
+    assert graph[favorites].items[0].item_id == album.item_id
+    assert (jazz_placement.sort_index, favorites_placement.sort_index) == (0, 10)
+    assert svc.items.get_by_external_id("catalog:42").item_id == album.item_id
+    assert svc.items[album.item_id].name == "Kind of Blue"
+    assert svc.items.get_by_slug("no-such-slug") is None
+    assert [item.name for item in svc.items.list(tag=featured)] == ["Kind of Blue"]
 ```
 
 ## The collection interface
 
-`coll` is `svc.categories`, `svc.items` or `svc.tags`, and a key is a row or its `UUID`. Tags have
-no slug, no external id and no search.
+Categories, items and tags take subscript, `get`, `in`, `len` and `del` as a `dict` does.
+`coll` is `svc.categories`, `svc.items` or `svc.tags`. A row is the stored value of a category,
+an item or a tag. A key is a row or its `UUID`. Tags have no slug, no external id and no search.
 
 | Form | Returns | On a miss |
 |---|---|---|
@@ -82,7 +101,7 @@ no slug, no external id and no search.
 | `coll.get_many(keys)` | a new `dict` | the key is left out |
 | `coll.list(...)`, `coll.search(...)` | a `tuple` | `()`; a filter naming an entity that is not stored raises |
 
-The collections do not iterate ([why](https://github.com/ediazpacheco/taxomesh/blob/main/docs/design.md#the-law-subscript-raises-get-never-does)):
+The collections are not mappings and do not iterate ([why](https://github.com/ediazpacheco/taxomesh/blob/main/docs/design.md#the-law-subscript-raises-get-never-does)):
 `coll.list(...)` lists the rows, and `len()` reads every row.
 
 ## What it does
@@ -110,6 +129,27 @@ The collections do not iterate ([why](https://github.com/ediazpacheco/taxomesh/b
   that need no web framework. Each calls `TaxomeshService`.
 - **Errors**: every error class inherits `TaxomeshError`. A not-found error is also a `KeyError`,
   and a validation error also a `ValueError`.
+
+## Design and checks
+
+The [design notes](https://github.com/ediazpacheco/taxomesh/blob/main/docs/design.md) explain the decisions and name the tests that enforce them.
+The three shipped storage backends share a [contract suite](https://github.com/ediazpacheco/taxomesh/blob/main/tests/adapters/repositories/test_repository_contract.py).
+CI also runs [runnable documentation examples](https://github.com/ediazpacheco/taxomesh/blob/main/tests/docs/test_doc_examples.py) and [query-count tests for bulk placements](https://github.com/ediazpacheco/taxomesh/blob/main/tests/contrib/django/test_django_placement_queries.py).
+
+[File backends](https://github.com/ediazpacheco/taxomesh/blob/main/docs/repositories.md#file-backends) have one writer and rewrite the whole store on each write.
+Use the Django backend when processes share a taxonomy or writes need to roll back together.
+
+## Used in production
+
+[LetrasTango](https://letrastango.com/contacto/) is a project by the same author.
+It uses the Django backend to organize tango works and artists.
+It keeps editorial content in its own models, linked through `external_id`.
+Named relations such as `lyrics_by`, `music_by` and `interpreter_by` supply credits and related-work lists.
+LetrasTango reads relations in batches to find works by the same creators and to add artist names
+to its search index. Fuzzy search supplies candidates for search and autocomplete;
+LetrasTango applies its own ranking.
+Category placements supply curated sections, such as the home page's essential artists.
+The site's artist-graph visualization is also implemented by LetrasTango.
 
 ## Documentation
 
