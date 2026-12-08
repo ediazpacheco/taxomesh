@@ -1,4 +1,6 @@
-"""taxomesh gives a multi-parent category graph a Python stdlib-style interface: categories, items and
+"""Multi-parent category graphs for Python with dict-like collections, ordered item placements, and typed relations.
+
+taxomesh gives a multi-parent category graph a Python stdlib-style interface: categories, items and
 tags take subscript, get, in, len and del as a dict does. The graph is stored in a YAML file, a JSON
 file, the Django ORM or a backend of your own.
 
