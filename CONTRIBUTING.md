@@ -125,7 +125,7 @@ Each term has one meaning in the project's text.
 | implicit root | The stored category named `__root__`. In storage, each top-level category has a parent link to it. No member returns it, and every member treats its identifier as that of a category that is not stored. | Always "the implicit root". Never "root" for a top-level category. In `svc.graph(root=…)`, `root` is the category that a smaller graph starts at. |
 | collection | `svc.categories`, `svc.items` or `svc.tags`: the object that has the members for one kind of entity. The service builds the three. | "Container" only for the forms that the collections share with the graph snapshot. |
 | subject | The entity that a member acts on, given positionally, such as the item of `items.tag(item, tag)`. | A filter is not a subject. |
-| lookup | A member that finds rows by key and answers a miss without raising: `get`, `get_by_*` and `get_many*`, and on the port `find_*` and `map_*`. | "Batch lookup" for `get_many*` and `map_*`. |
+| lookup | A member that finds rows, or their identifiers, by key and answers a miss without raising, unless a batch lookup is given `strict=True`: `get`, `get_by_*` and `get_many*`, and on the port `find_*` and `map_*`. | "Batch lookup" for `get_many*` and `map_*`. |
 | listing | A `list*` member, or the tuple that it returns. | |
 | page | The rows of one listing from position `offset`, at most `limit` of them: the listing sliced, `full[offset:offset + limit]`. | A page is a tuple, as a listing is. |
 | sort index | The position of a parent link, a placement or a relation, lower first: its `sort_index`. | |
@@ -138,9 +138,9 @@ Each term has one meaning in the project's text.
 | repository | One object of a backend class, such as `YamlRepository("data/taxomesh.yaml")`. `svc.repository` is the repository of a service. | "Adapter" only for the three shipped repository classes, in the architecture. |
 | storage read | One call to the repository. On Django, a call with more keys than the database takes in one query runs as several queries. | For the cost of a member. |
 | service | One `TaxomeshService` object. It owns one repository, one cache and the three collections. | |
-| absent, a miss | A key that names no stored entity. A `get*` member answers a miss with `None`, with its default, or by leaving the key out. | "Absent", "a miss". Not "missing". |
+| absent, a miss | A key that names no stored entity. A `get*` member answers a miss with `None`, with its default, or by leaving the key out. A batch lookup, or a `list` or `count` given `external_ids`, raises its not-found error instead when it is given `strict=True`. | "Absent", "a miss". Not "missing". |
 | wrong address | A subject or a filter that names an entity that is not stored. The member raises the not-found error of that entity. | A wrong address is not a miss. |
-| `None` | A Python value whose meaning each parameter sets: no value (`external_id`), every row (`enabled`), the top level (`move`, `reorder`), or no filter (`parent`, `item`, `category`, `tag`). A `get*` member returns it for a miss. | Say what `None` means at that parameter. "Null" only for JSON. |
+| `None` | A Python value whose meaning each parameter sets: no value (`external_id`), every row (`enabled`), the top level (`move`, `reorder`), or no filter (`parent`, `item`, `category`, `tag`, `external_ids`). A `get*` member returns it for a miss. | Say what `None` means at that parameter. "Null" only for JSON. |
 | `UNSET` | The default of each `update` field. It keeps the stored value. | `UNSET` is not `None`: `external_id=None` clears the external id. |
 | default | The value that a parameter takes when the call omits it, as the signature shows. | |
 | omitted argument | An argument that a call does not give, so that it takes its default. An HTTP update request keeps the stored value of an omitted field. | "Omit", "omitted". |

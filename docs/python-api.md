@@ -7,7 +7,7 @@ class you construct. You reach everything else through it: three collections (`s
 `svc.items`, `svc.tags`), a graph snapshot (`svc.graph(...)`), and two properties (`svc.info`,
 `svc.repository`). One law covers the three collections and the graph:
 
-> **For an absent key, subscript raises. Anything named `get*` never does.**
+> **For an absent key, subscript raises. Anything named `get*` does not, unless you pass `strict=True`.**
 
 A parameter that names a category, an item or a tag takes the row or its `UUID`. A path parameter
 works the same way: it takes a `str` or an `os.PathLike`. So `svc.items.place_in(song, jazz)` and
@@ -72,7 +72,8 @@ The three collections share the forms below. Only the error differs:
 | `del coll[key]` | `None` | raises |
 
 A `list*` member or `search` returns a `Sequence`: a tuple. A `get_many*` member returns a
-`Mapping`: a new dict on every call, without the keys that find nothing. `get_by_slug` and
+`Mapping`: a new dict on every call, without the keys that find nothing. Given `strict=True`,
+`get_many` and `get_many_by_external_id` raise for such a key instead. `get_by_slug` and
 `get_by_external_id` return the row or `None`.
 
 A collection does not iterate ([why](design.md#the-law-subscript-raises-get-never-does)): `iter()`
@@ -203,8 +204,8 @@ del svc.items[keyed]
 ## The enabled filter
 
 `enabled` is `True` (enabled rows only), `False` (disabled only) or `None` (all). A member that
-finds rows defaults to `True`: `list`, `roots`, `search`, `list_related`, `get_many_related` and
-`svc.graph()`. A member that you give the keys to defaults to `None`: `get_many` and
+finds rows defaults to `True`: `list`, `count`, `roots`, `search`, `list_related`,
+`get_many_related` and `svc.graph()`. A member that you give the keys to defaults to `None`: `get_many` and
 `get_many_by_external_id`. Subscript, `get`, `in`, `len`, `get_by_slug` and `get_by_external_id` do
 not filter. `update(enabled=…)` sets the field and is not a filter. `Tag` has no `enabled` field, so
 no tag member takes one.
@@ -243,17 +244,18 @@ page is the listing that the same call returns without them, sliced: `full[offse
   still raises its not-found error.
 - A `limit` or an `offset` of the wrong type raises `TypeError`. A `limit` below 1 or an `offset`
   below 0 raises `TaxomeshValidationError`. `True` and `False` are the integers 1 and 0.
-- Each order ends in an identifier, so no two rows tie. While the store does not change, the pages
-  of a listing hold each row once. A write between two reads, through this service or another
-  writer, can move a row across the cut, so a page can skip or repeat a row. A page can come from
-  the cache, as any listing can, for up to `cache_ttl` after the read that its rows come from. So
-  the pages of one walk can show the store at different moments, even when the last write came
-  before the walk began.
+- Each order ends in an identifier, or is the order of `external_ids`, so no two rows tie. While the
+  store does not change, the pages of a listing hold each row once. A write between two reads,
+  through this service or another writer, can move a row across the cut, so a page can skip or
+  repeat a row. A page can come from the cache, as any listing can, for up to `cache_ttl` after the
+  read that its rows come from. So the pages of one walk can show the store at different moments,
+  even when the last write came before the walk began.
 
 | Backend | Storage reads of one page |
 |---|---|
 | Django | One page query, after one lookup for each filter that the cache does not hold: 1 to 3 queries at any size. The recursive listing and `items.list(tag=…)` without `category` read their full listing, then slice it, because the service makes their order. |
 | YAML, JSON, a backend of your own | The reads of the full listing, then the slice. A YAML or JSON store is in memory, so a page costs what the full listing costs. A backend of your own can [read a page in storage](repositories.md#read-a-page-in-storage). |
+| `external_ids`, on any backend | The identifiers of the keys, then the rows of the page: see [Your order, counts and `strict`](#your-order-counts-and-strict). |
 
 ```python
 page = svc.items.list(category=jazz, limit=1, offset=1)
@@ -268,6 +270,38 @@ else:
     raise AssertionError("limit=0 is refused")
 ```
 
+## Your order, counts and `strict`
+
+`items.list` and `categories.list` take `external_ids`: a sequence of external ids in your order, such as the order
+of a query in your own database. The listing holds the rows whose external id is in it and that `enabled` keeps
+(`True` by default, as in any `list`), in that order. A key that no row holds is a miss, not a wrong address, so it
+is left out. A repeated key keeps its first place, and `None` adds nothing.
+
+- `external_ids` takes a sequence only: a `str`, a set or one external id raises `TypeError`. A Django `QuerySet`
+  is not a sequence: pass `list(queryset)`. With `category`, `tag`, a true `recursive`, `parent` or `item`, it
+  raises `TaxomeshValidationError`.
+- The service reads the identifiers of the keys in one storage read, and in one more, at most, the rows of the
+  page. So the cost grows with the number of keys, not with the size of the page.
+- `count` takes the arguments of `list` except `limit` and `offset`, and returns `len(list(...))` while no other
+  writer changes the store within `cache_ttl` ([Several writers](#several-writers)). With `external_ids`, it builds
+  no row. Without it, it reads the listing, as `list` does: on Django, every row of it.
+- `strict=True` raises the not-found error for a key that the member was given and does not return: no row holds
+  it, or `enabled` leaves the row out. `list`, `count`, `get_many` and `get_many_by_external_id` take it. A call
+  that is given no keys, such as `list(category=…)`, ignores it.
+
+```python
+keys = [42, "no-such-record", "catalog:99", 42]  # your order, with 42 twice
+assert [i.name for i in svc.items.list(external_ids=keys)] == ["Kind of Blue", "Giant Steps"]
+assert svc.items.list(external_ids=keys, offset=1) == svc.items.list(external_ids=keys)[1:]
+assert svc.items.count(external_ids=keys) == 2 and svc.categories.count(parent=music) == 2
+try:
+    svc.items.get_many_by_external_id(keys, strict=True)
+except KeyError:  # TaxomeshItemNotFoundError: Item not found: external id 'no-such-record'
+    pass
+else:
+    raise AssertionError("strict raises for a key that it does not return")
+```
+
 ---
 
 ## `svc.categories`
@@ -279,9 +313,10 @@ else:
 | `delete(key, /)` | `None` | Deletes it, and every link that names it |
 | `get_by_slug(slug, /)` | `Category \| None` | The category with that slug; `""` is no slug |
 | `get_by_external_id(external_id, /)` | `Category \| None` | The category with that external id |
-| `get_many(categories, /, *, enabled=None)` | `Mapping[UUID, Category]` | The categories found, in one read |
-| `get_many_by_external_id(external_ids, /, *, enabled=None)` | `Mapping[str, Category]` | The same, keyed by stored external id |
-| `list(*, parent=None, item=None, enabled=True, limit=None, offset=0)` | `Sequence[Category]` | Every enabled category, at every level; or a parent's children; or an item's categories |
+| `get_many(categories, /, *, enabled=None, strict=False)` | `Mapping[UUID, Category]` | The categories found, in one read |
+| `get_many_by_external_id(external_ids, /, *, enabled=None, strict=False)` | `Mapping[str, Category]` | The same, keyed by stored external id |
+| `list(*, parent=None, item=None, external_ids=None, enabled=True, strict=False, limit=None, offset=0)` | `Sequence[Category]` | Every enabled category, at every level; or a parent's children; or an item's categories; or those of `external_ids`, in that order |
+| `count(*, parent=None, item=None, external_ids=None, enabled=True, strict=False)` | `int` | `len(list(...))` for the same arguments |
 | `roots(*, enabled=True)` | `Sequence[Category]` | The top level |
 | `search(query, *, limit=20, parent=None, enabled=True, fuzzy=True)` | `Sequence[Category]` | Ranked matches: see [Search](#search) |
 | `add_parent(category, parent, *, sort_index=None)` | `CategoryParentLink` | Adds a parent, keeping the others |
@@ -435,9 +470,10 @@ else:
 | `delete(key, /)` | `None` | Deletes it, with its placements, tags and relations |
 | `get_by_slug(slug, /)` | `Item \| None` | The item with that slug; `""` is no slug |
 | `get_by_external_id(external_id, /)` | `Item \| None` | The item with that external id |
-| `get_many(items, /, *, enabled=None)` | `Mapping[UUID, Item]` | The items found, in one read |
-| `get_many_by_external_id(external_ids, /, *, enabled=None)` | `Mapping[str, Item]` | The same, keyed by stored external id |
-| `list(*, category=None, recursive=False, tag=None, enabled=True, limit=None, offset=0)` | `Sequence[Item]` | Every enabled item; or a category's; or a tag's; or both |
+| `get_many(items, /, *, enabled=None, strict=False)` | `Mapping[UUID, Item]` | The items found, in one read |
+| `get_many_by_external_id(external_ids, /, *, enabled=None, strict=False)` | `Mapping[str, Item]` | The same, keyed by stored external id |
+| `list(*, category=None, recursive=False, tag=None, external_ids=None, enabled=True, strict=False, limit=None, offset=0)` | `Sequence[Item]` | Every enabled item; or a category's; or a tag's; or both; or those of `external_ids`, in that order |
+| `count(*, category=None, recursive=False, tag=None, external_ids=None, enabled=True, strict=False)` | `int` | `len(list(...))` for the same arguments |
 | `search(query, *, limit=20, category=None, recursive=False, enabled=True, fuzzy=True)` | `Sequence[Item]` | Ranked matches: see [Search](#search) |
 | `place_in(item, category, *, sort_index=None)` | `ItemParentLink` | Places it in a category, or sets the sort index of that placement |
 | `remove_from(item, category)` | `None` | Removes one placement |
@@ -574,7 +610,7 @@ assert svc.items.list_relations(kob, direction="both") == ()
 | `create(name, *, metadata=None)` | `Tag` | Creates a tag; a name is at most `MAX_TAG_NAME_LENGTH` (25) characters |
 | `update(tag, *, name, metadata)` | `Tag` | Stores a new row with the fields given; neither takes `None` |
 | `delete(key, /)` | `None` | Deletes it, and its links to items |
-| `get_many(tags, /)` | `Mapping[UUID, Tag]` | The tags found, in one read |
+| `get_many(tags, /, *, strict=False)` | `Mapping[UUID, Tag]` | The tags found, in one read |
 | `list(*, item=None)` | `Sequence[Tag]` | Every tag, in no promised order; or an item's tags, by name, then identifier |
 
 ```python
@@ -704,9 +740,10 @@ assert svc.info.repository.backend == svc.repository.describe().backend == "Yaml
 
 Each service caches in memory what its lookups, listings, relation reads and graphs read from
 storage. An entry lasts `cache_ttl` seconds: 5, unless the service is built with another value. `0`
-caches nothing, and a negative or NaN lifetime raises `TaxomeshValidationError`. Three forms read
-storage on every call: `len()`, a read of one tag by key (subscript, `get`, `in`), and a search
-filtered by category with `recursive=True`.
+caches nothing, and a negative or NaN lifetime raises `TaxomeshValidationError`. Four forms read
+storage on every call: `len()`, a read of one tag by key (subscript, `get`, `in`), a search filtered
+by category with `recursive=True`, and the rows of an item page given `external_ids`, so that the
+page agrees with its identifiers.
 
 A write through a service clears the cache of that service, and of no other. A write reads what it
 changes from storage, never from the cache. Inside a transaction, which only Django has, a read is
@@ -722,10 +759,14 @@ assert uncached.categories[music].name == "Music"  # read from storage every tim
 
 Threads may share a service: its writes are never stale, and its reads may be stale within
 `cache_ttl`. Another service over the same repository, or over the same Django database from another
-process, sees a write once its own cache entries expire. A listing reads its links, then the rows
-that they name. So it may raise the not-found error of a row that another writer deletes between the
-two reads. `list_related` and `get_many_related` skip that row instead, with a `WARNING`. A YAML or
-JSON file has one writer: [File backends](repositories.md#file-backends) says why.
+process, sees a write once its own cache entries expire. A listing reads its links, or the
+identifiers of its keys, then the rows that they name. So it may raise the not-found error of a row
+that another writer deletes between the two reads. `list_related` and `get_many_related` skip that
+row instead, with a `WARNING`. A listing given `external_ids` leaves it out, or raises given
+`strict=True`. A `count` given `external_ids` reads only the identifiers, which the cache holds
+within `cache_ttl`. So after another writer changes or deletes a row, the count can include a key
+that `list` leaves out, or raises for. A YAML or JSON file has one writer: [File
+backends](repositories.md#file-backends) says why.
 
 ---
 
@@ -764,7 +805,7 @@ serializer raises, is a `TaxomeshError` too, in `taxomesh.contrib.api.errors`.
   reaches you for a value that you pass.
 - **Types.** A model field takes what pydantic's lax mode takes: `sort_index="5"` is 5, and
   `sort_index="ten"` is refused. A filter takes only its own type: `enabled="yes"` raises
-  `TypeError`. A flag (`recursive`, `fuzzy`, `include_items`) takes any value, as `if flag:` does.
+  `TypeError`. A flag (`recursive`, `fuzzy`, `include_items`, `strict`) takes any value, as `if flag:` does.
 
 ```python
 for call, error in (

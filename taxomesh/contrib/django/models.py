@@ -86,7 +86,7 @@ class CategoryModel(models.Model):
         verbose_name = "Category"
         verbose_name_plural = "Categories"
         indexes = [
-            models.Index(fields=["name"], name="taxomesh_category_name_idx"),
+            models.Index(fields=["name", "category_id"], name="taxomesh_category_name_idx"),
         ]
         constraints = [
             models.UniqueConstraint(
@@ -122,7 +122,7 @@ class ItemModel(models.Model):
         verbose_name = "Item"
         verbose_name_plural = "Items"
         indexes = [
-            models.Index(fields=["name"], name="taxomesh_item_name_idx"),
+            models.Index(fields=["name", "item_id"], name="taxomesh_item_name_idx"),
         ]
         constraints = [
             models.UniqueConstraint(
@@ -177,7 +177,9 @@ class CategoryParentLinkModel(models.Model):
         db_table = CATEGORY_PARENT_LINK_TABLE
         unique_together = [("category", "parent_category")]
         indexes = [
-            models.Index(fields=["parent_category_id", "sort_index"], name="taxomesh_catlink_par_sort_idx"),
+            models.Index(
+                fields=["parent_category_id", "sort_index", "category_id"], name="taxomesh_catlink_par_sort_idx"
+            ),
         ]
 
 
@@ -207,7 +209,7 @@ class ItemParentLinkModel(models.Model):
         db_table = ITEM_PARENT_LINK_TABLE
         unique_together = [("item", "category")]
         indexes = [
-            models.Index(fields=["category_id", "sort_index"], name="taxomesh_itemlink_cat_sort_idx"),
+            models.Index(fields=["category_id", "sort_index", "item_id"], name="taxomesh_itemlink_cat_sort_idx"),
         ]
 
 

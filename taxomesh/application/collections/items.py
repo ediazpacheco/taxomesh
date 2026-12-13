@@ -15,6 +15,7 @@ from taxomesh.application.collections.base import (
     _given,
     _in_order,
     _normalise_external_ids,
+    _ordered_external_ids,
     _page,
     _position_among,
     _require_collection,
@@ -137,15 +138,19 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         /,
         *,
         enabled: bool | None = None,
+        strict: bool = False,
     ) -> Mapping[UUID, Item]:
         """Return the items these name, keyed by identifier.
 
         Args:
             items: The item or identifier to look up, or a collection of them. The method leaves
-                an absent key out of the result. It does not raise for that key, and the key does
-                not appear with a ``None`` value.
+                an absent key out of the result. It does not raise for that key, unless ``strict``
+                is true, and the key does not appear with a ``None`` value.
             enabled: ``True`` enabled only, ``False`` disabled only, ``None`` (the default) all.
                 The default agrees with subscript and :meth:`get`, which do not filter.
+            strict: When it is true, the method raises for the first key, in the order given, that
+                the result leaves out: no item is stored with it, or ``enabled`` leaves the item
+                out. Read as ``if strict:``. ``False`` (the default) raises nothing.
 
         Returns:
             A mapping of item identifier to ``Item``, with only the items that the method found.
@@ -154,16 +159,20 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             any order and with any repeats.
 
         Raises:
+            TaxomeshItemNotFoundError: When ``strict`` is true and the result leaves a key out.
             TypeError: If ``items`` is neither one key nor a collection, or a key is neither an
                 ``Item`` nor a ``UUID``. Also if ``enabled`` is neither a ``bool`` nor ``None``.
         """
         _require_enabled(enabled)
         keys = (items,) if isinstance(items, (Item, UUID)) else items
         _require_collection("items", keys)
-        item_ids = frozenset(item_id_of(item) for item in keys)
+        item_ids = tuple(item_id_of(item) for item in keys)
         if not item_ids:
             return {}
-        return dict(self._fetch(item_ids, enabled))
+        found = dict(self._fetch(frozenset(item_ids), enabled))
+        if strict:
+            self._require_answered(item_ids, found, enabled)
+        return found
 
     @memoize
     def _fetch(self, item_ids: frozenset[UUID], enabled: bool | None, /) -> dict[UUID, Item]:
@@ -245,6 +254,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         /,
         *,
         enabled: bool | None = None,
+        strict: bool = False,
     ) -> Mapping[str, Item]:
         """Return the items for these external ids, keyed by external id.
 
@@ -257,14 +267,20 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             external_ids: The external id to look up, or a collection of them. A collection can
                 mix text, integers and UUIDs. Values with the same string form name the same row,
                 and a ``None`` adds nothing. The method leaves an absent external id out of the
-                result.
+                result, unless ``strict`` is true.
             enabled: ``True`` enabled only, ``False`` disabled only, ``None`` (the default) all.
+            strict: When it is true, the method raises for the first external id, in the order
+                given, that the result leaves out: no item holds it, or ``enabled`` leaves the item
+                out. A ``None`` adds no key, so it raises nothing. Read as ``if strict:``.
+                ``False`` (the default) raises nothing.
 
         Returns:
             A mapping of external id, as stored, to ``Item``, with only the items that the method
             found.
 
         Raises:
+            TaxomeshItemNotFoundError: When ``strict`` is true and the result leaves an external id
+                out.
             TypeError: If an external id is not text, an integer, a UUID or ``None``. Also if
                 ``external_ids`` is bytes, a bytearray or a memoryview, or is neither one external
                 id nor a collection. Also if ``enabled`` is neither a ``bool`` nor ``None``.
@@ -274,7 +290,10 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         normalised = _normalise_external_ids(external_ids)
         if not normalised:
             return {}
-        return dict(self._fetch_by_external_ids(normalised, enabled))
+        found = dict(self._fetch_by_external_ids(frozenset(normalised), enabled))
+        if strict:
+            self._require_answered(normalised, found, enabled)
+        return found
 
     @memoize
     def _fetch_by_external_ids(self, external_ids: frozenset[str], enabled: bool | None, /) -> dict[str, Item]:
@@ -287,11 +306,13 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         category: CategoryRef | None = None,
         recursive: bool = False,
         tag: TagRef | None = None,
+        external_ids: Sequence[ExternalId] | None = None,
         enabled: bool | None = True,
+        strict: bool = False,
         limit: int | None = None,
         offset: int = 0,
     ) -> Sequence[Item]:
-        """Return items: every one, or those in a category, or those that have a tag, or both.
+        """Return items: every one, or those in a category, or those that have a tag, or both, or those of your keys.
 
         With ``limit`` or ``offset``, the method returns one page: the rows that the same call
         without them returns, sliced as ``[offset:offset + limit]``. The filters, ``enabled`` and
@@ -299,6 +320,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         ``TaxomeshPagedRepositoryBase`` reads the page in storage. The recursive listing and the
         listing filtered by a tag alone are the exceptions: the service makes their order, so it
         reads their full listing and slices it, as it does on every other backend.
+
+        With ``external_ids``, the listing holds the items whose external id is one of the keys and
+        that ``enabled`` keeps, in the order of the keys. The service reads the identifiers of every
+        key in one storage read, which it caches for the keys and ``enabled``, then, in one more at
+        most, the rows of the page. So the cost grows with the number of keys, not with the size of
+        the page.
 
         Args:
             category: When it is given, only the items placed directly in this category, ordered
@@ -313,7 +340,19 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 are ordered by name, then by identifier, as an unfiltered listing is: a tag link
                 has no sort index. With ``category``, the category's listing keeps its own order
                 and only the items that have the tag. The tag or its identifier.
+            external_ids: When it is given, the items of these external ids, in this order: a
+                sequence, such as a ``list``, a ``tuple`` or a ``range``. Each element is converted
+                as a write converts it, so ``42`` and ``"42"`` are one key, which keeps the place of
+                the first. A ``None`` element adds nothing, and a key that no item holds is left out.
+                ``None`` (the default) is no filter.
             enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
+            strict: When it is true and ``external_ids`` is given, the method raises for the first
+                key, in the order given, that the listing leaves out: no item holds it, or
+                ``enabled`` leaves the item out. It checks every key, not only those of the page,
+                before it reads a row. Then it raises for a key whose row the read of the page's
+                rows leaves out: another writer deleted it, or its state no longer passes
+                ``enabled``. A call without ``external_ids`` is given no keys, so the flag changes
+                nothing there. Read as ``if strict:``. ``False`` (the default) raises nothing.
             limit: The most rows that the page holds. ``None`` (the default) is no limit.
             offset: The position of the first row of the page in the listing. ``0`` (the
                 default) is the first row. A page that starts at or after the end is empty.
@@ -327,14 +366,21 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 and both before it reads a page, even a page past the end.
             TaxomeshTagNotFoundError: If ``tag`` is given and names a tag that is not stored.
             TaxomeshItemNotFoundError: If a placement or a tag link names an item that is not
-                stored, as when another writer deletes it during the call.
-            TaxomeshValidationError: If ``limit`` is less than 1, or ``offset`` less than 0.
+                stored, as when another writer deletes it during the call. Also when ``strict`` is
+                true and the listing leaves out a key of ``external_ids``.
+            TaxomeshValidationError: If ``limit`` is less than 1, or ``offset`` less than 0. Also if
+                ``external_ids`` is given with ``category``, ``tag`` or a true ``recursive``. The
+                message names the first of them.
             TypeError: If ``category`` is neither a ``Category`` nor a ``UUID``, ``tag`` neither a
                 ``Tag`` nor a ``UUID``, ``enabled`` neither a ``bool`` nor ``None``, ``limit``
-                neither an ``int`` nor ``None``, or ``offset`` not an ``int``.
+                neither an ``int`` nor ``None``, or ``offset`` not an ``int``. Also if
+                ``external_ids`` is not a sequence, or is a ``str``, ``bytes``, a ``bytearray`` or a
+                ``memoryview``, or holds a value that is not text, an integer, a UUID or ``None``.
 
         Example::
 
+            svc.items.list(external_ids=["k7", "k2", "k9"], limit=2)
+            # the items of k7 and k2, in that order
             svc.items.list(category=music, recursive=True)
             # the items of Music and of every category under it, each one once
             svc.items.list(category=music, recursive=True, tag=live)
@@ -344,8 +390,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         """
         _require_enabled(enabled)
         _require_page(limit, offset)
-        category_id = None if category is None else category_id_of(category)
-        tag_id = None if tag is None else tag_id_of(tag)
+        keys, category_id, tag_id = self._checked_filters(category, recursive, tag, external_ids)
+        if keys is not None:
+            return self._listing_of_keys(keys, enabled, strict, offset, limit)
         if limit is None and offset == 0:
             return self._listing(category_id, recursive, tag_id, enabled)
         # A listing's order comes from storage unless the service makes it: the recursive listing
@@ -355,6 +402,99 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             return self._stored_page(category_id, tag_id, enabled, offset, limit)
         # The slice is not cached on its own, so it expires with the listing it is cut from.
         return _page(self._listing(category_id, recursive, tag_id, enabled), offset, limit)
+
+    def count(
+        self,
+        *,
+        category: CategoryRef | None = None,
+        recursive: bool = False,
+        tag: TagRef | None = None,
+        external_ids: Sequence[ExternalId] | None = None,
+        enabled: bool | None = True,
+        strict: bool = False,
+    ) -> int:
+        """Return how many items :meth:`list` returns for the same arguments: ``len(list(...))``.
+
+        The method takes the arguments of :meth:`list` except ``limit`` and ``offset``, with the same
+        defaults, and checks them as :meth:`list` does.
+
+        With ``external_ids``, the method reads the identifiers of the keys in one storage read, and
+        builds no row. :meth:`list` with the same keys and ``enabled`` shares that read. So within
+        ``cache_ttl``, after another writer changes or deletes a row, the count can include a key
+        that :meth:`list` leaves out. Without ``external_ids``, the method reads the listing that
+        :meth:`list` reads, through the same cache entry. On Django, that builds every row of the
+        listing.
+
+        Args:
+            category: As in :meth:`list`.
+            recursive: As in :meth:`list`.
+            tag: As in :meth:`list`.
+            external_ids: As in :meth:`list`.
+            enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
+            strict: As in :meth:`list`: with ``external_ids``, the method raises for the first key
+                whose identifier the read of the identifiers leaves out. So :meth:`list` and this
+                method raise for the same arguments, while no other writer changes the store within
+                ``cache_ttl``.
+
+        Returns:
+            The number of items of the listing, ``0`` when there are none.
+
+        Raises:
+            TaxomeshCategoryNotFoundError: If ``category`` names a category that is not stored, or
+                the implicit root.
+            TaxomeshTagNotFoundError: If ``tag`` names a tag that is not stored.
+            TaxomeshItemNotFoundError: If a placement or a tag link names an item that is not
+                stored, as when another writer deletes it during the call. Also when ``strict`` is
+                true and the listing leaves out a key of ``external_ids``.
+            TaxomeshValidationError: If ``external_ids`` is given with ``category``, ``tag`` or a
+                true ``recursive``.
+            TypeError: If an argument is of the wrong type, as :meth:`list` says.
+
+        Example::
+
+            svc.items.count(external_ids=["k7", "k2", "k9"])
+            # 2, when no item holds k9
+        """
+        _require_enabled(enabled)
+        keys, category_id, tag_id = self._checked_filters(category, recursive, tag, external_ids)
+        if keys is not None:
+            return self._count_of_keys(keys, enabled, strict)
+        return len(self._listing(category_id, recursive, tag_id, enabled))
+
+    @staticmethod
+    def _checked_filters(
+        category: CategoryRef | None, recursive: bool, tag: TagRef | None, external_ids: Sequence[ExternalId] | None, /
+    ) -> tuple[tuple[str, ...] | None, UUID | None, UUID | None]:
+        """Convert the filters of :meth:`list`, then refuse ``external_ids`` with another filter.
+
+        Returns:
+            The converted keys, or ``None`` without ``external_ids``, and the identifiers of
+            ``category`` and ``tag``.
+
+        Raises:
+            TypeError: If a filter is of the wrong type, ``external_ids`` first.
+            TaxomeshValidationError: If ``external_ids`` is given with ``category``, a true
+                ``recursive`` or ``tag``, naming the first of them.
+        """
+        keys = None if external_ids is None else _ordered_external_ids(external_ids)
+        category_id = None if category is None else category_id_of(category)
+        tag_id = None if tag is None else tag_id_of(tag)
+        if keys is not None:
+            others = {"category": category_id is not None, "recursive": bool(recursive), "tag": tag_id is not None}
+            first = next((name for name, given in others.items() if given), None)
+            if first is not None:
+                raise TaxomeshValidationError(f"Pass external_ids without {first}")
+        return keys, category_id, tag_id
+
+    @memoize
+    def _ordered_ids(self, keys: tuple[str, ...], enabled: bool | None, /) -> tuple[UUID | None, ...]:
+        """The cached identifier of each key, in key order, or ``None`` for a key that no kept item holds."""
+        found = self._repo.map_item_ids_by_external_id(keys, enabled=enabled)
+        return tuple(found.get(key) for key in keys)
+
+    def _kept_rows_of_page(self, page: Sequence[UUID], enabled: bool | None, /) -> Mapping[UUID, Item]:
+        """Read the rows of a page that ``enabled`` keeps from storage, never from the cache of :meth:`get_many`."""
+        return self._repo.map_items_by_id(set(page), enabled=enabled)
 
     @memoize
     def _stored_page(

@@ -573,3 +573,33 @@ class TestPagesPrimeAsListings:
 
         assert svc.items[page[0]] == page[0]
         assert counting_service.reads.total == 1
+
+
+class TestExternalIdsPagesPrimeAsListings:
+    """A page of a listing given ``external_ids`` primes as the other listings do: categories, not items."""
+
+    def test_an_item_page_primes_nothing(self, counting_service: CountedService) -> None:
+        svc = counting_service.service
+        for n in range(4):
+            svc.items.create(name=f"I{n}", external_id=f"k{n}")
+
+        counting_service.cold()
+        page = svc.items.list(external_ids=["k3", "k1", "k2"], limit=2)
+        counting_service.reads.reset()
+
+        assert svc.items[page[0]] == page[0]
+        assert counting_service.reads.total == 1
+
+    def test_a_category_page_primes_its_rows(self, counting_service: CountedService) -> None:
+        svc = counting_service.service
+        for n in range(4):
+            svc.categories.create(f"K{n}", external_id=f"k{n}")
+
+        counting_service.cold()
+        page = svc.categories.list(external_ids=["k3", "k1", "k2"], limit=2)
+        counting_service.reads.reset()
+
+        assert len(page) == 2
+        for category in page:
+            assert svc.categories[category] == category
+        assert counting_service.reads.total == 0

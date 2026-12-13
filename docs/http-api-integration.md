@@ -87,8 +87,9 @@ Schema publishes no default for a stored field. The schema refuses a `null` on a
 | Tags | `tags_list`, `tags_get`, `tags_create`, `tags_update`, `tags_delete` |
 | Graph | `graph`, which calls `service.graph()` |
 
-No handler calls the batch lookups (`get_many`, `get_many_by_external_id`, `get_many_related`),
+No handler calls `count`, the batch lookups (`get_many`, `get_many_by_external_id`, `get_many_related`),
 `move`, `reorder` or the relation members (`relate`, `unrelate`, `list_relations`, `list_related`).
+`items_list` and `categories_list` take no `external_ids` and no `strict`.
 `graph` takes `enabled` only, not `root` or `include_items`.
 
 `serializers.graph_to_dict` starts at `graph.roots`, the top-level categories. So a category that no

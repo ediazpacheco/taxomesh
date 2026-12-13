@@ -14,6 +14,7 @@ from taxomesh.application.collections.base import (
     _given,
     _in_order,
     _normalise_external_ids,
+    _ordered_external_ids,
     _page,
     _position_among,
     _require_collection,
@@ -172,16 +173,21 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         /,
         *,
         enabled: bool | None = None,
+        strict: bool = False,
     ) -> Mapping[UUID, Category]:
         """Return the categories these name, keyed by identifier.
 
         Args:
             categories: The category or identifier to look up, or a collection of them. The method
-                leaves an absent key out of the result: the key does not raise, and it does not
-                appear with a ``None`` value. The identifier of the implicit root is an absent key
-                here, and subscript raises not-found for it.
+                leaves an absent key out of the result: the key does not raise, unless ``strict``
+                is true, and it does not appear with a ``None`` value. The identifier of the implicit
+                root is an absent key here, and subscript raises not-found for it.
             enabled: ``True`` enabled only, ``False`` disabled only, ``None`` (the default) all.
                 The default agrees with subscript and :meth:`get`, which do not filter.
+            strict: When it is true, the method raises for the first key, in the order given, that
+                the result leaves out: no category is stored with it, it names the implicit root, or
+                ``enabled`` leaves the category out. Read as ``if strict:``. ``False`` (the default)
+                raises nothing.
 
         Returns:
             A mapping of category identifier to ``Category``, with only the categories that the
@@ -190,6 +196,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             share one entry, in any order and with any repeats.
 
         Raises:
+            TaxomeshCategoryNotFoundError: When ``strict`` is true and the result leaves a key out.
             TypeError: If ``categories`` is neither one key nor a collection, or a key is neither
                 a ``Category`` nor a ``UUID``. Also if ``enabled`` is neither a ``bool`` nor
                 ``None``.
@@ -197,11 +204,13 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         _require_enabled(enabled)
         keys = (categories,) if isinstance(categories, (Category, UUID)) else categories
         _require_collection("categories", keys)
-        category_ids = frozenset(category_id_of(category) for category in keys)
+        category_ids = tuple(category_id_of(category) for category in keys)
         if not category_ids:
             return {}
-        found = self._fetch(category_ids, enabled)
-        return {k: v for k, v in found.items() if not self._is_root(k)}
+        found = {k: v for k, v in self._fetch(frozenset(category_ids), enabled).items() if not self._is_root(k)}
+        if strict:
+            self._require_answered(category_ids, found, enabled)
+        return found
 
     @memoize
     def _fetch(self, category_ids: frozenset[UUID], enabled: bool | None, /) -> dict[UUID, Category]:
@@ -319,6 +328,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         /,
         *,
         enabled: bool | None = None,
+        strict: bool = False,
     ) -> Mapping[str, Category]:
         """Return the categories for these external ids, keyed by external id.
 
@@ -331,14 +341,20 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             external_ids: The external id to look up, or a collection of them. A collection can
                 mix text, integers and UUIDs: values with the same string form name the same row,
                 and a ``None`` adds nothing. The method leaves an absent external id out of the
-                result.
+                result, unless ``strict`` is true.
             enabled: ``True`` enabled only, ``False`` disabled only, ``None`` (the default) all.
+            strict: When it is true, the method raises for the first external id, in the order
+                given, that the result leaves out: no category holds it, the implicit root holds
+                it, or ``enabled`` leaves the category out. A ``None`` adds no key, so it raises
+                nothing. Read as ``if strict:``. ``False`` (the default) raises nothing.
 
         Returns:
             A mapping of external id, as stored, to ``Category``, with only the categories that
             the method found.
 
         Raises:
+            TaxomeshCategoryNotFoundError: When ``strict`` is true and the result leaves an external
+                id out.
             TypeError: If an external id is not text, an integer, a UUID or ``None``. Also if
                 ``external_ids`` is bytes, a bytearray or a memoryview, or is neither one external
                 id nor a collection. Also if ``enabled`` is neither a ``bool`` nor ``None``.
@@ -348,8 +364,14 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         normalised = _normalise_external_ids(external_ids)
         if not normalised:
             return {}
-        found = self._fetch_by_external_ids(normalised, enabled)
-        return {k: v for k, v in found.items() if not self._is_root(v.category_id)}
+        found = {
+            k: v
+            for k, v in self._fetch_by_external_ids(frozenset(normalised), enabled).items()
+            if not self._is_root(v.category_id)
+        }
+        if strict:
+            self._require_answered(normalised, found, enabled)
+        return found
 
     @memoize
     def _fetch_by_external_ids(self, external_ids: frozenset[str], enabled: bool | None, /) -> dict[str, Category]:
@@ -361,11 +383,13 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         *,
         parent: CategoryRef | None = None,
         item: ItemRef | None = None,
+        external_ids: Sequence[ExternalId] | None = None,
         enabled: bool | None = True,
+        strict: bool = False,
         limit: int | None = None,
         offset: int = 0,
     ) -> Sequence[Category]:
-        """Return categories: every one, or the children of a parent, or those an item is placed in.
+        """Return categories: every one, a parent's children, an item's categories, or those of your keys.
 
         With ``limit`` or ``offset``, the method returns one page: the rows that the same call
         without them returns, sliced as ``[offset:offset + limit]``. The filters, ``enabled`` and
@@ -384,13 +408,32 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         filtered call takes the rows that the cache holds and reads the rest in one batch. An
         unfiltered call reads every row, and primes what it read.
 
+        With ``external_ids``, the listing holds the categories whose external id is one of the keys
+        and that ``enabled`` keeps, in the order of the keys. The service reads the identifiers of
+        every key in one storage read, which it caches for the keys and ``enabled``. Then it reads,
+        in one more at most, the rows of the page that the cache does not hold. So the cost grows with the
+        number of keys, not with the size of the page.
+
         Args:
             parent: When given, this parent's children, ordered by sort index. The category or
                 its identifier. ``None`` (the default) is no filter, not the top level, which
                 :meth:`roots` lists.
             item: When given, the categories this item is placed in, ordered by the sort index
                 of each placement. The item or its identifier.
+            external_ids: When given, the categories of these external ids, in this order: a
+                sequence, such as a ``list``, a ``tuple`` or a ``range``. Each element is converted
+                as a write converts it, so ``42`` and ``"42"`` are one key, which keeps the place of
+                the first. A ``None`` element adds nothing, and a key that no category holds, or
+                that the implicit root holds, is left out. ``None`` (the default) is no filter.
             enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
+            strict: When it is true and ``external_ids`` is given, the method raises for the first
+                key, in the order given, that the listing leaves out: no category holds it, the
+                implicit root holds it, or ``enabled`` leaves the category out. It checks every key,
+                not only those of the page, before it reads a row. Then it raises for a key whose
+                row the read of the page's rows leaves out: another writer deleted it, its state no
+                longer passes ``enabled``, or the per-row cache holds an older row that ``enabled``
+                leaves out. A call without ``external_ids`` is given no keys, so the flag changes
+                nothing there. Read as ``if strict:``. ``False`` (the default) raises nothing.
             limit: The most rows that the page holds. ``None`` (the default) is no limit.
             offset: The position of the first row of the page in the listing. ``0`` (the
                 default) is the first row. A page that starts at or after the end is empty.
@@ -404,16 +447,25 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             TaxomeshValidationError: If both ``parent`` and ``item`` are given. They need
                 different reads, so the method cannot apply both. To apply only one, with no
                 error, would ignore an argument that the caller gave. Also if ``limit`` is less
-                than 1, or ``offset`` less than 0.
+                than 1, or ``offset`` less than 0. Also if ``external_ids`` is given with
+                ``parent`` or ``item``, naming the first of them.
             TaxomeshCategoryNotFoundError: If ``parent`` is given and names a category that is not
                 stored, or the implicit root, even for a page past the end. Also if a parent link or
                 a placement names a category that is not stored, as when another writer deletes it
-                during the call.
+                during the call. Also when ``strict`` is true and the listing leaves out a key of
+                ``external_ids``.
             TaxomeshItemNotFoundError: If ``item`` is given and names an item that is not stored,
                 even for a page past the end.
             TypeError: If ``parent`` is neither a ``Category`` nor a ``UUID``, ``item`` neither an
                 ``Item`` nor a ``UUID``, ``enabled`` neither a ``bool`` nor ``None``, ``limit``
-                neither an ``int`` nor ``None``, or ``offset`` not an ``int``.
+                neither an ``int`` nor ``None``, or ``offset`` not an ``int``. Also if
+                ``external_ids`` is not a sequence, or is a ``str``, ``bytes``, a ``bytearray`` or a
+                ``memoryview``, or holds a value that is not text, an integer, a UUID or ``None``.
+
+        Example::
+
+            svc.categories.list(external_ids=["c7", "c2", "c9"], limit=2)
+            # the categories of c7 and c2, in that order
 
         Note:
             The method never returns the implicit root, with any filter. Every member treats its
@@ -422,16 +474,109 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         """
         _require_enabled(enabled)
         _require_page(limit, offset)
-        parent_id = None if parent is None else category_id_of(parent)
-        item_id = None if item is None else item_id_of(item)
-        if parent_id is not None and item_id is not None:
-            raise TaxomeshValidationError("Pass parent or item, not both")
+        keys, parent_id, item_id = self._checked_filters(parent, item, external_ids)
+        if keys is not None:
+            return self._listing_of_keys(keys, enabled, strict, offset, limit)
         if limit is None and offset == 0:
             return self._listing(parent_id, item_id, enabled)
         if self._paged is not None:
             return self._stored_page(parent_id, item_id, enabled, offset, limit)
         # The slice is not cached on its own, so it expires with the listing it is cut from.
         return _page(self._listing(parent_id, item_id, enabled), offset, limit)
+
+    def count(
+        self,
+        *,
+        parent: CategoryRef | None = None,
+        item: ItemRef | None = None,
+        external_ids: Sequence[ExternalId] | None = None,
+        enabled: bool | None = True,
+        strict: bool = False,
+    ) -> int:
+        """Return how many categories :meth:`list` returns for the same arguments: ``len(list(...))``.
+
+        The method takes the arguments of :meth:`list` except ``limit`` and ``offset``, with the same
+        defaults, and checks them as :meth:`list` does.
+
+        With ``external_ids``, the method reads the identifiers of the keys in one storage read, and
+        builds no row. :meth:`list` with the same keys and ``enabled`` shares that read. So within
+        ``cache_ttl``, after another writer changes or deletes a row, the count can include a key
+        that :meth:`list` leaves out. Without ``external_ids``, the method reads the listing that
+        :meth:`list` reads, through the same cache entry, and primes its rows as :meth:`list` does.
+        On Django, that builds every row of the listing.
+
+        Args:
+            parent: As in :meth:`list`.
+            item: As in :meth:`list`.
+            external_ids: As in :meth:`list`.
+            enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
+            strict: As in :meth:`list`: with ``external_ids``, the method raises for the first key
+                whose identifier the read of the identifiers leaves out. So :meth:`list` and this
+                method raise for the same arguments, while no other writer changes the store within
+                ``cache_ttl``.
+
+        Returns:
+            The number of categories of the listing, ``0`` when there are none.
+
+        Raises:
+            TaxomeshValidationError: If both ``parent`` and ``item`` are given, or ``external_ids``
+                with either.
+            TaxomeshCategoryNotFoundError: If ``parent`` names a category that is not stored, or the
+                implicit root. Also if a parent link or a placement names a category that is not
+                stored, as when another writer deletes it during the call. Also when ``strict`` is
+                true and the listing leaves out a key of ``external_ids``.
+            TaxomeshItemNotFoundError: If ``item`` names an item that is not stored.
+            TypeError: If an argument is of the wrong type, as :meth:`list` says.
+
+        Example::
+
+            svc.categories.count(parent=music)
+            # the number of the enabled children of Music
+        """
+        _require_enabled(enabled)
+        keys, parent_id, item_id = self._checked_filters(parent, item, external_ids)
+        if keys is not None:
+            return self._count_of_keys(keys, enabled, strict)
+        return len(self._listing(parent_id, item_id, enabled))
+
+    @staticmethod
+    def _checked_filters(
+        parent: CategoryRef | None, item: ItemRef | None, external_ids: Sequence[ExternalId] | None, /
+    ) -> tuple[tuple[str, ...] | None, UUID | None, UUID | None]:
+        """Convert the filters of :meth:`list`, then refuse the combinations that it refuses.
+
+        Returns:
+            The converted keys, or ``None`` without ``external_ids``, and the identifiers of
+            ``parent`` and ``item``.
+
+        Raises:
+            TypeError: If a filter is of the wrong type, ``external_ids`` first.
+            TaxomeshValidationError: If ``external_ids`` is given with ``parent`` or ``item``,
+                naming the first of them, or, without ``external_ids``, ``parent`` with ``item``.
+        """
+        keys = None if external_ids is None else _ordered_external_ids(external_ids)
+        parent_id = None if parent is None else category_id_of(parent)
+        item_id = None if item is None else item_id_of(item)
+        if keys is not None:
+            first = "parent" if parent_id is not None else "item" if item_id is not None else None
+            if first is not None:
+                raise TaxomeshValidationError(f"Pass external_ids without {first}")
+        elif parent_id is not None and item_id is not None:
+            raise TaxomeshValidationError("Pass parent or item, not both")
+        return keys, parent_id, item_id
+
+    @memoize
+    def _ordered_ids(self, keys: tuple[str, ...], enabled: bool | None, /) -> tuple[UUID | None, ...]:
+        """The cached identifier of each key, in key order, or ``None`` for the root or a key that no row holds."""
+        found = self._repo.map_category_ids_by_external_id(keys, enabled=enabled)
+        return tuple(
+            None if (category_id := found.get(key)) is None or self._is_root(category_id) else category_id
+            for key in keys
+        )
+
+    def _kept_rows_of_page(self, page: Sequence[UUID], enabled: bool | None, /) -> Mapping[UUID, Category]:
+        """Read the rows of a page through the per-row cache, which primes them, and keep what ``enabled`` keeps."""
+        return {row_id: row for row_id, row in self._resolve_categories(page).items() if _selects(enabled, row)}
 
     @memoize
     def _stored_page(

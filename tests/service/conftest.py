@@ -11,7 +11,11 @@ from uuid import UUID
 
 import pytest
 
-from taxomesh.adapters.repositories._external_id import bulk_lookup_by_external_id, check_external_id_unique
+from taxomesh.adapters.repositories._external_id import (
+    bulk_ids_by_external_id,
+    bulk_lookup_by_external_id,
+    check_external_id_unique,
+)
 from taxomesh.adapters.repositories._relation_types import require_relation_types
 from taxomesh.adapters.repositories._version import row_to_store
 from taxomesh.adapters.repositories.json_repository import JsonRepository
@@ -340,6 +344,24 @@ class InMemoryRepository:
     ) -> Mapping[str, Category]:
         """Return categories whose external_id is in external_ids."""
         return bulk_lookup_by_external_id(self._categories, external_ids, enabled)
+
+    def map_item_ids_by_external_id(
+        self,
+        external_ids: Collection[str],
+        *,
+        enabled: bool | None = None,
+    ) -> Mapping[str, UUID]:
+        """Return the identifier of each item whose external_id is in external_ids, in one pass."""
+        return bulk_ids_by_external_id(self._items, external_ids, enabled)
+
+    def map_category_ids_by_external_id(
+        self,
+        external_ids: Collection[str],
+        *,
+        enabled: bool | None = None,
+    ) -> Mapping[str, UUID]:
+        """Return the identifier of each category whose external_id is in external_ids, in one pass."""
+        return bulk_ids_by_external_id(self._categories, external_ids, enabled)
 
     def find_item_by_slug(self, slug: str) -> Item | None:
         """Return the item with the given slug, or None."""
