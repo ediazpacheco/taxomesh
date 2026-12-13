@@ -572,6 +572,27 @@ class EntityCollectionBase[T, K](ABC):
             )
         return [row_id for row_id in ordered_ids if row_id is not None]
 
+    def _require_page_kept(
+        self,
+        keys: tuple[str, ...],
+        ordered_ids: Sequence[UUID | None],
+        page: Sequence[UUID],
+        kept: Container[UUID],
+        enabled: bool | None,
+        /,
+    ) -> None:
+        """Raise for the first key of a page whose row the read of the page's rows leaves out: ``strict=True``.
+
+        The identifiers of the keys pass ``enabled`` when they are read. A row of the page can still
+        fail it, when its state changed after that read, or when the per-row cache holds an older
+        row. With a true ``strict``, such a row is a key that the answer leaves out.
+
+        Raises:
+            TaxomeshNotFoundError: The error that :meth:`_left_out` builds, for the key of that row.
+        """
+        key_of = {row_id: key for key, row_id in zip(keys, ordered_ids, strict=True) if row_id is not None}
+        self._require_answered([key_of[row_id] for row_id in page], {key_of[r] for r in page if r in kept}, enabled)
+
     def _require_stored(self, key_id: UUID, /) -> T:
         """Return the stored row with this identifier, read from storage, or raise.
 
@@ -738,6 +759,42 @@ class _UniqueKeysCollection[T, K](EntityCollectionBase[T, K]):
     the cache, inside the ``atomic()`` block of the write that calls them. Both let a row keep its
     own key: ``own_id`` is the identifier of the row that the write saves.
     """
+
+    @abstractmethod
+    def _ordered_ids(self, keys: tuple[str, ...], enabled: bool | None, /) -> tuple[UUID | None, ...]:
+        """Return the identifier of each key, in key order, or ``None`` for a key that the listing leaves out.
+
+        Each subclass memoizes it on its own method, so the entries of items and categories never meet
+        in the service's one cache.
+        """
+
+    @abstractmethod
+    def _kept_rows_of_page(self, page: Sequence[UUID], enabled: bool | None, /) -> Mapping[UUID, T]:
+        """Return the rows of a page that are stored and that ``enabled`` keeps, keyed by identifier."""
+
+    def _listing_of_keys(
+        self, keys: tuple[str, ...], enabled: bool | None, strict: bool, offset: int, limit: int | None, /
+    ) -> Sequence[T]:
+        """The listing of ``list`` given ``external_ids``: the page of the keys' identifiers, then its rows.
+
+        The identifiers come from :meth:`_ordered_ids`, the rows from :meth:`_kept_rows_of_page`. A
+        row that the read of the rows does not keep is left out: another writer deleted it, or its
+        state no longer passes ``enabled``. With a true ``strict``, its key raises instead.
+        """
+        if not keys:
+            return ()
+        ordered_ids = self._ordered_ids(keys, enabled)
+        page = _page(self._kept_ids(keys, ordered_ids, enabled, strict), offset, limit)
+        if not page:
+            return ()
+        kept = self._kept_rows_of_page(page, enabled)
+        if strict and len(kept) < len(page):
+            self._require_page_kept(keys, ordered_ids, page, kept, enabled)
+        return tuple(kept[row_id] for row_id in page if row_id in kept)
+
+    def _count_of_keys(self, keys: tuple[str, ...], enabled: bool | None, strict: bool, /) -> int:
+        """The count of ``count`` given ``external_ids``: the number of keys whose identifier the listing keeps."""
+        return len(self._kept_ids(keys, self._ordered_ids(keys, enabled), enabled, strict)) if keys else 0
 
     @abstractmethod
     def _holder_of_slug(self, slug: str) -> UUID | None:

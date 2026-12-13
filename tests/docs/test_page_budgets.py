@@ -11,7 +11,7 @@ from tests.docs._reference import REPO_ROOT
 
 BUDGETS = {
     "README.md": 185,
-    "docs/python-api.md": 832,
+    "docs/python-api.md": 839,
     "docs/http-api-integration.md": 190,
     "docs/django-integration.md": 159,
     "docs/repositories.md": 124,

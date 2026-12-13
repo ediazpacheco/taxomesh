@@ -4,8 +4,8 @@ Each index that serves an ordered listing ends in the identifier that the order 
 with tied sort indexes, or tied names, reads its rows in the order of the index, and the database
 does not sort them. The tests read each index from the migrated test database, read the plan of
 each page query that one of them serves on SQLite, and check that the models and the migrations
-agree. Correctness of ordering behaviour is covered by
-tests/contrib/django/test_django_repository_ordering.py.
+agree. The order of each listing is tested on every backend in tests/service/test_default_order.py
+and tests/service/test_list_pages.py.
 """
 
 import importlib

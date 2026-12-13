@@ -428,10 +428,12 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
             strict: When it is true and ``external_ids`` is given, the method raises for the first
                 key, in the order given, that the listing leaves out: no category holds it, the
-                implicit root holds it, or ``enabled`` leaves the category out. It checks every
-                key, not only those of the page, before it reads a row. A call without
-                ``external_ids`` is given no keys, so the flag changes nothing there. Read as
-                ``if strict:``. ``False`` (the default) raises nothing.
+                implicit root holds it, or ``enabled`` leaves the category out. It checks every key,
+                not only those of the page, before it reads a row. Then it raises for a key whose
+                row the read of the page's rows leaves out: another writer deleted it, its state no
+                longer passes ``enabled``, or the per-row cache holds an older row that ``enabled``
+                leaves out. A call without ``external_ids`` is given no keys, so the flag changes
+                nothing there. Read as ``if strict:``. ``False`` (the default) raises nothing.
             limit: The most rows that the page holds. ``None`` (the default) is no limit.
             offset: The position of the first row of the page in the listing. ``0`` (the
                 default) is the first row. A page that starts at or after the end is empty.
@@ -497,10 +499,11 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         defaults, and checks them as :meth:`list` does.
 
         With ``external_ids``, the method reads the identifiers of the keys in one storage read, and
-        builds no row. :meth:`list` with the same keys and ``enabled`` shares that read. Without
-        ``external_ids``, the method reads the listing that :meth:`list` reads, through the same
-        cache entry, and primes its rows as :meth:`list` does. On Django, that builds every row of
-        the listing.
+        builds no row. :meth:`list` with the same keys and ``enabled`` shares that read. So within
+        ``cache_ttl``, after another writer changes or deletes a row, the count can include a key
+        that :meth:`list` leaves out. Without ``external_ids``, the method reads the listing that
+        :meth:`list` reads, through the same cache entry, and primes its rows as :meth:`list` does.
+        On Django, that builds every row of the listing.
 
         Args:
             parent: As in :meth:`list`.
@@ -508,8 +511,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             external_ids: As in :meth:`list`.
             enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
             strict: As in :meth:`list`: with ``external_ids``, the method raises for the first key
-                that the listing leaves out. So :meth:`list` and this method raise for the same
-                arguments.
+                whose identifier the read of the identifiers leaves out. So :meth:`list` and this
+                method raise for the same arguments, while no other writer changes the store within
+                ``cache_ttl``.
 
         Returns:
             The number of categories of the listing, ``0`` when there are none.
@@ -532,7 +536,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         _require_enabled(enabled)
         keys, parent_id, item_id = self._checked_filters(parent, item, external_ids)
         if keys is not None:
-            return len(self._kept_ids(keys, self._ordered_ids(keys, enabled), enabled, strict)) if keys else 0
+            return self._count_of_keys(keys, enabled, strict)
         return len(self._listing(parent_id, item_id, enabled))
 
     @staticmethod
@@ -561,23 +565,6 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             raise TaxomeshValidationError("Pass parent or item, not both")
         return keys, parent_id, item_id
 
-    def _listing_of_keys(
-        self, keys: tuple[str, ...], enabled: bool | None, strict: bool, offset: int, limit: int | None, /
-    ) -> Sequence[Category]:
-        """The listing of :meth:`list` given ``external_ids``: the page of the keys' identifiers, then its rows.
-
-        The rows come through :meth:`_resolve_categories`, which serves the rows that the per-row
-        cache holds, reads the rest in one batch and primes them. ``_in_order`` keeps the rows that
-        ``enabled`` keeps, so a row that another writer disabled after the read of the identifiers
-        is left out, and one that it deleted raises.
-        """
-        if not keys:
-            return ()
-        page = _page(self._kept_ids(keys, self._ordered_ids(keys, enabled), enabled, strict), offset, limit)
-        if not page:
-            return ()
-        return _in_order(page, self._resolve_categories(page), enabled, self._missing)
-
     @memoize
     def _ordered_ids(self, keys: tuple[str, ...], enabled: bool | None, /) -> tuple[UUID | None, ...]:
         """The cached identifier of each key, in key order, or ``None`` for the root or a key that no row holds."""
@@ -586,6 +573,10 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             None if (category_id := found.get(key)) is None or self._is_root(category_id) else category_id
             for key in keys
         )
+
+    def _kept_rows_of_page(self, page: Sequence[UUID], enabled: bool | None, /) -> Mapping[UUID, Category]:
+        """Read the rows of a page through the per-row cache, which primes them, and keep what ``enabled`` keeps."""
+        return {row_id: row for row_id, row in self._resolve_categories(page).items() if _selects(enabled, row)}
 
     @memoize
     def _stored_page(

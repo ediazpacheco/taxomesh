@@ -50,7 +50,8 @@ class TestItemReads:
         assert [item.external_id for item in page] == ["key-5", "key-0"]
         assert reads.calls == ["map_items_by_id"]
 
-    def test_the_same_page_again_reads_nothing(self, counting_service: CountedService) -> None:
+    def test_the_same_page_again_reads_only_its_rows(self, counting_service: CountedService) -> None:
+        """The identifiers come from the cache; the page's rows come from storage, so they agree with the count."""
         svc, reads = counting_service.service, counting_service.reads
         _store(svc)
         counting_service.cold()
@@ -58,7 +59,7 @@ class TestItemReads:
         reads.reset()
 
         assert svc.items.list(external_ids=KEYS, limit=2) == first
-        assert reads.total == 0
+        assert reads.calls == ["map_items_by_id"]
 
     def test_the_listing_without_a_page_reads_twice(self, counting_service: CountedService) -> None:
         svc, reads = counting_service.service, counting_service.reads

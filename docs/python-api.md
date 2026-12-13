@@ -277,12 +277,14 @@ of a query in your own database. The listing holds the rows whose external id is
 (`True` by default, as in any `list`), in that order. A key that no row holds is a miss, not a wrong address, so it
 is left out. A repeated key keeps its first place, and `None` adds nothing.
 
-- `external_ids` takes a sequence only: a `str`, a set or one external id raises `TypeError`. With `category`,
-  `tag`, a true `recursive`, `parent` or `item`, it raises `TaxomeshValidationError`.
+- `external_ids` takes a sequence only: a `str`, a set or one external id raises `TypeError`. A Django `QuerySet`
+  is not a sequence: pass `list(queryset)`. With `category`, `tag`, a true `recursive`, `parent` or `item`, it
+  raises `TaxomeshValidationError`.
 - The service reads the identifiers of the keys in one storage read, and in one more, at most, the rows of the
   page. So the cost grows with the number of keys, not with the size of the page.
-- `count` takes the arguments of `list` except `limit` and `offset`, and returns `len(list(...))`. With
-  `external_ids`, it builds no row. Without it, it reads the listing, as `list` does: on Django, every row of it.
+- `count` takes the arguments of `list` except `limit` and `offset`, and returns `len(list(...))` while no other
+  writer changes the store within `cache_ttl` ([Several writers](#several-writers)). With `external_ids`, it builds
+  no row. Without it, it reads the listing, as `list` does: on Django, every row of it.
 - `strict=True` raises the not-found error for a key that the member was given and does not return: no row holds
   it, or `enabled` leaves the row out. `list`, `count`, `get_many` and `get_many_by_external_id` take it. A call
   that is given no keys, such as `list(category=…)`, ignores it.
@@ -738,9 +740,10 @@ assert svc.info.repository.backend == svc.repository.describe().backend == "Yaml
 
 Each service caches in memory what its lookups, listings, relation reads and graphs read from
 storage. An entry lasts `cache_ttl` seconds: 5, unless the service is built with another value. `0`
-caches nothing, and a negative or NaN lifetime raises `TaxomeshValidationError`. Three forms read
-storage on every call: `len()`, a read of one tag by key (subscript, `get`, `in`), and a search
-filtered by category with `recursive=True`.
+caches nothing, and a negative or NaN lifetime raises `TaxomeshValidationError`. Four forms read
+storage on every call: `len()`, a read of one tag by key (subscript, `get`, `in`), a search filtered
+by category with `recursive=True`, and the rows of an item page given `external_ids`, so that the
+page agrees with its identifiers.
 
 A write through a service clears the cache of that service, and of no other. A write reads what it
 changes from storage, never from the cache. Inside a transaction, which only Django has, a read is
@@ -756,10 +759,14 @@ assert uncached.categories[music].name == "Music"  # read from storage every tim
 
 Threads may share a service: its writes are never stale, and its reads may be stale within
 `cache_ttl`. Another service over the same repository, or over the same Django database from another
-process, sees a write once its own cache entries expire. A listing reads its links, then the rows
-that they name. So it may raise the not-found error of a row that another writer deletes between the
-two reads. `list_related` and `get_many_related` skip that row instead, with a `WARNING`. A YAML or
-JSON file has one writer: [File backends](repositories.md#file-backends) says why.
+process, sees a write once its own cache entries expire. A listing reads its links, or the
+identifiers of its keys, then the rows that they name. So it may raise the not-found error of a row
+that another writer deletes between the two reads. `list_related` and `get_many_related` skip that
+row instead, with a `WARNING`. A listing given `external_ids` leaves it out, or raises given
+`strict=True`. A `count` given `external_ids` reads only the identifiers, which the cache holds
+within `cache_ttl`. So after another writer changes or deletes a row, the count can include a key
+that `list` leaves out, or raises for. A YAML or JSON file has one writer: [File
+backends](repositories.md#file-backends) says why.
 
 ---
 

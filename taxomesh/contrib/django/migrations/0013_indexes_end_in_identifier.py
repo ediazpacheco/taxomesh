@@ -7,10 +7,11 @@ The four indexes keep their names, and each gets the identifier as its last colu
 - ``taxomesh_item_name_idx``: ``name``, ``item_id``;
 - ``taxomesh_category_name_idx``: ``name``, ``category_id``.
 
-Each listing orders its rows by the sort index or the name, then by the identifier. So a page with
-tied sort indexes, or tied names, reads its rows in the order of the index, and the database does
-not sort them. The migration changes no stored row. Each operation reverses, so migrating back to
-``0012_implicit_root`` gives the indexes their earlier columns.
+Each listing that one of them serves orders its rows by the sort index or the name, then by the
+identifier. So a page of such a listing with tied sort indexes, or tied names, reads its rows in the
+order of the index, and the database does not sort them. The migration changes no stored row. Each
+operation reverses, so migrating back to ``0012_implicit_root`` gives the indexes their earlier
+columns.
 """
 
 from django.db import migrations, models

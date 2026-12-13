@@ -300,14 +300,20 @@ class DjangoRepository:
         value. It reads the values in as many queries as the database's limit on parameters needs.
         """
         with _storage_errors():
-            rows = objects.all()
-            if enabled is not None:
-                rows = rows.filter(enabled=enabled)
-            return [
-                row
-                for lookups in self._batches({lookup: values}, fixed=int(enabled is not None))
-                for row in rows.filter(**lookups)
-            ]
+            return [row for part in self._parts(objects, lookup, values, enabled) for row in part]
+
+    def _parts[M: Model](
+        self, objects: "Manager[M]", lookup: str, values: Collection[object], enabled: bool | None
+    ) -> "Iterator[QuerySet[M]]":
+        """Yield one query for each part of ``values`` that :meth:`_batches` cuts, filtered by ``enabled`` when given.
+
+        The caller runs the queries inside ``_storage_errors()``, and chooses what each one reads.
+        """
+        rows = objects.all()
+        if enabled is not None:
+            rows = rows.filter(enabled=enabled)
+        for lookups in self._batches({lookup: values}, fixed=int(enabled is not None)):
+            yield rows.filter(**lookups)
 
     def _ids_by_external_id(
         self,
@@ -319,16 +325,13 @@ class DjangoRepository:
         """Return the identifier, read from ``id_field``, of each stored row whose external id is in ``external_ids``.
 
         The method builds no row: each query reads two columns. It reads the values in as many
-        queries as the database's limit on parameters needs, as :meth:`_matching` does.
+        queries as the database's limit on parameters needs, through :meth:`_parts`, as :meth:`_matching` does.
         """
         with _storage_errors():
-            rows = objects.all()
-            if enabled is not None:
-                rows = rows.filter(enabled=enabled)
             return {
                 external_id: row_id
-                for lookups in self._batches({"external_id__in": external_ids}, fixed=int(enabled is not None))
-                for external_id, row_id in rows.filter(**lookups).values_list("external_id", id_field)
+                for part in self._parts(objects, "external_id__in", external_ids, enabled)
+                for external_id, row_id in part.values_list("external_id", id_field)
             }
 
     def _save_versioned[R: (Category, Item)](

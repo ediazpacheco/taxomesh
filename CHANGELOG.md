@@ -51,7 +51,9 @@ another party must add.
   `taxomesh_itemlink_cat_sort_idx`, `taxomesh_catlink_par_sort_idx`, `taxomesh_item_name_idx` and
   `taxomesh_category_name_idx`. So a page of a category's items or of a parent's children with tied
   sort indexes, and the unfiltered item or category page by name, no longer sorts. The migration
-  changes no stored row.
+  changes no stored row. On PostgreSQL, the migration runs in one transaction. From the
+  `RemoveIndex` of a table to the end of the migration, it blocks reads and writes of that table. So
+  run it when the four tables can be unavailable.
 
 ## [1.1.0] — 2026-12-08
 

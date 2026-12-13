@@ -13,7 +13,15 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from taxomesh import Category, ExternalId, Item, TaxomeshService, TaxomeshValidationError
+from taxomesh import (
+    Category,
+    ExternalId,
+    Item,
+    TaxomeshCategoryNotFoundError,
+    TaxomeshItemNotFoundError,
+    TaxomeshService,
+    TaxomeshValidationError,
+)
 from taxomesh.domain.types import normalise_external_id
 from tests.service.conftest import CountedService
 
@@ -341,3 +349,67 @@ class TestCategoryRefusals:
             with pytest.raises((TypeError, TaxomeshValidationError), match=message):
                 svc.categories.list(**untyped(arguments))
             assert counting_service.reads.total == 0, arguments
+
+
+class TestAnotherService:
+    """A listing given ``external_ids`` agrees with its count when another service writes to the same store."""
+
+    def test_an_item_page_reads_its_rows_from_storage(self, service: TaxomeshService) -> None:
+        """A row that this service cached while disabled, and that another service enabled, is in the page."""
+        other = TaxomeshService(service.repository)
+        item = service.items.update(service.items.create("k1", external_id="k1"), enabled=False)
+        service.items.get_many([item])
+        other.items.update(item, enabled=True)
+
+        assert service.items.count(external_ids=["k1"]) == 1
+        assert [i.item_id for i in service.items.list(external_ids=["k1"], strict=True)] == [item.item_id]
+
+    def test_strict_raises_for_a_row_that_the_page_leaves_out(self, service: TaxomeshService) -> None:
+        """A category row that the per-row cache holds as disabled, and that another service enabled, raises."""
+        other = TaxomeshService(service.repository)
+        category = service.categories.update(service.categories.create("c1", external_id="c1"), enabled=False)
+        service.categories[category]
+        other.categories.update(category, enabled=True)
+
+        assert service.categories.count(external_ids=["c1"]) == 1
+        with pytest.raises(TaxomeshCategoryNotFoundError, match="^Enabled category not found: external id 'c1'$"):
+            service.categories.list(external_ids=["c1"], strict=True)
+        with pytest.raises(TaxomeshCategoryNotFoundError, match="^Enabled category not found: external id 'c1'$"):
+            service.categories.list(external_ids=["c1"], strict=True, limit=1)
+
+    def test_strict_raises_for_an_item_disabled_after_the_identifiers_were_read(
+        self, service: TaxomeshService
+    ) -> None:
+        """The identifiers come from the cache and the rows from storage: a row that fails ``enabled`` raises."""
+        other = TaxomeshService(service.repository)
+        item = service.items.create("k1", external_id="k1")
+        assert service.items.list(external_ids=["k1"]) == (item,)
+        other.items.update(item, enabled=False)
+
+        assert service.items.list(external_ids=["k1"]) == ()
+        with pytest.raises(TaxomeshItemNotFoundError, match="^Enabled item not found: external id 'k1'$"):
+            service.items.list(external_ids=["k1"], strict=True)
+
+    def test_a_row_that_another_service_deleted_is_left_out(self, service: TaxomeshService) -> None:
+        """A key whose row another service deleted after the read of the identifiers is a miss: left out, or raises."""
+        other = TaxomeshService(service.repository)
+        gone = service.items.create("k1", external_id="k1")
+        kept = service.items.create("k2", external_id="k2")
+        assert service.items.list(external_ids=["k1", "k2"]) == (gone, kept)
+        del other.items[gone]
+
+        assert service.items.list(external_ids=["k1", "k2"]) == (kept,)
+        with pytest.raises(TaxomeshItemNotFoundError, match="^Enabled item not found: external id 'k1'$"):
+            service.items.list(external_ids=["k1", "k2"], strict=True)
+
+    def test_a_category_that_another_service_deleted_is_left_out(self, service: TaxomeshService) -> None:
+        other = TaxomeshService(service.repository)
+        gone = service.categories.create("c1", external_id="c1")
+        kept = service.categories.create("c2", external_id="c2")
+        assert service.categories.list(external_ids=["c1", "c2"], limit=2) == (gone, kept)
+        del other.categories[gone]
+        service.categories._lookup.clear_cache()
+
+        assert service.categories.list(external_ids=["c1", "c2"], limit=2) == (kept,)
+        with pytest.raises(TaxomeshCategoryNotFoundError, match="^Enabled category not found: external id 'c1'$"):
+            service.categories.list(external_ids=["c1", "c2"], strict=True, limit=2)
