@@ -98,13 +98,16 @@ an item or a tag. A key is a row or its `UUID`. Tags have no slug, no external i
 | `len(coll)` | `int` | `0` |
 | `del coll[key]` | `None` | raises |
 | `coll.get_by_slug(s)`, `coll.get_by_external_id(x)` | the row | `None` |
-| `coll.get_many(keys)` | a new `dict` | the key is left out |
-| `coll.list(...)`, `coll.search(...)` | a `tuple` | `()`; a filter naming an entity that is not stored raises |
+| `coll.get_many(keys)` | a new `dict` | the key is left out; with `strict=True`, raises |
+| `coll.list(...)`, `coll.search(...)` | a `tuple` | `()`; a filter naming an entity that is not stored raises; a key of `external_ids` is left out, or raises with `strict=True` |
 
 The collections are not mappings and do not iterate ([why](https://github.com/ediazpacheco/taxomesh/blob/main/docs/design.md#the-law-subscript-raises-get-never-does)):
 `coll.list(...)` lists the rows, and `len()` reads every row. `svc.items.list` and `svc.categories.list`
 also take `limit` and `offset`, and return one page: the listing sliced, `full[offset:offset + limit]`
-([Pages](https://github.com/ediazpacheco/taxomesh/blob/main/docs/python-api.md#pages)).
+([Pages](https://github.com/ediazpacheco/taxomesh/blob/main/docs/python-api.md#pages)). They also take
+`external_ids`, a sequence of your external ids, and then list the rows that hold them, in your order.
+`svc.items.count(...)` and `svc.categories.count(...)` return `len(list(...))` for the same arguments
+([Your order, counts and `strict`](https://github.com/ediazpacheco/taxomesh/blob/main/docs/python-api.md#your-order-counts-and-strict)).
 
 ## What it does
 
