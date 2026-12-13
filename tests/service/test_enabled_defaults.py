@@ -40,9 +40,11 @@ type Member = tuple[str, Callable[..., object]]
 # Filtering members: the caller asked for a subset, so the useful default is the enabled subset.
 FILTERING: list[Member] = [
     ("CategoryCollection.list", CategoryCollection.list),
+    ("CategoryCollection.count", CategoryCollection.count),
     ("CategoryCollection.roots", CategoryCollection.roots),
     ("CategoryCollection.search", CategoryCollection.search),
     ("ItemCollection.list", ItemCollection.list),
+    ("ItemCollection.count", ItemCollection.count),
     ("ItemCollection.search", ItemCollection.search),
     ("ItemCollection.list_related", ItemCollection.list_related),
     ("ItemCollection.get_many_related", ItemCollection.get_many_related),
@@ -86,6 +88,21 @@ TAG_MEMBERS: list[Member] = [
     ("TagCollection.delete", TagCollection.delete),
     ("TagCollection.get_many", TagCollection.get_many),
     *UNFILTERED[-4:],
+]
+
+
+# The members that take ``strict``: every batch lookup that returns the rows of its keys, and the listings
+# and counts, which take keys through ``external_ids``.
+STRICT: list[Member] = [
+    ("CategoryCollection.list", CategoryCollection.list),
+    ("CategoryCollection.count", CategoryCollection.count),
+    ("CategoryCollection.get_many", CategoryCollection.get_many),
+    ("CategoryCollection.get_many_by_external_id", CategoryCollection.get_many_by_external_id),
+    ("ItemCollection.list", ItemCollection.list),
+    ("ItemCollection.count", ItemCollection.count),
+    ("ItemCollection.get_many", ItemCollection.get_many),
+    ("ItemCollection.get_many_by_external_id", ItemCollection.get_many_by_external_id),
+    ("TagCollection.get_many", TagCollection.get_many),
 ]
 
 
@@ -152,3 +169,18 @@ def test_the_filter_is_always_keyword_only(label: str, member: Callable[..., obj
 
     assert parameter is not None, f"{label} must accept an enabled filter"
     assert parameter.kind is inspect.Parameter.KEYWORD_ONLY, f"{label} must take enabled as keyword-only"
+
+
+@pytest.mark.parametrize(("label", "member"), STRICT, ids=_ids(STRICT))
+def test_strict_is_keyword_only_and_false_by_default(label: str, member: Callable[..., object]) -> None:
+    """A member answers as before unless the caller passes ``strict=True``."""
+    parameter = inspect.signature(member).parameters.get("strict")
+
+    assert parameter is not None, f"{label} must accept strict"
+    assert parameter.kind is inspect.Parameter.KEYWORD_ONLY, f"{label} must take strict as keyword-only"
+    assert parameter.default is False, f"{label} must default to strict=False, not {parameter.default!r}"
+
+
+def test_get_many_related_takes_no_strict() -> None:
+    """An item is left out of its answer when it has no related item, which is not an absent key."""
+    assert "strict" not in inspect.signature(ItemCollection.get_many_related).parameters

@@ -6,6 +6,8 @@ requiring inheritance from TaxomeshRepositoryBase.
 
 from collections.abc import Callable, Sequence
 
+import pytest
+
 from taxomesh.application.service import TaxomeshService
 from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
 from tests.service.conftest import CountingRepository, InMemoryRepository
@@ -111,3 +113,12 @@ def test_a_service_over_a_backend_of_the_1_0_port_reads_every_page() -> None:
         assert listing(limit=2, offset=1) == full[1:3]
         assert listing(offset=1) == full[1:]
         assert listing(offset=len(full)) == ()
+
+
+@pytest.mark.parametrize("member", ["map_item_ids_by_external_id", "map_category_ids_by_external_id"])
+def test_a_backend_that_lacks_an_identifier_map_is_refused(member: str) -> None:
+    """The two identifier maps are required members of the port, so a backend without one is refused."""
+    lacking = type("Lacking", (), {k: v for k, v in vars(InMemoryRepository).items() if k != member})
+    with pytest.raises(TypeError, match=r"^repository must implement TaxomeshRepositoryBase, not Lacking$"):
+        TaxomeshService(repository=lacking())
+    assert callable(getattr(InMemoryRepository(), member))

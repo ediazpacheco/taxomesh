@@ -20,7 +20,11 @@ from pathlib import Path
 from typing import Concatenate, Final, Literal, NamedTuple
 from uuid import UUID
 
-from taxomesh.adapters.repositories._external_id import bulk_lookup_by_external_id, check_external_id_unique
+from taxomesh.adapters.repositories._external_id import (
+    bulk_ids_by_external_id,
+    bulk_lookup_by_external_id,
+    check_external_id_unique,
+)
 from taxomesh.adapters.repositories._relation_types import require_relation_types
 from taxomesh.adapters.repositories._root_links import normalise_root_links
 from taxomesh.adapters.repositories._version import row_to_store
@@ -1169,6 +1173,26 @@ class FileRepositoryBase(ABC):
         return bulk_lookup_by_external_id(self._items, external_ids, enabled)
 
     @_reading
+    def map_item_ids_by_external_id(
+        self,
+        external_ids: Collection[str],
+        *,
+        enabled: bool | None = None,
+    ) -> Mapping[str, UUID]:
+        """Return the identifier of each item whose ``external_id`` is in ``external_ids``, and build no row.
+
+        Args:
+            external_ids: The external ids to look up, in stored form, with no duplicates.
+            enabled: ``True`` returns only the enabled items, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching item.
+
+        Returns:
+            A dict from the external id of each stored item to its ``item_id``. The dict leaves out
+            an external id that no stored item has, and the method raises no error.
+        """
+        return bulk_ids_by_external_id(self._items, external_ids, enabled)
+
+    @_reading
     def map_categories_by_external_id(
         self,
         external_ids: Collection[str],
@@ -1190,6 +1214,29 @@ class FileRepositoryBase(ABC):
             external id that no stored category has, and the method raises no error.
         """
         return bulk_lookup_by_external_id(self._categories, external_ids, enabled)
+
+    @_reading
+    def map_category_ids_by_external_id(
+        self,
+        external_ids: Collection[str],
+        *,
+        enabled: bool | None = None,
+    ) -> Mapping[str, UUID]:
+        """Return the identifier of each category whose ``external_id`` is in ``external_ids``, and build no row.
+
+        The service leaves out the implicit root, and the repository does not: the repository
+        returns the identifier of the implicit root too when its external id matches.
+
+        Args:
+            external_ids: The external ids to look up, in stored form, with no duplicates.
+            enabled: ``True`` returns only the enabled categories, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching category.
+
+        Returns:
+            A dict from the external id of each stored category to its ``category_id``. The dict leaves out
+            an external id that no stored category has, and the method raises no error.
+        """
+        return bulk_ids_by_external_id(self._categories, external_ids, enabled)
 
     @_reading
     def find_item_by_slug(self, slug: str) -> Item | None:

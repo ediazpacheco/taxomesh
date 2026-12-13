@@ -67,13 +67,15 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
     def _find(self, tag_id: UUID, /) -> Tag | None:
         return self._repo.find_tag(tag_id)
 
-    def get_many(self, tags: TagRef | Collection[TagRef], /) -> Mapping[UUID, Tag]:
+    def get_many(self, tags: TagRef | Collection[TagRef], /, *, strict: bool = False) -> Mapping[UUID, Tag]:
         """Return the tags these name, keyed by identifier.
 
         Args:
             tags: The tag or identifier to look up, or a collection of them. The method leaves an
-                absent key out of the result. It does not raise for that key, and the key does not
-                appear with a ``None`` value.
+                absent key out of the result. It does not raise for that key, unless ``strict`` is
+                true, and the key does not appear with a ``None`` value.
+            strict: When it is true, the method raises for the first key, in the order given, that
+                names no stored tag. Read as ``if strict:``. ``False`` (the default) raises nothing.
 
         Returns:
             A mapping of tag identifier to ``Tag``, with only the tags that the method found. Any
@@ -82,15 +84,19 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
             and with any repeats.
 
         Raises:
+            TaxomeshTagNotFoundError: When ``strict`` is true and a key names no stored tag.
             TypeError: If ``tags`` is neither one key nor a collection, or a key is neither a
                 ``Tag`` nor a ``UUID``.
         """
         keys = (tags,) if isinstance(tags, (Tag, UUID)) else tags
         _require_collection("tags", keys)
-        tag_ids = frozenset(tag_id_of(tag) for tag in keys)
+        tag_ids = tuple(tag_id_of(tag) for tag in keys)
         if not tag_ids:
             return {}
-        return dict(self._fetch(tag_ids))
+        found = dict(self._fetch(frozenset(tag_ids)))
+        if strict:
+            self._require_answered(tag_ids, found, None)
+        return found
 
     @memoize
     def _fetch(self, tag_ids: frozenset[UUID], /) -> dict[UUID, Tag]:

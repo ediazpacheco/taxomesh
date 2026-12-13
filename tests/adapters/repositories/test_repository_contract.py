@@ -10,7 +10,7 @@ beside that implementation: ``test_file_repositories.py`` for the two file store
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Literal
@@ -356,6 +356,69 @@ class TestBulkExternalIdLookups:
     ) -> None:
         assert set(stored.map_categories_by_external_id(["a", "b"], enabled=enabled)) == expected
         assert set(stored.map_items_by_external_id(["a", "b"], enabled=enabled)) == expected
+
+
+type IdentifierMap = Callable[..., Mapping[str, UUID]]
+
+
+class TestIdentifierMaps:
+    """``map_item_ids_by_external_id`` and ``map_category_ids_by_external_id``: identifiers, keyed by external id.
+
+    Each answer is checked against a reference built from the stored rows: the identifier of each
+    row whose external id is one of the keys, as written, and that the ``enabled`` filter keeps.
+    """
+
+    KEYS = ("a", "b", " a", "", "zz")
+    ROOT = _uuid(90)
+
+    @pytest.fixture
+    def stored(self, repo: TaxomeshRepositoryBase) -> TaxomeshRepositoryBase:
+        rows = [(1, "a", True), (2, "b", False), (3, None, True), (4, " a", True), (5, "", True)]
+        for n, external_id, enabled in rows:
+            repo.save_item(_item(n, enabled=enabled, external_id=external_id))
+            repo.save_category(_category(n, enabled=enabled, external_id=external_id))
+        return repo
+
+    @staticmethod
+    def _references(repo: TaxomeshRepositoryBase) -> list[tuple[IdentifierMap, list[tuple[str | None, bool, UUID]]]]:
+        """Each member, with the external id, the state and the identifier of every stored row of its kind."""
+        items = [(i.external_id, i.enabled, i.item_id) for i in repo.list_items(enabled=None)]
+        categories = [(c.external_id, c.enabled, c.category_id) for c in repo.list_categories(enabled=None)]
+        return [(repo.map_item_ids_by_external_id, items), (repo.map_category_ids_by_external_id, categories)]
+
+    @pytest.mark.parametrize("enabled", [True, False, None], ids=["true", "false", "none"])
+    def test_each_answer_is_the_reference(self, stored: TaxomeshRepositoryBase, enabled: bool | None) -> None:
+        for member, rows in self._references(stored):
+            answer = member(self.KEYS, enabled=enabled)
+            reference = {
+                external_id: row_id
+                for external_id, state, row_id in rows
+                if external_id in self.KEYS and (enabled is None or state == enabled)
+            }
+            assert isinstance(answer, Mapping)
+            assert dict(answer) == reference
+            assert all(isinstance(value, UUID) for value in answer.values())
+
+    def test_keys_are_matched_as_written(self, stored: TaxomeshRepositoryBase) -> None:
+        for member, _ in self._references(stored):
+            assert dict(member(["a", " a", ""])) == {"a": _uuid(1), " a": _uuid(4), "": _uuid(5)}
+
+    def test_a_key_that_no_row_holds_is_left_out(self, stored: TaxomeshRepositoryBase) -> None:
+        for member, _ in self._references(stored):
+            assert dict(member(["zz", "a"])) == {"a": _uuid(1)}
+            assert dict(member(["zz"])) == {}
+
+    def test_no_key_gives_an_empty_mapping(self, stored: TaxomeshRepositoryBase) -> None:
+        for member, _ in self._references(stored):
+            assert dict(member([])) == {}
+
+    def test_the_filter_defaults_to_every_row(self, stored: TaxomeshRepositoryBase) -> None:
+        for member, _ in self._references(stored):
+            assert dict(member(["a", "b"])) == {"a": _uuid(1), "b": _uuid(2)}
+
+    def test_the_implicit_root_is_returned_when_its_external_id_matches(self, repo: TaxomeshRepositoryBase) -> None:
+        repo.save_category(Category(category_id=self.ROOT, name=ROOT_CATEGORY_NAME, external_id="root-key"))
+        assert dict(repo.map_category_ids_by_external_id(["root-key"])) == {"root-key": self.ROOT}
 
 
 class TestMapItemsById:

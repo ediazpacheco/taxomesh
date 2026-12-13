@@ -15,6 +15,7 @@ import pytest
 
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.models import Category, Item, Tag
+from taxomesh.exceptions import TaxomeshItemNotFoundError
 from tests.service.conftest import CountedService
 
 
@@ -168,3 +169,35 @@ def test_reorder_keeps_its_sequence(service: TaxomeshService) -> None:
     w = build(service)
     with pytest.raises(TypeError):
         service.categories.reorder(None, untyped(w.music))
+
+
+class TestAListingTakesNoSingleExternalId:
+    """A listing's ``external_ids`` is an order, so one value is the wrong type, where a batch lookup takes one."""
+
+    @pytest.mark.parametrize("one", ["a", 42, Item(name="x").item_id], ids=type_name)
+    def test_items(self, service: TaxomeshService, one: object) -> None:
+        build(service)
+        with pytest.raises(TypeError, match="^external_ids must be a sequence of external ids"):
+            service.items.list(external_ids=untyped(one))
+
+    @pytest.mark.parametrize("one", ["a", 42, Item(name="x").item_id], ids=type_name)
+    def test_categories(self, service: TaxomeshService, one: object) -> None:
+        build(service)
+        with pytest.raises(TypeError, match="^external_ids must be a sequence of external ids"):
+            service.categories.list(external_ids=untyped(one))
+
+
+class TestStrictTakesOneValue:
+    """With ``strict=True``, one value is still one key."""
+
+    def test_get_many(self, service: TaxomeshService) -> None:
+        w = build(service)
+        assert service.items.get_many(w.song, strict=True) == {w.song.item_id: w.song}
+        assert service.categories.get_many(w.music, strict=True) == {w.music.category_id: w.music}
+        assert service.tags.get_many(w.live, strict=True) == {w.live.tag_id: w.live}
+
+    def test_get_many_by_external_id(self, service: TaxomeshService) -> None:
+        w = build(service)
+        assert service.items.get_many_by_external_id("ab", strict=True) == {"ab": w.song}
+        with pytest.raises(TaxomeshItemNotFoundError, match="^Item not found: external id 'zz'$"):
+            service.items.get_many_by_external_id("zz", strict=True)

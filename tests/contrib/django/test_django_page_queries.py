@@ -241,3 +241,98 @@ def test_a_category_named_like_the_root_that_has_a_parent_is_in_every_page() -> 
         assert namesake.category_id in {category.category_id for category in full}
         for offset in range(len(full) + 1):
             assert listing(limit=2, offset=offset) == full[offset : offset + 2]
+
+
+# How many external ids a listing in the caller's order is given.
+KEYED = 4000
+
+
+@dataclass(frozen=True)
+class Keyed:
+    """``KEYED`` items and ``KEYED`` categories, each with an external id, and a key order of the caller's."""
+
+    service: TaxomeshService
+    keys: list[str]
+    """Every external id, in an order that is neither the order of storage nor of the names."""
+    item_ids: dict[str, UUID]
+    category_ids: dict[str, UUID]
+
+
+@pytest.fixture
+def keyed() -> Keyed:
+    """Store the rows with one ``bulk_create`` per model."""
+    from taxomesh.contrib.django.models import CategoryModel, ItemModel  # noqa: PLC0415
+
+    service = TaxomeshService(repository=DjangoRepository())
+    names = [f"key-{n:04d}" for n in range(KEYED)]
+    items = ItemModel.objects.bulk_create(
+        [ItemModel(item_id=uuid4(), name=f"item-{key}", external_id=key) for key in names]
+    )
+    categories = CategoryModel.objects.bulk_create(
+        [CategoryModel(category_id=uuid4(), name=f"category-{key}", external_id=key) for key in names]
+    )
+    keys = [names[(n * 7919) % KEYED] for n in range(KEYED)]
+    return Keyed(
+        service=service,
+        keys=keys,
+        item_ids={str(item.external_id): item.item_id for item in items},
+        category_ids={str(category.external_id): category.category_id for category in categories},
+    )
+
+
+def test_an_identifier_map_reads_its_keys_in_one_query_and_builds_no_row(keyed: Keyed) -> None:
+    repository = DjangoRepository()
+    for member, expected in (
+        (repository.map_item_ids_by_external_id, keyed.item_ids),
+        (repository.map_category_ids_by_external_id, keyed.category_ids),
+    ):
+        with rows_built() as built, CaptureQueriesContext(connection) as queries:
+            answer = member(keyed.keys)
+
+        assert dict(answer) == expected
+        assert len(answer) == KEYED
+        assert len(queries.captured_queries) == 1
+        assert not built
+
+
+def test_an_item_page_in_the_order_of_the_keys_builds_only_its_rows(keyed: Keyed) -> None:
+    keyed.service._cache.clear()
+
+    with rows_built() as built, CaptureQueriesContext(connection) as queries:
+        page = keyed.service.items.list(external_ids=keyed.keys, limit=24, offset=48)
+
+    assert [item.item_id for item in page] == [keyed.item_ids[key] for key in keyed.keys[48:72]]
+    assert len(queries.captured_queries) == 2
+    assert built["Item"] <= 24
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_item_count_of_the_keys_reads_one_query_and_builds_no_row(keyed: Keyed) -> None:
+    """The page after the count is served the identifiers from the cache, which serves no read inside a transaction."""
+    keyed.service._cache.clear()
+
+    with rows_built() as built, CaptureQueriesContext(connection) as counted:
+        assert keyed.service.items.count(external_ids=keyed.keys) == KEYED
+    with CaptureQueriesContext(connection) as paged:
+        page = keyed.service.items.list(external_ids=keyed.keys, limit=24, offset=48)
+
+    assert len(counted.captured_queries) == 1
+    assert not built
+    assert len(paged.captured_queries) == 1
+    assert [item.item_id for item in page] == [keyed.item_ids[key] for key in keyed.keys[48:72]]
+
+
+def test_a_category_page_in_the_order_of_the_keys_builds_only_its_rows(keyed: Keyed) -> None:
+    keyed.service._cache.clear()
+
+    with rows_built() as built, CaptureQueriesContext(connection) as paged:
+        page = keyed.service.categories.list(external_ids=keyed.keys, limit=24, offset=48)
+    keyed.service._cache.clear()
+    with rows_built() as counted_rows, CaptureQueriesContext(connection) as counted:
+        assert keyed.service.categories.count(external_ids=keyed.keys) == KEYED
+
+    assert [category.category_id for category in page] == [keyed.category_ids[key] for key in keyed.keys[48:72]]
+    assert len(paged.captured_queries) == 2
+    assert built["Category"] <= 24
+    assert len(counted.captured_queries) == 1
+    assert not counted_rows

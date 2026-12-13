@@ -30,16 +30,23 @@ class TaxomeshCategoryNotFoundError(TaxomeshNotFoundError):
     """Raised when an identifier names a category that is not stored.
 
     Also raised for the identifier of the implicit root, and for a stored category that a graph
-    snapshot does not hold.
+    snapshot does not hold. A member given ``strict=True`` raises it for a key that its answer
+    leaves out: an identifier or an external id. The message then names the key, and the
+    ``enabled`` filter when it is not ``None``.
     """
 
 
 class TaxomeshItemNotFoundError(TaxomeshNotFoundError):
-    """Raised when an identifier names an item that is not stored."""
+    """Raised when an identifier names an item that is not stored.
+
+    A member given ``strict=True`` raises it for a key that its answer leaves out: an identifier or
+    an external id. The message then names the key, and the ``enabled`` filter when it is not
+    ``None``.
+    """
 
 
 class TaxomeshTagNotFoundError(TaxomeshNotFoundError):
-    """Raised when an identifier names a tag that is not stored."""
+    """Raised when an identifier names a tag that is not stored, also by ``tags.get_many(..., strict=True)``."""
 
 
 class TaxomeshValidationError(TaxomeshError, ValueError):

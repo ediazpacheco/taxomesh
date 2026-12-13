@@ -190,8 +190,9 @@ class TestSurfaceEnumeration:
 
         The port's nullable lookup is ``find_category``. The service's raising lookup is
         ``svc.categories[...]`` and its nullable one ``svc.categories.get(...)``, told apart by
-        the container law: subscript raises, ``get*`` never does. A ``get_category`` on either
-        layer would put one name on two contracts, so its absence from both is asserted.
+        the container law: subscript raises, ``get*`` does not unless the caller passes
+        ``strict=True``. A ``get_category`` on either layer would put one name on two contracts,
+        so its absence from both is asserted.
         """
         port_line = render_member(SUBJECTS[1], "find_category")
         collection_line = render_member(SUBJECTS[3], "get")

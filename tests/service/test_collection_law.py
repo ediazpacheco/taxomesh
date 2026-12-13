@@ -1,6 +1,6 @@
 """The container law, asserted on every collection and every backend.
 
-> **Subscript raises. Anything named ``get*`` never does.**
+> **For an absent key, subscript raises. Anything named ``get*`` does not, unless you pass ``strict=True``.**
 
 ``tests/surface/test_api_law.py`` states the same law once, on categories, as a statement of
 intent. This file is the behavioural counterpart: the law holds for **all three** collections
@@ -166,6 +166,16 @@ class TestContainerLaw:
         assert key in found
         assert absent not in found
         assert found[key] == collection[key]
+
+    def test_get_many_raises_for_an_absent_key_only_when_strict(self, service: TaxomeshService, case: LawCase) -> None:
+        """``get_many([absent])`` leaves the key out; ``strict=True`` raises the entity's error, a ``KeyError``."""
+        collection = case.select(service)
+        absent = uuid4()
+
+        assert collection.get_many([absent]) == {}
+        with pytest.raises(case.not_found) as caught:
+            collection.get_many([absent], strict=True)
+        assert isinstance(caught.value, KeyError)
 
     def test_get_many_of_nothing_is_empty(self, service: TaxomeshService, case: LawCase) -> None:
         """An empty request returns an empty mapping."""

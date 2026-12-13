@@ -929,3 +929,44 @@ class TestOneServicesCache:
     def test_a_lifetime_of_true_is_one_second(self, repository: TaxomeshRepositoryBase) -> None:
         """``True`` is the integer 1, as ``limit=True`` and ``expected_version=True`` are."""
         assert TaxomeshService(repository=repository, cache_ttl=True).categories.list() == ()
+
+
+class TestExternalIdsListingCaching:
+    """A listing given ``external_ids`` caches the identifiers of its keys once for each converted sequence."""
+
+    @staticmethod
+    def _identifier_reads(counting_service: CountedService) -> int:
+        return counting_service.reads.count_of("map_item_ids_by_external_id")
+
+    def test_the_forms_of_one_sequence_share_one_entry(self, counting_service: CountedService) -> None:
+        svc = counting_service.service
+        for key in ("a", "b", "c"):
+            svc.items.create(f"item {key}", external_id=key)
+        counting_service.cold()
+
+        svc.items.list(external_ids=["a", "b", "c"])
+        for keys in (("a", "b", "c"), ["a", "b", "a", "c"], ["a", None, "b", "c", None]):
+            svc.items.list(external_ids=keys, limit=1)
+
+        assert self._identifier_reads(counting_service) == 1
+
+    def test_another_enabled_is_another_entry(self, counting_service: CountedService) -> None:
+        svc = counting_service.service
+        svc.items.create("item a", external_id="a")
+        counting_service.cold()
+
+        svc.items.list(external_ids=["a"])
+        svc.items.list(external_ids=["a"], enabled=None)
+
+        assert self._identifier_reads(counting_service) == 2
+
+    def test_a_write_through_the_service_clears_the_entry(self, counting_service: CountedService) -> None:
+        svc = counting_service.service
+        svc.items.create("item a", external_id="a")
+        counting_service.cold()
+
+        assert [i.name for i in svc.items.list(external_ids=["a", "b"])] == ["item a"]
+        svc.items.create("item b", external_id="b")
+        assert [i.name for i in svc.items.list(external_ids=["a", "b"])] == ["item a", "item b"]
+
+        assert self._identifier_reads(counting_service) == 2

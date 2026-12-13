@@ -309,6 +309,28 @@ class DjangoRepository:
                 for row in rows.filter(**lookups)
             ]
 
+    def _ids_by_external_id(
+        self,
+        objects: "Manager[CategoryModel] | Manager[ItemModel]",
+        id_field: str,
+        external_ids: Collection[str],
+        enabled: bool | None,
+    ) -> dict[str, UUID]:
+        """Return the identifier, read from ``id_field``, of each stored row whose external id is in ``external_ids``.
+
+        The method builds no row: each query reads two columns. It reads the values in as many
+        queries as the database's limit on parameters needs, as :meth:`_matching` does.
+        """
+        with _storage_errors():
+            rows = objects.all()
+            if enabled is not None:
+                rows = rows.filter(enabled=enabled)
+            return {
+                external_id: row_id
+                for lookups in self._batches({"external_id__in": external_ids}, fixed=int(enabled is not None))
+                for external_id, row_id in rows.filter(**lookups).values_list("external_id", id_field)
+            }
+
     def _save_versioned[R: (Category, Item)](
         self,
         objects: "Manager[CategoryModel] | Manager[ItemModel]",
@@ -976,6 +998,28 @@ class DjangoRepository:
         rows = self._matching(self._items, "external_id__in", external_ids, enabled)
         return {row.external_id: _row(Item, row) for row in rows if row.external_id is not None}
 
+    def map_item_ids_by_external_id(
+        self,
+        external_ids: Collection[str],
+        *,
+        enabled: bool | None = None,
+    ) -> Mapping[str, UUID]:
+        """Return the identifier of each item whose ``external_id`` is in ``external_ids``, and build no row.
+
+        Args:
+            external_ids: The external ids to look up, in stored form, with no duplicates.
+            enabled: ``True`` returns only the enabled items, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching item.
+
+        Returns:
+            A dict from the external id of each stored item to its ``item_id``. The repository
+            leaves out an external id that no stored item has, and raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        return self._ids_by_external_id(self._items, "item_id", external_ids, enabled)
+
     def map_categories_by_external_id(
         self,
         external_ids: Collection[str],
@@ -1001,6 +1045,31 @@ class DjangoRepository:
         """
         rows = self._matching(self._categories, "external_id__in", external_ids, enabled)
         return {row.external_id: _row(Category, row) for row in rows if row.external_id is not None}
+
+    def map_category_ids_by_external_id(
+        self,
+        external_ids: Collection[str],
+        *,
+        enabled: bool | None = None,
+    ) -> Mapping[str, UUID]:
+        """Return the identifier of each category whose ``external_id`` is in ``external_ids``, and build no row.
+
+        The service leaves out the implicit root, and the repository does not: the repository
+        returns the identifier of the implicit root too when its external id matches.
+
+        Args:
+            external_ids: The external ids to look up, in stored form, with no duplicates.
+            enabled: ``True`` returns only the enabled categories, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching category.
+
+        Returns:
+            A dict from the external id of each stored category to its ``category_id``. The repository
+            leaves out an external id that no stored category has, and raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        return self._ids_by_external_id(self._categories, "category_id", external_ids, enabled)
 
     def find_item_by_slug(self, slug: str) -> Item | None:
         """Return the item with this slug, or ``None``.

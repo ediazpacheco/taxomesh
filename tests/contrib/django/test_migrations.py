@@ -7,6 +7,7 @@ Verifies that:
 """
 
 import importlib
+from pathlib import Path
 
 import pytest
 
@@ -123,3 +124,97 @@ def test_multiple_null_external_ids_are_allowed() -> None:
     ids = [ItemModel.objects.create(item_id=uuid4(), name="NullItem", external_id=None).item_id for _ in range(3)]
 
     assert ItemModel.objects.filter(item_id__in=ids, external_id__isnull=True).count() == 3
+
+
+# ---------------------------------------------------------------------------
+# Migration 0013: the indexes of the ordered listings end in their identifier
+# ---------------------------------------------------------------------------
+
+INDEXES_END_IN_IDENTIFIER = "taxomesh.contrib.django.migrations.0013_indexes_end_in_identifier"
+
+# The columns of each index, by table and name: in 1.1.0, then after 0013.
+INDEX_COLUMNS: dict[tuple[str, str], tuple[list[str], list[str]]] = {
+    ("taxomesh_item_parent_link", "taxomesh_itemlink_cat_sort_idx"): (
+        ["category_id", "sort_index"],
+        ["category_id", "sort_index", "item_id"],
+    ),
+    ("taxomesh_category_parent_link", "taxomesh_catlink_par_sort_idx"): (
+        ["parent_category_id", "sort_index"],
+        ["parent_category_id", "sort_index", "category_id"],
+    ),
+    ("taxomesh_item", "taxomesh_item_name_idx"): (["name"], ["name", "item_id"]),
+    ("taxomesh_category", "taxomesh_category_name_idx"): (["name"], ["name", "category_id"]),
+}
+
+
+def test_migration_0013_is_the_latest_migration() -> None:
+    migrations_dir = Path(__file__).resolve().parents[3] / "taxomesh" / "contrib" / "django" / "migrations"
+    numbered = sorted(path.stem for path in migrations_dir.glob("[0-9][0-9][0-9][0-9]_*.py"))
+
+    assert numbered[-1] == INDEXES_END_IN_IDENTIFIER.rsplit(".", 1)[1]
+
+
+def test_migration_0013_depends_on_0012() -> None:
+    mod = importlib.import_module(INDEXES_END_IN_IDENTIFIER)
+    assert mod.Migration.dependencies == [("taxomesh_contrib_django", "0012_implicit_root")]
+
+
+def test_migration_0013_replaces_each_index_under_its_name() -> None:
+    from django.db import migrations  # noqa: PLC0415
+
+    operations = importlib.import_module(INDEXES_END_IN_IDENTIFIER).Migration.operations
+    removed = [op.name for op in operations if isinstance(op, migrations.RemoveIndex)]
+    added = [op.index.name for op in operations if isinstance(op, migrations.AddIndex)]
+    names = sorted(name for _, name in INDEX_COLUMNS)
+    assert len(operations) == 8
+    assert sorted(removed) == sorted(added) == names
+
+
+def _columns() -> dict[tuple[str, str], list[str]]:
+    from django.db import connection  # noqa: PLC0415
+
+    with connection.cursor() as cursor:
+        return {
+            (table, name): connection.introspection.get_constraints(cursor, table)[name]["columns"]
+            for table, name in INDEX_COLUMNS
+        }
+
+
+def _stored_rows() -> list[tuple[object, ...]]:
+    from taxomesh.contrib.django.models import (  # noqa: PLC0415
+        CategoryModel,
+        CategoryParentLinkModel,
+        ItemModel,
+        ItemParentLinkModel,
+    )
+
+    return [
+        *CategoryModel.objects.order_by("category_id").values_list(),
+        *ItemModel.objects.order_by("item_id").values_list(),
+        *CategoryParentLinkModel.objects.order_by("pk").values_list(),
+        *ItemParentLinkModel.objects.order_by("pk").values_list(),
+    ]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_migration_0013_reverses_and_changes_no_row() -> None:
+    from django.core.management import call_command  # noqa: PLC0415
+
+    from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: PLC0415
+    from taxomesh.application.service import TaxomeshService  # noqa: PLC0415
+
+    svc = TaxomeshService(repository=DjangoRepository())
+    parent = svc.categories.create("Parent")
+    for n in range(3):
+        child = svc.categories.create("Same", external_id=f"c{n}")
+        svc.categories.add_parent(child, parent, sort_index=0)
+        svc.items.place_in(svc.items.create("Same", external_id=f"i{n}"), child, sort_index=0)
+    before = _stored_rows()
+
+    call_command("migrate", "taxomesh_contrib_django", "0012_implicit_root", verbosity=0)
+    assert _columns() == {key: columns[0] for key, columns in INDEX_COLUMNS.items()}
+    assert _stored_rows() == before
+
+    call_command("migrate", "taxomesh_contrib_django", verbosity=0)
+    assert _columns() == {key: columns[1] for key, columns in INDEX_COLUMNS.items()}
+    assert _stored_rows() == before

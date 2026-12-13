@@ -31,9 +31,10 @@ and `version` stand alone, and every command takes `--help`.
 `item list` and `category list` take `--limit` and `--offset`, the member's `limit` and `offset`,
 and print one page. Their total line counts the rows printed.
 
-The lookups by key (`get`, `get_by_slug`, `get_by_external_id` and the `get_many` forms),
-`search`, `move` and `reorder` have no command. No `create` or `update` command takes metadata, and
-no `update` command takes `--external-id`: set them from Python or over HTTP.
+The lookups by key (`get`, `get_by_slug`, `get_by_external_id` and the `get_many` forms), `count`,
+`search`, `move` and `reorder` have no command. `item list` and `category list` take no external ids and no `strict`.
+No `create` or `update` command takes metadata, and no `update` command takes `--external-id`: set
+them from Python or over HTTP.
 
 ## A short session
 

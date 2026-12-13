@@ -7,12 +7,13 @@ Python 3.13+. `pip install taxomesh`; the extras `taxomesh[cli]` (the `taxomesh`
 ## The rules
 - Construct one `TaxomeshService` and work through `svc.categories`, `svc.items`, `svc.tags` and `svc.graph()`. With no argument, it takes its storage from the `taxomesh.toml` in the working directory, or by default from `data/taxomesh.yaml`.
 - To choose the storage, pass `TaxomeshService(repository=...)` a `YamlRepository(path="data/taxomesh.yaml")`, a `JsonRepository(path="data/taxomesh.json")` (`path` is a `str` or a `Path`) or a `DjangoRepository(using="default")`.
-- On an absent key, subscript raises and anything named `get*` does not. `coll[key]` returns the row or raises `Taxomesh<X>NotFoundError`, a `KeyError`; `coll.get(key, default=None, /)` returns the default. `key in coll`, `len(coll)` and `del coll[key]` complete the forms. A `TaxomeshGraph` has them too, without `del`.
+- On an absent key, subscript raises and anything named `get*` does not, unless it is given `strict=True`. `coll[key]` returns the row or raises `Taxomesh<X>NotFoundError`, a `KeyError`; `coll.get(key, default=None, /)` returns the default. `key in coll`, `len(coll)` and `del coll[key]` complete the forms. A `TaxomeshGraph` has them too, without `del`.
 - Collections and the graph do not iterate: `coll.list(...)` lists the rows, and `graph.walk()` visits the nodes. `len(coll)` reads every row.
 - `list*` returns a tuple, `get_many*` a new dict keyed by identifier or by stored external id, and `get_by_slug` and `get_by_external_id` the row or `None`. A batch lookup, and `relation_types`, takes one value or a collection of them.
 - A parameter naming a category, item or tag takes the row or its `UUID` (`CategoryRef`, `ItemRef`, `TagRef`). Anything else, a row of another kind included, raises `TypeError`.
 - `items.list` and `categories.list` take `limit` (`None` or an `int` ≥ 1) and `offset` (an `int` ≥ 0), keyword-only. A page is the listing sliced, `full[offset:offset + limit]`, after the filters and the order. A page past the end is `()`.
-- Filters are keyword-only. `enabled` is `True` (enabled only), `False` (disabled only) or `None` (all). It is `True` by default on `list`, `roots`, `search`, `list_related`, `get_many_related` and `svc.graph()`, and `None` on `get_many` and `get_many_by_external_id`. Subscript, `get`, `in`, `len`, `get_by_slug` and `get_by_external_id` do not filter.
+- `items.list` and `categories.list` take `external_ids`, a sequence of external ids in your order: the rows that hold them and that `enabled` keeps, in that order, each once; a key that no row holds is left out. A `str`, a set or one external id raises `TypeError`, and `external_ids` with `category`, `tag`, a true `recursive`, `parent` or `item` `TaxomeshValidationError`. The cost grows with the number of keys, not with the page. `count(...)` takes the arguments of `list` except `limit` and `offset`, and is `len(list(...))`. `strict=True` on `list`, `count`, `get_many` and `get_many_by_external_id` raises the not-found error for a key that the answer leaves out.
+- Filters are keyword-only. `enabled` is `True` (enabled only), `False` (disabled only) or `None` (all). It is `True` by default on `list`, `count`, `roots`, `search`, `list_related`, `get_many_related` and `svc.graph()`, and `None` on `get_many` and `get_many_by_external_id`. Subscript, `get`, `in`, `len`, `get_by_slug` and `get_by_external_id` do not filter.
 - Rows are frozen, `metadata` included. `metadata` is plain JSON: dicts with text keys, lists or tuples (stored as lists), text, finite numbers, booleans and `None`. A `StrEnum` or `IntEnum` member is stored as its value. For another `Enum`, pass `.value`.
 - `update(...)` returns a new row. Its fields default to `UNSET`, which keeps the stored value, and `external_id=None` clears the external id. On a category or an item, `expected_version=row.version` raises `TaxomeshVersionConflictError` when the row has changed since.
 - A category is at the top level exactly when it has no parent. `roots()` lists the top level, and `None` stands for it in `move` and `reorder`. Parent links form a directed acyclic graph, and a cycle raises `TaxomeshCyclicDependencyError`.
@@ -20,7 +21,7 @@ Python 3.13+. `pip install taxomesh`; the extras `taxomesh[cli]` (the `taxomesh`
 - An external id is a `str`, an `int` (not a `bool`), a `UUID` or `None`. taxomesh stores its `str()`, unique within its kind. Any other type raises `TypeError`.
 - Each service caches what it reads for `cache_ttl` seconds (default `5.0`, and `0` caches nothing). `len()`, a read of one tag by key and a recursive item search by category read storage on every call. A write clears the cache of its own service only, and reads what it changes from storage, never from the cache.
 - A YAML or JSON file is read when its repository is built, so it has one writer. A repository refuses to write once another writer has changed its file. Two repositories that write at the same moment, in one process or in two, can still lose one write. One repository, or one service, may be shared by threads. Processes share a store through Django. A listing reads links, then the rows they name, so it may raise the not-found error of a row that another writer deletes in between.
-- A not-found error is a `KeyError`, and a refused value a `TaxomeshValidationError`, a `ValueError`. No `pydantic.ValidationError` reaches the caller for a value that it passes. An argument of the wrong type raises `TypeError`, which is not a `TaxomeshError`. The flags `recursive`, `fuzzy` and `include_items` take any value, as `if flag:` does.
+- A not-found error is a `KeyError`, and a refused value a `TaxomeshValidationError`, a `ValueError`. No `pydantic.ValidationError` reaches the caller for a value that it passes. An argument of the wrong type raises `TypeError`, which is not a `TaxomeshError`. The flags `recursive`, `fuzzy`, `include_items` and `strict` take any value, as `if flag:` does.
 - Every taxomesh name here can be imported from `taxomesh`, except these. You reach the collection classes through the service. The repository classes import from `taxomesh.repositories`, and `TaxomeshGraphTooLargeError` from `taxomesh.contrib.api.errors`.
 
 <!-- BEGIN GENERATED by tests/docs/_reference.py: edit the renderer, not this block -->
@@ -31,14 +32,15 @@ svc.info: property -> TaxomeshInfo
 svc.repository: property -> TaxomeshRepositoryBase
 ## svc.categories: CategoryCollection
 svc.categories.add_parent(category: CategoryRef, parent: CategoryRef, *, sort_index: int | None = None) -> CategoryParentLink
+svc.categories.count(*, parent: CategoryRef | None = None, item: ItemRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False) -> int
 svc.categories.create(name: str, *, description: str = '', slug: str = '', external_id: ExternalId = None, metadata: dict[str, Any] | None = None) -> Category
 svc.categories.delete(key: CategoryRef, /) -> None
 svc.categories.get(key: CategoryRef, default: D | None = None, /) -> Category | D | None
 svc.categories.get_by_external_id(external_id: ExternalId, /) -> Category | None
 svc.categories.get_by_slug(slug: str, /) -> Category | None
-svc.categories.get_many(categories: CategoryRef | Collection[CategoryRef], /, *, enabled: bool | None = None) -> Mapping[UUID, Category]
-svc.categories.get_many_by_external_id(external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None) -> Mapping[str, Category]
-svc.categories.list(*, parent: CategoryRef | None = None, item: ItemRef | None = None, enabled: bool | None = True, limit: int | None = None, offset: int = 0) -> Sequence[Category]
+svc.categories.get_many(categories: CategoryRef | Collection[CategoryRef], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[UUID, Category]
+svc.categories.get_many_by_external_id(external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Category]
+svc.categories.list(*, parent: CategoryRef | None = None, item: ItemRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Category]
 svc.categories.move(category: CategoryRef, *, from_parent: CategoryRef | None, to_parent: CategoryRef | None, before: CategoryRef | None = None) -> None
 svc.categories.remove_parent(category: CategoryRef, parent: CategoryRef) -> None
 svc.categories.reorder(parent: CategoryRef | None, categories: Sequence[CategoryRef]) -> None
@@ -46,15 +48,16 @@ svc.categories.roots(*, enabled: bool | None = True) -> Sequence[Category]
 svc.categories.search(query: str, *, limit: int = 20, parent: CategoryRef | None = None, enabled: bool | None = True, fuzzy: bool = True) -> Sequence[Category]
 svc.categories.update(category: CategoryRef, *, name: str | UnsetType = UNSET, description: str | UnsetType = UNSET, slug: str | UnsetType = UNSET, external_id: ExternalId | UnsetType = UNSET, enabled: bool | UnsetType = UNSET, metadata: dict[str, Any] | UnsetType = UNSET, expected_version: int | None = None) -> Category
 ## svc.items: ItemCollection
+svc.items.count(*, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False) -> int
 svc.items.create(name: str, *, slug: str = '', external_id: ExternalId = None, metadata: dict[str, Any] | None = None) -> Item
 svc.items.delete(key: ItemRef, /) -> None
 svc.items.get(key: ItemRef, default: D | None = None, /) -> Item | D | None
 svc.items.get_by_external_id(external_id: ExternalId, /) -> Item | None
 svc.items.get_by_slug(slug: str, /) -> Item | None
-svc.items.get_many(items: ItemRef | Collection[ItemRef], /, *, enabled: bool | None = None) -> Mapping[UUID, Item]
-svc.items.get_many_by_external_id(external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None) -> Mapping[str, Item]
+svc.items.get_many(items: ItemRef | Collection[ItemRef], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[UUID, Item]
+svc.items.get_many_by_external_id(external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Item]
 svc.items.get_many_related(items: ItemRef | Collection[ItemRef], /, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Mapping[UUID, RelatedItems]
-svc.items.list(*, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, enabled: bool | None = True, limit: int | None = None, offset: int = 0) -> Sequence[Item]
+svc.items.list(*, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Item]
 svc.items.list_related(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Sequence[Item]
 svc.items.list_relations(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> Sequence[ItemRelationLink]
 svc.items.move(item: ItemRef, *, from_category: CategoryRef, to_category: CategoryRef, before: ItemRef | None = None) -> ItemParentLink
@@ -71,7 +74,7 @@ svc.items.update(item: ItemRef, *, name: str | UnsetType = UNSET, slug: str | Un
 svc.tags.create(name: str, *, metadata: dict[str, Any] | None = None) -> Tag
 svc.tags.delete(key: TagRef, /) -> None
 svc.tags.get(key: TagRef, default: D | None = None, /) -> Tag | D | None
-svc.tags.get_many(tags: TagRef | Collection[TagRef], /) -> Mapping[UUID, Tag]
+svc.tags.get_many(tags: TagRef | Collection[TagRef], /, *, strict: bool = False) -> Mapping[UUID, Tag]
 svc.tags.list(*, item: ItemRef | None = None) -> Sequence[Tag]
 svc.tags.update(tag: TagRef, *, name: str | UnsetType = UNSET, metadata: dict[str, Any] | UnsetType = UNSET) -> Tag
 ## The graph and related items
@@ -136,6 +139,8 @@ list_items(*, enabled: bool | None = True) -> Sequence[Item]
 list_tags() -> Sequence[Tag]
 map_categories_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]
 map_categories_by_id(category_ids: Collection[UUID], *, enabled: bool | None = None) -> Mapping[UUID, Category]
+map_category_ids_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, UUID]
+map_item_ids_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, UUID]
 map_items_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]
 map_items_by_id(item_ids: Collection[UUID], *, enabled: bool | None = None) -> Mapping[UUID, Item]
 map_tags_by_id(tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]

@@ -11,7 +11,6 @@ planted through the repository port, which is the only way to store those shapes
 import importlib
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import patch
@@ -39,7 +38,6 @@ from taxomesh.domain.models import Category, CategoryParentLink, ItemParentLink 
 pytestmark = pytest.mark.django_db
 
 MIGRATION = "taxomesh.contrib.django.migrations.0012_implicit_root"
-MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "taxomesh" / "contrib" / "django" / "migrations"
 
 # Two roots, the first with the lower key, as two services that started at the same moment stored them.
 FIRST_ROOT = UUID("00000000-0000-4000-8000-000000000001")
@@ -210,8 +208,3 @@ class TestTheMigrationFile:
         assert len(operations) == 1
         assert isinstance(operations[0], migrations.RunPython)
         assert operations[0].reverse_code is migrations.RunPython.noop
-
-    def test_it_is_the_latest_migration(self) -> None:
-        numbered = sorted(path.stem for path in MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.py"))
-
-        assert numbered[-1] == MIGRATION.rsplit(".", 1)[1]

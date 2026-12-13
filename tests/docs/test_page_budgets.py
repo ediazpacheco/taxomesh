@@ -11,12 +11,12 @@ from tests.docs._reference import REPO_ROOT
 
 BUDGETS = {
     "README.md": 182,
-    "docs/python-api.md": 798,
-    "docs/http-api-integration.md": 189,
+    "docs/python-api.md": 832,
+    "docs/http-api-integration.md": 190,
     "docs/django-integration.md": 159,
-    "docs/repositories.md": 122,
+    "docs/repositories.md": 124,
     "docs/configuration.md": 41,
-    "llms.txt": 156,
+    "llms.txt": 161,
 }
 
 

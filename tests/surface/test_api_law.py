@@ -1,6 +1,6 @@
 """The container law and the naming rules, asserted over the whole public surface.
 
-> **Subscript raises. Anything named ``get*`` never does.**
+> **For an absent key, subscript raises. Anything named ``get*`` does not, unless you pass ``strict=True``.**
 
 This file states that law for each collection, and the naming rules for every public member: the
 ``_for_`` and ``_by_`` rules, no ``list*`` member returning a mapping, no name carrying two
@@ -490,7 +490,7 @@ class TestCollectionsExist:
 
 
 class TestContainerLaw:
-    """Subscript raises; ``get*`` never does."""
+    """Subscript raises; ``get*`` does not, unless the caller passes ``strict=True``."""
 
     def test_subscript_raises_on_a_missing_key(self, service: TaxomeshService) -> None:
         """``coll[missing]`` raises the entity's not-found error."""
@@ -548,6 +548,15 @@ class TestContainerLaw:
 
         assert created.category_id in found
         assert absent not in found
+
+    def test_get_many_raises_for_an_absent_key_only_when_strict(self, service: TaxomeshService) -> None:
+        """The caller who passes ``strict=True`` asks for the error, so the law's one exception is not hidden."""
+        categories = service.categories
+        absent = uuid4()
+
+        assert categories.get_many([absent]) == {}
+        with pytest.raises(TaxomeshCategoryNotFoundError):
+            categories.get_many([absent], strict=True)
 
     def test_get_by_slug_returns_none_rather_than_raising(self, service: TaxomeshService) -> None:
         """``get_by_slug`` answers with ``None``, as ``get_by_external_id`` does, under the law."""

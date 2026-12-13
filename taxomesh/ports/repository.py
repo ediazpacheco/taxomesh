@@ -614,6 +614,37 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
+    def map_item_ids_by_external_id(
+        self,
+        external_ids: Collection[str],
+        *,
+        enabled: bool | None = None,
+    ) -> Mapping[str, UUID]:
+        """Return the identifier of each item whose ``external_id`` is in ``external_ids``.
+
+        The caller, such as ``TaxomeshService``, converts each value to its stored form with the
+        one rule that writes use, and removes the duplicates. The repository must not change the
+        input further: a value matches a row only as written. Surrounding whitespace counts, and the
+        empty string is a value like any other.
+
+        The member builds no row, so a caller can read the identifiers of many keys and then the
+        rows of a few of them. The mapping promises no order.
+
+        Args:
+            external_ids: The external ids to look up, in stored form, with no duplicates. An empty
+                collection returns an empty mapping.
+            enabled: ``True`` returns only the enabled items, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching item.
+
+        Returns:
+            A mapping from the external id of each stored item to its ``item_id``. The mapping
+            leaves out an external id that no stored item has, and the member raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
     def map_categories_by_external_id(
         self,
         external_ids: Collection[str],
@@ -638,6 +669,40 @@ class TaxomeshRepositoryBase(Protocol):
         Returns:
             A mapping from the external id of each stored category to its row. The mapping leaves
             out an external id that no stored category has, and the member raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+    def map_category_ids_by_external_id(
+        self,
+        external_ids: Collection[str],
+        *,
+        enabled: bool | None = None,
+    ) -> Mapping[str, UUID]:
+        """Return the identifier of each category whose ``external_id`` is in ``external_ids``.
+
+        The caller, such as ``TaxomeshService``, converts each value to its stored form with the
+        one rule that writes use, and removes the duplicates. The repository must not change the
+        input further: a value matches a row only as written. Surrounding whitespace counts, and the
+        empty string is a value like any other.
+
+        The member builds no row, so a caller can read the identifiers of many keys and then the
+        rows of a few of them. The mapping promises no order.
+
+        The service leaves out the implicit root, and the repository does not: the repository
+        returns the identifier of the implicit root too when its external id matches.
+
+        Args:
+            external_ids: The external ids to look up, in stored form, with no duplicates. An empty
+                collection returns an empty mapping.
+            enabled: ``True`` returns only the enabled categories, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching category.
+
+        Returns:
+            A mapping from the external id of each stored category to its ``category_id``. The mapping
+            leaves out an external id that no stored category has, and the member raises no error.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.

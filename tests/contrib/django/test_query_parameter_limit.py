@@ -75,6 +75,10 @@ READS: dict[str, Read] = {
     "map_categories_by_external_id": lambda r, s: r.map_categories_by_external_id(
         ["c-top", *(f"c-{n}" for n in range(LIMIT + 2))], enabled=True
     ),
+    "map_item_ids_by_external_id": lambda r, s: r.map_item_ids_by_external_id([f"i-{n}" for n in range(ITEMS)]),
+    "map_category_ids_by_external_id": lambda r, s: r.map_category_ids_by_external_id(
+        ["c-top", *(f"c-{n}" for n in range(LIMIT + 2))], enabled=True
+    ),
     "list_item_tag_links by item": lambda r, s: r.list_item_tag_links(item_ids=s.items),
     "list_item_tag_links by both": lambda r, s: r.list_item_tag_links(item_ids=s.items, tag_ids=[*s.tags, *s.missing]),
     "list_category_parent_links by child": lambda r, s: r.list_category_parent_links(category_ids=s.categories),

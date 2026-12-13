@@ -103,16 +103,22 @@ Two more rules apply to a member's name:
 
 `tests/surface/test_api_law.py` asserts both rules.
 
-## The law: subscript raises, `get*` never does
+<a id="the-law-subscript-raises-get-never-does"></a>
+
+## The law: subscript raises, `get*` does not unless `strict`
 
 A member's name predicts what it returns, what it does when the thing is absent, and what its
 arguments mean. The three collections and the graph are containers, and
 [The container law](python-api.md#the-container-law) lists every form a collection supports, with
 an example.
 
-- **The law is about absence.** A `get*` member never raises for the key it was asked about. A
+- **The law is about absence.** A `get*` member does not raise for the key it was asked about. A
   miss is `None`, the supplied default, or a key left out of the returned dict. That answer is
   documented, so it is not a hidden failure. A listing that matches nothing returns an empty tuple.
+  A batch lookup, or a `list` or `count` given `external_ids`, that the caller gives `strict=True`
+  raises the not-found error for a key that it does not return, as `zip(strict=True)` raises for
+  iterables of different lengths. The caller asks for the error, so it is not a hidden failure
+  either.
 - A subject or a filter that names an entity that is not stored is a wrong address, not a miss.
   Every member that takes one raises the not-found error of that entity.
 - `list*` returns a tuple and `get_many*` a new dict, so a name never hides the container type.
@@ -144,11 +150,11 @@ skip a relation whose other end is not stored, with a `WARNING`. A `config_path`
 gives the default store ([Configuration](configuration.md)).
 
 For an argument of the wrong type, a member raises `TypeError`, as `int(None)` does. `TypeError` is
-not a `TaxomeshError`: it is a mistake to fix, not a failure to handle. For a model field, pydantic's
-lax mode decides what a wrong type is. Only the flags `recursive`, `fuzzy` and `include_items` are
-read as `if flag:`. A value of the right type that a check refuses raises `TaxomeshValidationError`,
-as `int("ten")` raises `ValueError`. No `pydantic.ValidationError` from a value that the caller
-passes leaves the service, its collections or the graph.
+not a `TaxomeshError`: it is a mistake to fix, not a failure to handle. For a model field,
+pydantic's lax mode decides what a wrong type is. Only the flags `recursive`, `fuzzy`,
+`include_items` and `strict` are read as `if flag:`. A value of the right type that a check refuses
+raises `TaxomeshValidationError`, as `int("ten")` raises `ValueError`. No `pydantic.ValidationError`
+from a value that the caller passes leaves the service, its collections or the graph.
 
 You can import every error class from `taxomesh`, except `TaxomeshGraphTooLargeError`. Only the HTTP
 serializer raises that error, so `taxomesh.contrib.api.errors` defines it, beside the serializer.
@@ -337,8 +343,8 @@ for wrong in ("Jazz", kind_of_blue):
 - The conversion happens once, at the collection boundary (`category_id_of` and its siblings in
   `domain/refs.py`). So the cache keys a read by the `UUID`, whichever form the caller passed.
 - A batch lookup takes one key or a collection of them, as `str.startswith` takes one prefix or a
-  tuple, and so does `relation_types`. The port takes a collection. `reorder` takes a sequence,
-  because one row is not an order.
+  tuple, and so does `relation_types`. The port takes a collection. `reorder` and a listing's
+  `external_ids` take a sequence, because one row, or one key, is not an order.
 - The port and the HTTP request schemas keep `UUID` and `…_id`.
 
 **Why:** callers hold rows. A caller passes the row it holds, and does not take out its identifier
@@ -379,6 +385,10 @@ absence of logic in a handler, or the imports of `contrib/api`.
   sort_index)`, so a category under several parents has a position under each one. A new link with
   no position goes after the last link of its parent, as `list.append` does. So a store lists links
   in the order they were made. `tests/service/test_default_order.py` asserts it.
+- **An index that serves an ordered listing ends in the identifier that the order ends in.** So a
+  page that such an index serves, with tied sort indexes or names, reads its rows in the order of
+  the index, and the database does not sort them. `tests/contrib/django/test_django_ordering_indexes.py`
+  checks, on SQLite, the plan of each page query that one of these indexes serves.
 
 ## Where the rules are enforced
 
@@ -406,6 +416,8 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | The port contract, and the contract of its extension | `tests/adapters/repositories/test_repository_contract.py` |
 | A page is a slice of its listing | `tests/service/test_list_pages.py` |
 | A Django page builds only its rows | `tests/contrib/django/test_django_page_queries.py` |
+| An index that serves an ordered listing ends in its identifier | `tests/contrib/django/test_django_ordering_indexes.py` |
+| `strict` raises for a key that the answer leaves out | `tests/service/test_strict.py`, `tests/surface/test_api_law.py` |
 | Cascades on delete | `tests/service/test_delete_cascade.py` |
 | A write's checks and writes are one step | `tests/service/test_concurrent_writes.py`, `tests/contrib/django/test_concurrent_writes.py` |
 | The handlers' names and contracts | `tests/contrib/test_api_handlers.py` |

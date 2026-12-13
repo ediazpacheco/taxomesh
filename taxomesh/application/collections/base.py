@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from numbers import Integral
 from typing import TYPE_CHECKING, ClassVar, Protocol, overload
@@ -26,14 +26,16 @@ if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking on
     from taxomesh.application.service import TaxomeshService
 
 
-def _normalise_external_ids(external_ids: ExternalId | Collection[ExternalId]) -> frozenset[str]:
-    """Convert each external id by the one rule, remove duplicates, and leave out ``None``.
+def _normalise_external_ids(external_ids: ExternalId | Collection[ExternalId]) -> tuple[str, ...]:
+    """Convert each external id by the one rule, remove duplicates, and leave out ``None``, in the caller's order.
 
     One external id, as text, an integer, a UUID or ``None``, is one key. The function applies
     :func:`~taxomesh.domain.types.normalise_external_id` and nothing else. A write and a lookup use
     the same conversion, so a value written and a value looked up always get the same conversion.
     So the function keeps the surrounding whitespace and the empty string, as a write keeps them.
     ``None`` means *no match*, and the rule never gives the text ``"None"``, so it adds no key.
+    A duplicate keeps its first place. The function reads ``external_ids`` once, so an iterator is
+    read once, and ``strict`` checks the keys in the order that the caller gave.
 
     Raises:
         TypeError: If ``external_ids`` is ``bytes``, a ``bytearray`` or a ``memoryview``. Each is
@@ -48,7 +50,39 @@ def _normalise_external_ids(external_ids: ExternalId | Collection[ExternalId]) -
     if external_ids is None or isinstance(external_ids, (str, int, Integral, UUID)):
         external_ids = (external_ids,)
     _require_collection("external_ids", external_ids)
-    return frozenset(text for text in map(normalise_external_id, external_ids) if text is not None)
+    return _unique_stored_forms(external_ids)
+
+
+def _ordered_external_ids(external_ids: object, /) -> tuple[str, ...]:
+    """Convert the keys of a listing in the caller's order: each key once, at its first place, ``None`` left out.
+
+    A listing's ``external_ids`` is an order, so it must be a ``Sequence``. A set, a mapping or an
+    iterator holds no order of the caller's, and one external id is no order. A ``str`` is a
+    ``Sequence``, but as one it would list its characters, so it is refused too. ``bytes``, a
+    ``bytearray`` and a ``memoryview`` are sequences of integers, which a lookup would read as their
+    digits. The function applies :func:`~taxomesh.domain.types.normalise_external_id`, the rule that
+    writes use, to each element. Values with the same stored form, such as ``42`` and ``"42"``, are
+    one key, which keeps the place of the first.
+
+    Raises:
+        TypeError: If ``external_ids`` is not a sequence, or is a ``str``, ``bytes``, a
+            ``bytearray`` or a ``memoryview``. Also if an element is not text, an integer, a UUID
+            or ``None``.
+    """
+    if isinstance(external_ids, (str, bytes, bytearray, memoryview)) or not isinstance(external_ids, Sequence):
+        raise TypeError(f"external_ids must be a sequence of external ids, not {type(external_ids).__name__}")
+    return _unique_stored_forms(external_ids)
+
+
+def _unique_stored_forms(external_ids: Iterable[ExternalId], /) -> tuple[str, ...]:
+    """Return the stored form of each external id, ``None`` left out, each once at its first place.
+
+    The two conversions above call it after their own checks of the argument's type.
+
+    Raises:
+        TypeError: If an external id is not text, an integer, a UUID or ``None``.
+    """
+    return tuple(dict.fromkeys(text for text in map(normalise_external_id, external_ids) if text is not None))
 
 
 @contextmanager
@@ -393,7 +427,8 @@ class EntityCollectionBase[T, K](ABC):
 
     This base makes the law part of the structure:
 
-        For an absent key, subscript raises. Anything named ``get*`` never does.
+        For an absent key, subscript raises. Anything named ``get*`` does not, unless the caller
+        passes ``strict=True``.
 
     This class defines ``get`` and ``__contains__`` **once, here**, and both call the subclass's
     ``__getitem__``. So the three forms cannot disagree, as three forms written separately could.
@@ -494,6 +529,49 @@ class EntityCollectionBase[T, K](ABC):
         """Return the not-found error of this kind for this identifier."""
         return self._not_found(f"{self._kind.capitalize()} not found: {key_id}")
 
+    def _left_out(self, key: UUID | str, enabled: bool | None, /) -> TaxomeshNotFoundError:
+        """Return the not-found error of this kind for a key that an answer given ``strict=True`` leaves out.
+
+        The message names the key: an identifier, or an external id, as stored, by its ``repr``. It
+        also names the ``enabled`` filter that the answer applied, so it never says that a stored
+        row is not found without saying which filter left it out.
+        """
+        named = str(key) if isinstance(key, UUID) else f"external id {key!r}"
+        if enabled is None:
+            return self._not_found(f"{self._kind.capitalize()} not found: {named}")
+        state = "Enabled" if enabled else "Disabled"
+        return self._not_found(f"{state} {self._kind} not found: {named}")
+
+    def _require_answered(
+        self, keys: Iterable[UUID | str], answered: Container[UUID | str], enabled: bool | None, /
+    ) -> None:
+        """Raise for the first key, in the caller's order, that the answer leaves out: the check of ``strict=True``.
+
+        Raises:
+            TaxomeshNotFoundError: The error that :meth:`_left_out` builds.
+        """
+        for key in keys:
+            if key not in answered:
+                raise self._left_out(key, enabled)
+
+    def _kept_ids(
+        self, keys: tuple[str, ...], ordered_ids: Sequence[UUID | None], enabled: bool | None, strict: bool, /
+    ) -> list[UUID]:
+        """Return the identifiers of a listing given ``external_ids``: those of the keys that a row holds.
+
+        ``ordered_ids`` holds the identifier of each key, in the order of the keys, or ``None`` for a
+        key that the answer leaves out. With a true ``strict``, the method raises for the first such
+        key, before any row is read.
+
+        Raises:
+            TaxomeshNotFoundError: With a true ``strict``, the error that :meth:`_left_out` builds.
+        """
+        if strict:
+            self._require_answered(
+                keys, {key for key, row_id in zip(keys, ordered_ids, strict=True) if row_id is not None}, enabled
+            )
+        return [row_id for row_id in ordered_ids if row_id is not None]
+
     def _require_stored(self, key_id: UUID, /) -> T:
         """Return the stored row with this identifier, read from storage, or raise.
 
@@ -537,7 +615,7 @@ class EntityCollectionBase[T, K](ABC):
                 then()
 
     @abstractmethod
-    def get_many(self, keys: K | Collection[K], /) -> Mapping[UUID, T]:
+    def get_many(self, keys: K | Collection[K], /, *, strict: bool = False) -> Mapping[UUID, T]:
         """Return the rows these name, keyed by identifier.
 
         One row or identifier is one key, as ``str.startswith`` takes one prefix or a tuple of
@@ -545,16 +623,23 @@ class EntityCollectionBase[T, K](ABC):
 
         The method **leaves an absent key out of the result**: the key does not raise, and it does
         not appear with a ``None`` value. Either of those would make every caller write the same
-        check, and ``get_many`` exists to remove that check.
+        check, and ``get_many`` exists to remove that check. A caller that expects every key to be
+        found passes ``strict=True``, and gets the not-found error instead, as ``zip(strict=True)``
+        raises for iterables of different lengths.
 
         Args:
-            keys: The row or identifier to look up, or a collection of them. A duplicate or an
-                absent key causes no error.
+            keys: The row or identifier to look up, or a collection of them. A duplicate causes no
+                error, and neither does an absent key unless ``strict`` is true.
+            strict: When it is true, the method raises for the first key, in the order given, that
+                the result leaves out. Read as ``if strict:``. ``False`` (the default) raises
+                nothing.
 
         Returns:
             A mapping of identifier to row, with only the keys that the method found.
 
         Raises:
+            TaxomeshNotFoundError: The subclass's own subclass of it, when ``strict`` is true and
+                the result leaves a key out.
             TypeError: If ``keys`` is neither one key nor a collection, or a key is neither a row
                 of this kind nor a ``UUID``.
         """
