@@ -11,6 +11,48 @@ The full entries of that series are in
 The changes of 1.0.0 were first dated as 0.2.0 in this file, on 2026-10-12; that version was never
 tagged or published.
 
+## [1.2.0] — 2026-12-13
+
+1.2.0 lists items and categories in the caller's order of external ids, counts their listings, and
+adds `strict` to `list`, `count`, `get_many` and `get_many_by_external_id`. A call without the new
+arguments returns what it returned in 1.1.0. The port requires two new members, which a backend of
+another party must add.
+
+### Added
+
+- `svc.items.list` and `svc.categories.list` take `external_ids`, keyword-only: a sequence of
+  external ids in the caller's order, such as the order of a query in the caller's own database. The
+  listing holds the rows whose external id is one of the keys and that `enabled` keeps, in the order
+  of the keys, and `limit` and `offset` cut it. A key that no row holds is left out, a repeated key
+  keeps its first place, and `None` adds nothing. A `str`, `bytes`, a set, a mapping, an iterator or
+  one external id raises `TypeError`. With `category`, `tag`, a true `recursive`, `parent` or
+  `item`, `external_ids` raises `TaxomeshValidationError`. The service reads the identifiers of the
+  keys in one storage read, and in one more, at most, the rows of the page. On Django, a page of 24
+  from 4,000 keys builds 24 rows.
+- `svc.items.count` and `svc.categories.count` take the arguments of `list` except `limit` and
+  `offset`, and return `len(list(...))`. With `external_ids`, a count builds no row. Without it, a
+  count reads the listing, as `list` does.
+- `strict`, keyword-only and `False` by default, on `list` and `count` of items and categories, on
+  `get_many` of items, categories and tags, and on `get_many_by_external_id` of items and
+  categories. With `strict=True`, the member raises the not-found error of its kind for the first
+  key that its answer leaves out: no row holds it, the implicit root holds it, or `enabled` leaves
+  the row out. The message names the key, and the `enabled` filter when it is not `None`.
+
+### Changed
+
+- The port, `TaxomeshRepositoryBase`, requires `map_item_ids_by_external_id` and
+  `map_category_ids_by_external_id`. Each returns the identifier of each row whose external id is
+  in its input, keyed by external id, and builds no row. A backend of another party must add both:
+  the service refuses a backend that lacks one, with `TypeError`. The three shipped repositories
+  implement them.
+- The law of the collections: a batch lookup given `strict=True` raises the not-found error for a
+  key that it does not return. Without `strict`, the law holds as before.
+- Django migration `0013_indexes_end_in_identifier` makes four indexes end in their identifier:
+  `taxomesh_itemlink_cat_sort_idx`, `taxomesh_catlink_par_sort_idx`, `taxomesh_item_name_idx` and
+  `taxomesh_category_name_idx`. So a page of a category's items or of a parent's children with tied
+  sort indexes, and the unfiltered item or category page by name, no longer sorts. The migration
+  changes no stored row.
+
 ## [1.1.0] — 2026-12-08
 
 1.1.0 adds pages to the item and category listings: `limit` and `offset` read one page of a
