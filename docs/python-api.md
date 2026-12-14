@@ -248,7 +248,9 @@ page is the listing that the same call returns without them, sliced: `full[offse
   store does not change, the pages of a listing hold each row once. A write between two reads,
   through this service or another writer, can move a row across the cut, so a page can skip or
   repeat a row. A page can come from the cache, as any listing can, for up to `cache_ttl` after the
-  read that its rows come from. So the pages of one walk can show the store at different moments,
+  read that its rows come from. An item page given `external_ids` is the exception: only the
+  identifiers of its keys come from the cache, and the service reads its rows from storage on every
+  call ([Caching](#caching)). So the pages of one walk can show the store at different moments,
   even when the last write came before the walk began.
 
 | Backend | Storage reads of one page |

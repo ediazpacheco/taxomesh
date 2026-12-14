@@ -325,7 +325,8 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         that ``enabled`` keeps, in the order of the keys. The service reads the identifiers of every
         key in one storage read, which it caches for the keys and ``enabled``, then, in one more at
         most, the rows of the page. So the cost grows with the number of keys, not with the size of
-        the page.
+        the page. The service reads the rows from storage on every call, never from the cache, so
+        that the page agrees with its identifiers.
 
         Args:
             category: When it is given, only the items placed directly in this category, ordered
