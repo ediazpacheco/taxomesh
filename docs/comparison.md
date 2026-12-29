@@ -1,7 +1,7 @@
 # Compared with other packages
 
 This page says when taxomesh fits, and when another package fits better. What it says of the other
-packages comes from their own documentation, read on 2026-12-29.
+packages comes from their own documentation.
 
 ## When a category needs several parents
 
