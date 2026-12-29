@@ -7,7 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Ezequiel Diaz Pacheco", email = "ediazpacheco@gmail.com" }]
 requires-python = ">=3.13"
-keywords = ["taxonomy", "categorization", "tags", "dag", "hierarchy", "repository", "django"]
+keywords = ["taxonomy", "categorization", "tags", "dag", "polyhierarchy", "multiple-parents", "hierarchy", "repository", "django"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Framework :: Django",
