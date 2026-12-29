@@ -72,9 +72,10 @@ both. A placement has its own `sort_index`, so the item has a different position
 - **Typed relations.** A relation from one item to another has a type that you name, a `sort_index`
   and `metadata`.
 - **One service.** Categories, placements, tags and relations are behind one `TaxomeshService`.
-- **Storage with or without Django.** The store is a YAML file, a JSON file, the Django ORM or a
-  backend of your own. `taxomesh` imports no Django, so a script or a service of another framework
-  can use it.
+- **Pluggable storage.** The service's API is the same on every storage backend. taxomesh ships
+  three: a YAML file, a JSON file and the Django ORM. You can also
+  [write your own](repositories.md#write-your-own-backend). `taxomesh` imports no Django, so a
+  script or a service of another framework can use it.
 - **No change to your tables.** taxomesh stores its own entities. Your model keeps its key, and
   takes no base class and no new column.
 - **An admin.** The Django admin has a graph view, in which drag and drop reorders and moves.

@@ -1,6 +1,7 @@
 # taxomesh
 
-taxomesh manages multi-parent categories and typed item-to-item relations in Python.
+taxomesh is a Python library that stores categories with more than one parent, and a separate order under each parent.
+It also places one item in several categories, and relates one item to another by a type that you name.
 Its collections support operations familiar from Python's built-in containers.
 Store the taxonomy in YAML, JSON or the Django ORM, or supply your own backend.
 
@@ -13,13 +14,12 @@ Store the taxonomy in YAML, JSON or the Django ORM, or supply your own backend.
 ## When to use it
 
 Use it when a category needs several parents, an item belongs in several categories, or the order
-depends on where it appears. The categories and their parent links form a graph rather than a strict tree.
+depends on where it appears. The categories and their parent links form a directed acyclic graph (DAG), not a tree. Such a classification is also named a polyhierarchy.
 
 ![Music has Jazz and Favorites as children. Jazz also has Genres as a parent. One Kind of Blue item has separate placements in Jazz and Favorites, with sort_index 0 and 10.](https://raw.githubusercontent.com/ediazpacheco/taxomesh/603a920164858b03784b55061e17eaf17e10db22/docs/images/category-graph.svg)
 
-The quick start below builds this example. Music has two children, and Jazz has two parents.
-Kind of Blue is one item with two placements. Each placement has its own `sort_index`;
-lower values come first within that category.
+The quick start below builds this example. Music has two children, and Jazz has two parents. Kind of Blue is one item
+with two placements. Each placement has its own `sort_index`; lower values come first within that category.
 
 | Example | What taxomesh stores |
 |---|---|
