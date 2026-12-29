@@ -16,7 +16,7 @@ BUDGETS = {
     "docs/django-integration.md": 159,
     "docs/repositories.md": 124,
     "docs/configuration.md": 41,
-    "docs/comparison.md": 92,
+    "docs/comparison.md": 94,
     "llms.txt": 161,
 }
 

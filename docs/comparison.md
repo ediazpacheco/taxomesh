@@ -8,8 +8,10 @@ packages comes from their own documentation.
 In a tree, each category has one parent. Some classifications do not fit a tree, because one
 category belongs under two or more others. Information architects name this a polyhierarchy.
 
-A clothes store is an example. Sports is one category. It comes first under Sneakers and last
-under Party wear:
+A store is an example. Game consoles is one category. It comes first under Video games, and after
+TVs under Electronics
+([Nielsen Norman Group](https://www.nngroup.com/articles/polyhierarchy/) describes a store that
+lists a console under both):
 
 ```python
 from pathlib import Path
@@ -20,30 +22,30 @@ from taxomesh.repositories import YamlRepository
 
 with TemporaryDirectory() as directory:
     svc = TaxomeshService(YamlRepository(Path(directory) / "taxonomy.yaml"))
-    sneakers = svc.categories.create(name="Sneakers")
-    party_wear = svc.categories.create(name="Party wear")
-    sports = svc.categories.create(name="Sports")
-    casual = svc.categories.create(name="Casual")
-    formal = svc.categories.create(name="Formal")
+    video_games = svc.categories.create(name="Video games")
+    electronics = svc.categories.create(name="Electronics")
+    consoles = svc.categories.create(name="Game consoles")
+    games = svc.categories.create(name="Games")
+    tvs = svc.categories.create(name="TVs")
 
-    svc.categories.add_parent(sports, sneakers, sort_index=0)
-    svc.categories.add_parent(casual, sneakers, sort_index=10)
-    svc.categories.add_parent(formal, party_wear, sort_index=0)
-    svc.categories.add_parent(sports, party_wear, sort_index=10)
+    svc.categories.add_parent(consoles, video_games, sort_index=0)
+    svc.categories.add_parent(games, video_games, sort_index=10)
+    svc.categories.add_parent(tvs, electronics, sort_index=0)
+    svc.categories.add_parent(consoles, electronics, sort_index=10)
 
     graph = svc.graph()
-    assert [child.category.name for child in graph[sneakers].children] == ["Sports", "Casual"]
-    assert [child.category.name for child in graph[party_wear].children] == ["Formal", "Sports"]
+    assert [child.category.name for child in graph[video_games].children] == ["Game consoles", "Games"]
+    assert [child.category.name for child in graph[electronics].children] == ["TVs", "Game consoles"]
     assert len(svc.categories) == 5
 ```
 
-In a tree, the store keeps two Sports categories, and their names, items and children can differ
-after an edit. Other fields have the same need:
+In a tree, the store keeps two Game consoles categories, and their names, items and children can
+differ after an edit. Other fields have the same need:
 
 | Where | The category with several parents |
 |---|---|
-| Store navigation | A store lists one game console under both Video Games and Electronics ([Nielsen Norman Group](https://www.nngroup.com/articles/polyhierarchy/)) |
-| Musical instruments | A piano is a keyboard, a percussion and a string instrument (the same article) |
+| Courses | Python comes first under Programming, and third under Data science |
+| Musical instruments | A piano is a keyboard, a percussion and a string instrument ([Nielsen Norman Group](https://www.nngroup.com/articles/polyhierarchy/)) |
 | Biology | In the [Gene Ontology](https://geneontology.org/docs/ontology-relations/), the mitochondrion is an organelle and is part of the cytoplasm |
 | Medicine | [SNOMED CT](https://docs.snomed.org/snomed-international-documents/snomed-ct-glossary/p/polyhierarchy) is a hierarchy in which a concept has one or more parents |
 
