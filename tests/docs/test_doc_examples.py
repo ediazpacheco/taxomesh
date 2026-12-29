@@ -34,6 +34,7 @@ _PYTHON_BLOCK = re.compile(
 RUNNABLE_BLOCKS = {
     "README.md": 1,
     "docs/cli.md": 0,
+    "docs/comparison.md": 1,
     "docs/configuration.md": 0,
     "docs/design.md": 3,
     "docs/django-integration.md": 2,

@@ -28,8 +28,7 @@ lower values come first within that category.
 | A recording is a cover of another recording | A directed item-to-item relation named `covers` |
 
 An item or category can stand for one of your records, such as a product, article or track,
-through its optional `external_id`. For a flat list or a single-parent tree, a simpler
-structure may be enough.
+through its optional `external_id`. For a tree or for flat tags, another package is simpler: see [Compared with other packages](https://github.com/ediazpacheco/taxomesh/blob/main/docs/comparison.md).
 
 ## Installation
 
@@ -160,6 +159,7 @@ The site's artist-graph visualization is also implemented by LetrasTango.
 
 | Page | Covers |
 |---|---|
+| [Compared with other packages](https://github.com/ediazpacheco/taxomesh/blob/main/docs/comparison.md) | When taxomesh fits, and when a tree or tag package fits better |
 | [Python API](https://github.com/ediazpacheco/taxomesh/blob/main/docs/python-api.md) | Every member, with runnable examples |
 | [`llms.txt`](https://github.com/ediazpacheco/taxomesh/blob/main/llms.txt) | The whole Python API on one page, for an AI coding agent |
 | [Repositories](https://github.com/ediazpacheco/taxomesh/blob/main/docs/repositories.md) | The three backends, and writing your own |
