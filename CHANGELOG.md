@@ -63,7 +63,8 @@ tagged or published.
 - `reorder`, on `svc.items` and `svc.categories`, reads only the links that it orders. Before, it
   read every link of the category or parent.
 - `svc.categories.delete` stores in one write the links of the children that it leaves at the top
-  level, on a repository that implements `TaxomeshBatchRepositoryBase`.
+  level, on a repository that implements `TaxomeshBatchRepositoryBase`. On Django, it no longer sends
+  `pre_save` and `post_save` for them.
 - On Django, the first `svc.graph()` and the first search of a service take less time, and so do the
   other full listings and large batch lookups. `DjangoRepository` reads the values of the fields,
   and no longer builds a Django model object for each stored row. With 100,000 items in 10,000
