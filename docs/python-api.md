@@ -531,7 +531,7 @@ An item may be placed in any number of categories.
   not placed in that category.
 - With no position, `place_in` puts a new placement after the last one. On Django, that costs the
   same in a category of any size. On YAML, JSON and a backend that does not
-  [find the last placement in storage](repositories.md#find-the-last-placement-in-storage), it reads
+  [find the last link in storage](repositories.md#find-the-last-link-in-storage), it reads
   every placement of the category. There, to load many items into one category, pass their positions.
 
 ```python

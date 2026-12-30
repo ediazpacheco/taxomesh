@@ -196,8 +196,8 @@ def _ended(*, second: str = RETURNED, added: tuple[str, ...] = (), removed: tupl
     return Outcome(first=RETURNED, second=second, blocked=True, added=sorted(added), removed=sorted(removed))
 
 
-def _every_parent_link(scene: Scene) -> Read:
-    return _call("list_category_parent_links")
+def _links_above_b(scene: Scene) -> Read:
+    return _call("list_category_parent_links", category_ids=[scene.b])
 
 
 # The first write makes A a child of B, so the second write, which would make B a child of A, is a
@@ -208,35 +208,35 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
     Schedule(
         name="add_parent/add_parent",
         first=lambda svc, s: svc.categories.add_parent(s.a, s.b),
-        after=_every_parent_link,
+        after=_links_above_b,
         second=lambda svc, s: svc.categories.add_parent(s.b, s.a),
         expected=_CYCLE_REFUSED,
     ),
     Schedule(
         name="move/move",
         first=lambda svc, s: svc.categories.move(s.a, from_parent=None, to_parent=s.b),
-        after=_every_parent_link,
+        after=_links_above_b,
         second=lambda svc, s: svc.categories.move(s.b, from_parent=None, to_parent=s.a),
         expected=_CYCLE_REFUSED,
     ),
     Schedule(
         name="add_parent/move",
         first=lambda svc, s: svc.categories.add_parent(s.a, s.b),
-        after=_every_parent_link,
+        after=_links_above_b,
         second=lambda svc, s: svc.categories.move(s.b, from_parent=None, to_parent=s.a),
         expected=_CYCLE_REFUSED,
     ),
     Schedule(
         name="move to the top level/add_parent",
         first=lambda svc, s: svc.categories.move(s.b, from_parent=None, to_parent=None),
-        after=_every_parent_link,
+        after=_links_above_b,
         second=lambda svc, s: svc.categories.add_parent(s.b, s.a),
         expected=_ended(added=("B -> A",), removed=("B -> __root__",)),
     ),
     Schedule(
         name="categories.reorder/remove_parent",
         first=lambda svc, s: svc.categories.reorder(s.p, [s.d, s.c]),
-        after=lambda s: _call("list_category_parent_links", parent_category_ids=[s.p]),
+        after=lambda s: _call("list_category_parent_links", category_ids={s.c, s.d}, parent_category_ids=[s.p]),
         second=lambda svc, s: svc.categories.remove_parent(s.c, s.p),
         expected=_ended(added=("C -> __root__",), removed=("C -> P",)),
     ),
@@ -250,7 +250,7 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
     Schedule(
         name="items.reorder/remove_from",
         first=lambda svc, s: svc.items.reorder(s.y, [s.k, s.j]),
-        after=lambda s: _call("list_item_parent_links", category_ids=[s.y]),
+        after=lambda s: _call("list_item_parent_links", item_ids={s.j, s.k}, category_ids=[s.y]),
         second=lambda svc, s: svc.items.remove_from(s.j, s.y),
         expected=_ended(removed=("J in Y",)),
     ),

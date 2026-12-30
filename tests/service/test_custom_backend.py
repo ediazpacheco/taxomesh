@@ -14,7 +14,7 @@ from taxomesh.domain.models import Category, Item
 from taxomesh.ports.repository import (
     TaxomeshCountRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshLastLinkRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
 )
@@ -78,7 +78,7 @@ def test_in_memory_repository_implements_only_the_1_0_port() -> None:
     assert isinstance(repo, TaxomeshRepositoryBase)
     assert not isinstance(repo, TaxomeshPagedRepositoryBase)
     assert not isinstance(repo, TaxomeshItemIdsRepositoryBase)
-    assert not isinstance(repo, TaxomeshLastPlacementRepositoryBase)
+    assert not isinstance(repo, TaxomeshLastLinkRepositoryBase)
     assert not isinstance(repo, TaxomeshCountRepositoryBase)
     assert not hasattr(repo, "list_items_page")
     assert not hasattr(repo, "list_categories_page")

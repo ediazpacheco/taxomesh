@@ -75,8 +75,9 @@ _PUBLIC_EXPORTS: Final[Mapping[str, frozenset[str]]] = {
         {
             "TaxomeshBatchRepositoryBase",
             "TaxomeshCountRepositoryBase",
+            "TaxomeshCategoryNameRepositoryBase",
             "TaxomeshItemIdsRepositoryBase",
-            "TaxomeshLastPlacementRepositoryBase",
+            "TaxomeshLastLinkRepositoryBase",
             "TaxomeshPagedRepositoryBase",
             "TaxomeshRepositoryBase",
         }

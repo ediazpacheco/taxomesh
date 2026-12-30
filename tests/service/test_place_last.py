@@ -1,6 +1,6 @@
 """``items.place_in`` with no position puts an item last, and gives the same position on every backend.
 
-A backend that implements ``TaxomeshLastPlacementRepositoryBase`` finds the last placement of a
+A backend that implements ``TaxomeshLastLinkRepositoryBase`` finds the last placement of a
 category in storage. On any other backend, the service lists the placements of the category. The
 tests check that the two ways give the same position, and which reads each one makes.
 """
@@ -10,8 +10,8 @@ from uuid import UUID
 
 import pytest
 
-from taxomesh import TaxomeshLastPlacementRepositoryBase, TaxomeshPagedRepositoryBase, TaxomeshService
-from taxomesh.domain.models import Category, Item, ItemParentLink
+from taxomesh import TaxomeshLastLinkRepositoryBase, TaxomeshPagedRepositoryBase, TaxomeshService
+from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink
 from tests.service.conftest import CountedService, CountingRepository, InMemoryRepository
 
 # The positions stored in a category, and the position that a new item gets after them.
@@ -77,7 +77,7 @@ def test_only_a_backend_without_the_extension_lists_the_category(counting_servic
     svc, reads = counting_service.service, counting_service.reads
     shelf, items = _shelf(svc, *range(6))
     new = svc.items.create("New")
-    extended = isinstance(reads, TaxomeshLastPlacementRepositoryBase)
+    extended = isinstance(reads, TaxomeshLastLinkRepositoryBase)
 
     counting_service.cold()
     svc.items.place_in(new, shelf)
@@ -102,24 +102,32 @@ def test_a_given_position_reads_no_placement(counting_service: CountedService) -
     assert reads.count_of("list_item_parent_links") == reads.count_of("find_last_item_parent_link") == 0
 
 
-class _LastPlacementRepository(InMemoryRepository):
-    """A backend that implements the port and the last placement, and does not read pages."""
+class _LastLinkRepository(InMemoryRepository):
+    """A backend that implements the port and the last link, and does not read pages."""
 
     def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
         """Return the placement of the category with the largest sort index, or ``None``."""
         placements = self.list_item_parent_links(category_ids=[category_id])
         return placements[-1] if placements else None
 
+    def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
+        """Return the link to the parent with the largest sort index, or ``None``."""
+        links = self.list_category_parent_links(parent_category_ids=[parent_category_id])
+        return links[-1] if links else None
+
 
 @pytest.mark.parametrize(("stored", "expected"), AFTER.values(), ids=AFTER)
-def test_a_backend_may_implement_the_last_placement_alone(stored: tuple[int, ...], expected: int) -> None:
-    repository = _LastPlacementRepository()
-    assert isinstance(repository, TaxomeshLastPlacementRepositoryBase)
+def test_a_backend_may_implement_the_last_link_alone(stored: tuple[int, ...], expected: int) -> None:
+    repository = _LastLinkRepository()
+    assert isinstance(repository, TaxomeshLastLinkRepositoryBase)
     assert not isinstance(repository, TaxomeshPagedRepositoryBase)
     svc = TaxomeshService(repository=repository)
     shelf, _ = _shelf(svc, *stored)
 
     assert svc.items.place_in(svc.items.create("New"), shelf).sort_index == expected
+    for n, sort_index in enumerate(stored):
+        svc.categories.add_parent(svc.categories.create(f"Child {n}"), shelf, sort_index=sort_index)
+    assert svc.categories.add_parent(svc.categories.create("New"), shelf).sort_index == expected
 
 
 @TaxomeshPagedRepositoryBase.register

@@ -87,14 +87,20 @@ _OWNERS: dict[str, tuple[str, str, dict[str, str]]] = {
         "",
         {},
     ),
-    "TaxomeshLastPlacementRepositoryBase": (
-        "TaxomeshLastPlacementRepositoryBase: an optional extension of the port, "
-        "for a backend that finds the last placement in storage",
+    "TaxomeshLastLinkRepositoryBase": (
+        "TaxomeshLastLinkRepositoryBase: an optional extension of the port, "
+        "for a backend that finds the last link in storage",
         "",
         {},
     ),
     "TaxomeshCountRepositoryBase": (
         "TaxomeshCountRepositoryBase: an optional extension of the port, for a backend that counts without a listing",
+        "",
+        {},
+    ),
+    "TaxomeshCategoryNameRepositoryBase": (
+        "TaxomeshCategoryNameRepositoryBase: an optional extension of the port, "
+        "for a backend that finds categories by name",
         "",
         {},
     ),
@@ -296,6 +302,7 @@ def render_llms_reference() -> str:
     lines += _render_owner("TaxomeshPagedRepositoryBase")
     lines += _render_owner("TaxomeshItemIdsRepositoryBase")
     lines += _render_owner("TaxomeshBatchRepositoryBase")
-    lines += _render_owner("TaxomeshLastPlacementRepositoryBase")
+    lines += _render_owner("TaxomeshLastLinkRepositoryBase")
     lines += _render_owner("TaxomeshCountRepositoryBase")
+    lines += _render_owner("TaxomeshCategoryNameRepositoryBase")
     return "\n".join(lines)

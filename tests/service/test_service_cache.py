@@ -23,6 +23,7 @@ from tests.service.conftest import (
     BACKEND_PARAMS,
     CountedService,
     CountingRepository,
+    ExtendedCountingRepository,
     InMemoryRepository,
     _build_repository,
 )
@@ -818,28 +819,37 @@ class TestDefaultLifetime:
 
 
 class TestConstruction:
-    """Building a service reads every category once, to find the root.
+    """Building a service makes one read, to find the root.
 
-    The root is found by its reserved name, and the port has no lookup by name, so the read is the
-    price of the one top level. It is paid once per service, which is why a service is built once
-    and shared rather than built per request. On a store that holds no root, the build reads once
-    more, inside the block in which it stores the root, so that two builds at the same moment store
-    one root.
+    The root is found by its reserved name. A backend that implements
+    ``TaxomeshCategoryNameRepositoryBase`` finds it in storage. The port has no lookup by name, so on
+    any other backend the build reads every category. The read is made once per service. On a store
+    that holds no root, the build reads once more, inside the block in which it stores the root, so
+    that two builds at the same moment store one root.
     """
 
-    def test_building_a_service_reads_the_categories_once(self, repository: TaxomeshRepositoryBase) -> None:
-        counter = CountingRepository(repository)
+    @pytest.mark.parametrize(
+        ("counter_type", "read"),
+        [(CountingRepository, "list_categories"), (ExtendedCountingRepository, "list_categories_named")],
+        ids=["port alone", "by name"],
+    )
+    def test_building_a_service_reads_once(
+        self, repository: TaxomeshRepositoryBase, counter_type: type[CountingRepository], read: str
+    ) -> None:
+        if not hasattr(repository, read):
+            pytest.skip("the backend does not implement the extension")
+        counter = counter_type(repository)
 
         first = TaxomeshService(repository=counter)
 
-        assert counter.calls == ["list_categories", "list_categories"]
+        assert counter.calls == [read, read]
         for name in ("Music", "Jazz"):
             first.categories.create(name)
         counter.reset()
 
         TaxomeshService(repository=counter)
 
-        assert counter.calls == ["list_categories"]
+        assert counter.calls == [read]
 
 
 class TestOneServicesCache:

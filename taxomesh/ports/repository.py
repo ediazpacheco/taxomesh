@@ -5,15 +5,16 @@ compatible signatures, is a repository. It does not need to inherit from the por
 mypy checks that a class has the members of the port. ``TaxomeshService`` checks, with
 ``isinstance``, that the repository it is given has them.
 
-Five more ``Protocol`` classes are optional extensions of the port. A backend implements any of them
+Six more ``Protocol`` classes are optional extensions of the port. A backend implements any of them
 beside the port. The port requires none, and none requires another:
 
 - ``TaxomeshPagedRepositoryBase``, when the backend can read one page of a listing in storage.
 - ``TaxomeshItemIdsRepositoryBase``, when it can order the identifiers of the items placed in many
   categories.
 - ``TaxomeshBatchRepositoryBase``, when it can store many links in one write.
-- ``TaxomeshLastPlacementRepositoryBase``, when it can find the last placement of a category in storage.
+- ``TaxomeshLastLinkRepositoryBase``, when it can find the last item or child of a category in storage.
 - ``TaxomeshCountRepositoryBase``, when it can count rows without listing them.
+- ``TaxomeshCategoryNameRepositoryBase``, when it can find the categories of one name in storage.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -1135,20 +1136,21 @@ class TaxomeshBatchRepositoryBase(Protocol):
 
 
 @runtime_checkable
-class TaxomeshLastPlacementRepositoryBase(Protocol):
-    """The optional member that finds the last placement of a category in storage.
+class TaxomeshLastLinkRepositoryBase(Protocol):
+    """The optional members that find the last item, or the last child, of a category in storage.
 
     A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
     require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
 
     The service checks the repository with ``isinstance`` once, when it builds its collections. It
-    calls the member below only when ``items.place_in`` is given no ``sort_index``, for an item that
-    has no placement in the category. On a backend without this extension, the service lists the
-    placements of the category instead, and gives the same position.
+    calls a member below when a new link gets no position: in ``items.place_in`` and
+    ``categories.add_parent`` given no ``sort_index``, and in every write that puts a category at the
+    top level. On a backend without this extension, the service lists the links of the category
+    instead, and gives the same position.
 
     The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards this member that way to
-    ``TaxomeshLastPlacementRepositoryBase.register``.
+    So pass a class that forwards these members that way to
+    ``TaxomeshLastLinkRepositoryBase.register``.
     """
 
     def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
@@ -1163,6 +1165,23 @@ class TaxomeshLastPlacementRepositoryBase(Protocol):
 
         Returns:
             The last placement, or ``None`` when the category holds no item or is not stored.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+    def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
+        """Return the link of a child to this parent with the largest ``sort_index``, or ``None``.
+
+        A tie and the writes of the block are as for :meth:`find_last_item_parent_link`.
+
+        Args:
+            parent_category_id: The identifier of the parent. For the top level, the service gives
+                the identifier of the implicit root.
+
+        Returns:
+            The link of the last child, or ``None`` when the parent has no child or is not stored.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.
@@ -1241,6 +1260,40 @@ class TaxomeshCountRepositoryBase(Protocol):
 
         Returns:
             The number of tags, ``0`` when no tag is stored.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+
+@runtime_checkable
+class TaxomeshCategoryNameRepositoryBase(Protocol):
+    """The optional member that finds the categories of one name in storage.
+
+    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
+    require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
+
+    ``TaxomeshService`` calls the member when it is built, to find the implicit root by its reserved
+    name. On a backend without this extension, it lists every category instead.
+
+    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
+    So pass a class that forwards this member that way to
+    ``TaxomeshCategoryNameRepositoryBase.register``.
+    """
+
+    def list_categories_named(self, name: str) -> Sequence[Category]:
+        """Return the stored categories with this name, enabled or not, ordered by ``category_id``.
+
+        A database may compare names under a collation that ignores case or accents, so the member
+        may also return a category whose name matches under it. The service compares the names again.
+
+        Args:
+            name: The name to look up. It is ``__root__`` for the implicit root, which the member
+                returns as any other category.
+
+        Returns:
+            The matching categories, empty when none match.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.

@@ -22,6 +22,7 @@ from taxomesh.exceptions import (
 from taxomesh.ports.repository import (
     TaxomeshBatchRepositoryBase,
     TaxomeshCountRepositoryBase,
+    TaxomeshLastLinkRepositoryBase,
     TaxomeshPagedRepositoryBase,
 )
 from taxomesh.utils.memoize import ReadCache
@@ -485,8 +486,9 @@ class EntityCollectionBase[T, K](ABC):
 
         The collection also keeps the repository as ``_paged`` when it implements
         ``TaxomeshPagedRepositoryBase``, as ``_batch`` when it implements
-        ``TaxomeshBatchRepositoryBase``, and as ``_counts`` when it implements
-        ``TaxomeshCountRepositoryBase``. Each is ``None`` otherwise. The collection checks once,
+        ``TaxomeshBatchRepositoryBase``, as ``_counts`` when it implements
+        ``TaxomeshCountRepositoryBase``, and as ``_last_links`` when it implements
+        ``TaxomeshLastLinkRepositoryBase``. Each is ``None`` otherwise. The collection checks once,
         here, so a listing, a write or a count does not check at each call.
         """
         self._service = service
@@ -500,6 +502,9 @@ class EntityCollectionBase[T, K](ABC):
         )
         self._counts: TaxomeshCountRepositoryBase | None = (
             self._repo if isinstance(self._repo, TaxomeshCountRepositoryBase) else None
+        )
+        self._last_links: TaxomeshLastLinkRepositoryBase | None = (
+            self._repo if isinstance(self._repo, TaxomeshLastLinkRepositoryBase) else None
         )
 
     def __repr__(self) -> str:

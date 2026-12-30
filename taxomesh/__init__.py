@@ -9,8 +9,9 @@ index under each parent, and an item under each category. A storage backend of y
 ``TaxomeshRepositoryBase``. It may also implement ``TaxomeshPagedRepositoryBase`` to read a page in storage,
 ``TaxomeshItemIdsRepositoryBase`` to order the items of a recursive page there,
 ``TaxomeshBatchRepositoryBase`` to store many links in one write,
-``TaxomeshLastPlacementRepositoryBase`` to find the last placement of a category in storage, and
-``TaxomeshCountRepositoryBase`` to count rows without listing them.
+``TaxomeshLastLinkRepositoryBase`` to find the last item or child of a category in storage,
+``TaxomeshCountRepositoryBase`` to count rows without listing them, and
+``TaxomeshCategoryNameRepositoryBase`` to find the categories of one name in storage.
 """
 
 import logging
@@ -49,9 +50,10 @@ from taxomesh.exceptions import (
 )
 from taxomesh.ports.repository import (
     TaxomeshBatchRepositoryBase,
+    TaxomeshCategoryNameRepositoryBase,
     TaxomeshCountRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshLastLinkRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
 )
@@ -99,8 +101,9 @@ __all__ = [
     "TaxomeshPagedRepositoryBase",
     "TaxomeshItemIdsRepositoryBase",
     "TaxomeshBatchRepositoryBase",
+    "TaxomeshCategoryNameRepositoryBase",
     "TaxomeshCountRepositoryBase",
-    "TaxomeshLastPlacementRepositoryBase",
+    "TaxomeshLastLinkRepositoryBase",
     # Public types
     "ExternalId",
     "UnsetType",

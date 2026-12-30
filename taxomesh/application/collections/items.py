@@ -53,7 +53,6 @@ from taxomesh.exceptions import TaxomeshItemNotFoundError, TaxomeshNotFoundError
 from taxomesh.ports.repository import (
     TaxomeshCountRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastPlacementRepositoryBase,
 )
 from taxomesh.utils.memoize import Miss, ReadCache, memoize
 
@@ -88,16 +87,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 search, and drops it whenever it creates, updates or deletes an item.
 
         The collection also keeps the repository as ``_item_ids`` when it implements
-        ``TaxomeshItemIdsRepositoryBase``, and as ``_last_placements`` when it implements
-        ``TaxomeshLastPlacementRepositoryBase``. Each is ``None`` otherwise.
+        ``TaxomeshItemIdsRepositoryBase``, and ``None`` otherwise.
         """
         super().__init__(service, cache=cache)
         self._corpus = corpus
         self._item_ids: TaxomeshItemIdsRepositoryBase | None = (
             self._repo if isinstance(self._repo, TaxomeshItemIdsRepositoryBase) else None
-        )
-        self._last_placements: TaxomeshLastPlacementRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshLastPlacementRepositoryBase) else None
         )
 
     def __getitem__(self, key: ItemRef, /) -> Item:
@@ -479,9 +474,8 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             TaxomeshCategoryNotFoundError: If ``category`` names a category that is not stored, or
                 the implicit root.
             TaxomeshTagNotFoundError: If ``tag`` names a tag that is not stored.
-            TaxomeshItemNotFoundError: If a placement or a tag link names an item that is not
-                stored, as when another writer deletes it during the call. Also when ``strict`` is
-                true and the listing leaves out a key of ``external_ids``.
+            TaxomeshItemNotFoundError: When ``strict`` is true and the listing leaves out a key of
+                ``external_ids``. Also when the method reads the listing and :meth:`list` raises it.
             TaxomeshValidationError: If ``external_ids`` is given with ``category``, ``tag`` or a
                 true ``recursive``.
             TypeError: If an argument is of the wrong type, as :meth:`list` says.
@@ -911,7 +905,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         placed stores no second placement. A given ``sort_index`` updates the position of that
         placement.
 
-        With no ``sort_index``, a repository that implements ``TaxomeshLastPlacementRepositoryBase``,
+        With no ``sort_index``, a repository that implements ``TaxomeshLastLinkRepositoryBase``,
         such as ``DjangoRepository``, finds the last placement in storage. On any other repository,
         the method reads the category's placements to find the last one, so its cost grows with the
         number of items in the category. There, to load many items into one category, pass their
@@ -958,12 +952,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         They are the item's own placement there or, when it has none, the last one. On a repository
         that does not find the last placement in storage, they are all the placements of the category.
         """
-        if self._last_placements is None:
+        if self._last_links is None:
             return self._repo.list_item_parent_links(category_ids=[category_id])
         own = self._repo.list_item_parent_links(item_ids=[item_id], category_ids=[category_id])
         if own:
             return own
-        last = self._last_placements.find_last_item_parent_link(category_id)
+        last = self._last_links.find_last_item_parent_link(category_id)
         return () if last is None else (last,)
 
     def remove_from(self, item: ItemRef, category: CategoryRef) -> None:
@@ -1116,7 +1110,8 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         item_ids = [item_id_of(item) for item in items]
         with self._atomic():
             self._service.categories._require_stored(category_id)
-            existing = {lnk.item_id: lnk for lnk in self._repo.list_item_parent_links(category_ids=[category_id])}
+            stored = self._repo.list_item_parent_links(item_ids=set(item_ids), category_ids=[category_id])
+            existing = {lnk.item_id: lnk for lnk in stored}
             for uid in item_ids:
                 if uid not in existing:
                     raise TaxomeshValidationError(f"Item {uid} is not placed in category {category_id}")

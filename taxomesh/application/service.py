@@ -25,7 +25,7 @@ from taxomesh.domain.info import TaxomeshInfo
 from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink
 from taxomesh.domain.refs import CategoryRef, category_id_of
 from taxomesh.exceptions import TaxomeshValidationError
-from taxomesh.ports.repository import TaxomeshRepositoryBase
+from taxomesh.ports.repository import TaxomeshCategoryNameRepositoryBase, TaxomeshRepositoryBase
 from taxomesh.utils.memoize import ReadCache, memoize
 
 __all__ = ["DEFAULT_CACHE_TTL", "TaxomeshService"]
@@ -81,9 +81,10 @@ class TaxomeshService:
     ) -> None:
         """Build the service over one repository, and store the implicit root if it is absent.
 
-        Building a service reads every stored category once, to find the implicit root: the
-        category with the reserved name that holds no parent link. When no root is stored, the
-        service reads the categories again inside one ``atomic()`` block and stores one root there.
+        Building a service makes one storage read, to find the implicit root: the category with the
+        reserved name that holds no parent link. On a repository that does not find a category by
+        name, that read takes every category. When no root is stored, the service reads again inside
+        one ``atomic()`` block and stores one root there.
         So two services built at the same moment over one repository, or over one Django database,
         store one root. Build one service and share it, rather than one for each request.
 
@@ -187,11 +188,12 @@ class TaxomeshService:
     def _ensure_root(self) -> UUID:
         """Make sure that the implicit root is stored, and return its identifier.
 
-        The method reads every stored category to find the implicit root by its reserved name.
-        ``__init__`` calls the method once. On a store that holds the root, this is the one storage
-        read that building a service makes. The service needs that read because the port has no
-        lookup by name. A store that holds a second row of that name costs one more read: see
-        :meth:`_find_root`.
+        The method finds the implicit root by its reserved name. ``__init__`` calls the method once.
+        On a store that holds the root, this is the one storage read that building a service makes.
+        A repository that implements ``TaxomeshCategoryNameRepositoryBase``, such as
+        ``DjangoRepository``, reads the categories of that name. The port has no lookup by name, so
+        on any other repository the method reads every category. A store that holds a second row of
+        that name costs one more read: see :meth:`_find_root`.
 
         When the root is absent, the method reads again inside one ``atomic()`` block, and stores
         the root only if it is still absent. A service that another thread or worker builds at the
@@ -220,7 +222,12 @@ class TaxomeshService:
         the first that holds none. When each of them holds one, it keeps the first, so it never
         stores a second root beside a stored one.
         """
-        named = [cat.category_id for cat in self._repo.list_categories(enabled=None) if cat.name == ROOT_CATEGORY_NAME]
+        found = (
+            self._repo.list_categories_named(ROOT_CATEGORY_NAME)
+            if isinstance(self._repo, TaxomeshCategoryNameRepositoryBase)
+            else self._repo.list_categories(enabled=None)
+        )
+        named = [cat.category_id for cat in found if cat.name == ROOT_CATEGORY_NAME]
         if len(named) <= 1:
             return named[0] if named else None
         linked = {link.category_id for link in self._repo.list_category_parent_links(category_ids=named)}
