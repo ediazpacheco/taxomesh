@@ -248,14 +248,16 @@ page is the listing that the same call returns without them, sliced: `full[offse
   store does not change, the pages of a listing hold each row once. A write between two reads,
   through this service or another writer, can move a row across the cut, so a page can skip or
   repeat a row. A page can come from the cache, as any listing can, for up to `cache_ttl` after the
-  read that its rows come from. An item page given `external_ids` is the exception: only the
-  identifiers of its keys come from the cache, and the service reads its rows from storage on every
-  call ([Caching](#caching)). So the pages of one walk can show the store at different moments,
-  even when the last write came before the walk began.
+  read that its rows come from. An item page given `external_ids` and, on Django, a recursive page are
+  the exceptions: only their identifiers come from the cache, and the service reads their rows from
+  storage on every call ([Caching](#caching)). Such a page leaves out a row that another writer
+  deleted, or that `enabled` no longer keeps, so it can hold fewer than `limit` rows before the end.
+  The pages of one walk can also show the store at different moments, even when the last write came
+  before the walk began.
 
 | Backend | Storage reads of one page |
 |---|---|
-| Django | One page query, after one lookup for each filter that the cache does not hold: 1 to 3 queries at any size. The recursive listing and `items.list(tag=…)` without `category` read their full listing, then slice it, because the service makes their order. |
+| Django | One page query, after one lookup for each filter that the cache does not hold: 1 to 3 queries at any size. A recursive page reads the parent links and the ordered identifiers of the listing, which it caches, then its own rows in one query. `items.list(tag=…)` without `category` reads its full listing, then slices it, because the service makes its order. |
 | YAML, JSON, a backend of your own | The reads of the full listing, then the slice. A YAML or JSON store is in memory, so a page costs what the full listing costs. A backend of your own can [read a page in storage](repositories.md#read-a-page-in-storage). |
 | `external_ids`, on any backend | The identifiers of the keys, then the rows of the page: see [Your order, counts and `strict`](#your-order-counts-and-strict). |
 
@@ -744,8 +746,8 @@ Each service caches in memory what its lookups, listings, relation reads and gra
 storage. An entry lasts `cache_ttl` seconds: 5, unless the service is built with another value. `0`
 caches nothing, and a negative or NaN lifetime raises `TaxomeshValidationError`. Four forms read
 storage on every call: `len()`, a read of one tag by key (subscript, `get`, `in`), a search filtered
-by category with `recursive=True`, and the rows of an item page given `external_ids`, so that the
-page agrees with its identifiers.
+by category with `recursive=True`, and the rows of an item page given `external_ids` or, on Django,
+of a recursive page, so that the page is no older than its identifiers.
 
 A write through a service clears the cache of that service, and of no other. A write reads what it
 changes from storage, never from the cache. Inside a transaction, which only Django has, a read is
@@ -764,11 +766,11 @@ Threads may share a service: its writes are never stale, and its reads may be st
 process, sees a write once its own cache entries expire. A listing reads its links, or the
 identifiers of its keys, then the rows that they name. So it may raise the not-found error of a row
 that another writer deletes between the two reads. `list_related` and `get_many_related` skip that
-row instead, with a `WARNING`. A listing given `external_ids` leaves it out, or raises given
-`strict=True`. A `count` given `external_ids` reads only the identifiers, which the cache holds
-within `cache_ttl`. So after another writer changes or deletes a row, the count can include a key
-that `list` leaves out, or raises for. A YAML or JSON file has one writer: [File
-backends](repositories.md#file-backends) says why.
+row instead, with a `WARNING`. A recursive page on Django leaves it out. So does a listing given
+`external_ids`, which raises instead given `strict=True`. A `count` given `external_ids` reads only
+the identifiers, which the cache holds within `cache_ttl`. So after another writer changes or deletes
+a row, the count can include a key that `list` leaves out, or raises for. A YAML or JSON file has one
+writer: [File backends](repositories.md#file-backends) says why.
 
 ---
 

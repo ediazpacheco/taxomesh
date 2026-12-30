@@ -30,7 +30,7 @@ from taxomesh.application.service import TaxomeshService  # noqa: E402
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 from taxomesh.domain.models import Category, Item  # noqa: E402
 from taxomesh.domain.models.base import ModelBase  # noqa: E402
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase  # noqa: E402
+from taxomesh.ports.repository import TaxomeshItemIdsRepositoryBase, TaxomeshPagedRepositoryBase  # noqa: E402
 
 if TYPE_CHECKING:
     from django.db.models import Model, QuerySet
@@ -158,8 +158,9 @@ def rows_built() -> Iterator[Counter[str]]:
         yield built
 
 
-def test_django_implements_the_extension() -> None:
+def test_django_implements_the_extensions() -> None:
     assert isinstance(DjangoRepository(), TaxomeshPagedRepositoryBase)
+    assert isinstance(DjangoRepository(), TaxomeshItemIdsRepositoryBase)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -346,3 +347,93 @@ def test_a_category_page_in_the_order_of_the_keys_builds_only_its_rows(keyed: Ke
     assert built["Category"] <= 24
     assert len(counted.captured_queries) == 1
     assert not counted_rows
+
+
+@dataclass(frozen=True)
+class Subtree:
+    """A category with ``size`` items in its four children, of which every third item is enabled."""
+
+    service: TaxomeshService
+    top: UUID
+    size: int
+
+
+@pytest.fixture(params=CORPUS_SIZES, ids=lambda n: f"n{n}")
+def subtree(request: pytest.FixtureRequest) -> Subtree:
+    """Store the subtree with one ``bulk_create`` per model."""
+    from taxomesh.contrib.django.models import ItemModel, ItemParentLinkModel  # noqa: PLC0415
+
+    # Three times the page sizes, so that a third of the items still fills a page.
+    size = 3 * int(request.param)
+    service = TaxomeshService(repository=DjangoRepository())
+    top = service.categories.create("top")
+    children = [service.categories.create(f"child-{n}") for n in range(4)]
+    for child in children:
+        service.categories.add_parent(child, top)
+    items = ItemModel.objects.bulk_create(
+        [ItemModel(item_id=uuid4(), name=f"item-{n:04d}", enabled=n % 3 == 0) for n in range(size)]
+    )
+    ItemParentLinkModel.objects.bulk_create(
+        [
+            ItemParentLinkModel(item=item, category_id=children[(n + extra) % 4].category_id, sort_index=n // 2)
+            for n, item in enumerate(items)
+            for extra in range(1 + (n % 5 == 0))  # every fifth item is placed twice
+        ]
+    )
+    return Subtree(service=service, top=top.category_id, size=size)
+
+
+@pytest.mark.parametrize("enabled", [True, False, None])
+def test_a_recursive_page_builds_only_its_rows(subtree: Subtree, enabled: bool | None) -> None:
+    listing = subtree.service.items.list
+    full = listing(category=subtree.top, recursive=True, enabled=enabled)
+    offset = len(full) - PAGE
+    subtree.service._cache.clear()
+
+    with rows_built() as built, CaptureQueriesContext(connection) as queries:
+        page = listing(category=subtree.top, recursive=True, enabled=enabled, limit=PAGE, offset=offset)
+
+    assert len(page) == PAGE
+    assert page == full[offset:]
+    assert built["Item"] == PAGE
+    assert built["ItemParentLink"] == 0
+    # The category, the parent links, the identifiers and the rows of the page, at either size.
+    assert len(queries.captured_queries) == 4
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_later_recursive_page_makes_one_query(subtree: Subtree) -> None:
+    """The identifiers come from the cache, which serves no read inside a transaction."""
+    listing = subtree.service.items.list
+    listing(category=subtree.top, recursive=True, limit=PAGE // 5)
+
+    with CaptureQueriesContext(connection) as queries:
+        listing(category=subtree.top, recursive=True, limit=PAGE // 5, offset=PAGE // 5)
+
+    assert len(queries.captured_queries) == 1
+
+
+def test_the_placed_identifiers_build_no_row(subtree: Subtree) -> None:
+    children = [category.category_id for category in subtree.service.categories.list(parent=subtree.top)]
+
+    with rows_built() as built, CaptureQueriesContext(connection) as queries:
+        ids = DjangoRepository().list_placed_item_ids(children, enabled=None)
+
+    assert len(ids) == subtree.size
+    assert len(queries.captured_queries) == 1
+    assert not built
+
+
+def test_the_placed_identifiers_keep_their_order_when_the_categories_need_several_queries(subtree: Subtree) -> None:
+    children = [category.category_id for category in subtree.service.categories.list(parent=subtree.top)]
+    repository = DjangoRepository()
+    expected = repository.list_placed_item_ids(children)
+
+    with (
+        patch.object(type(connection.features), "max_query_params", 3),
+        CaptureQueriesContext(connection) as queries,
+    ):
+        answer = repository.list_placed_item_ids(children)
+
+    assert len(queries.captured_queries) == 2  # two categories and the ``enabled`` value in each query
+    assert answer == expected

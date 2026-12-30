@@ -1,9 +1,9 @@
 """Render the public API surface as stable, diffable text.
 
 The rendered text is committed as ``public_surface.txt``, the ledger of every public signature of
-``TaxomeshService``, ``TaxomeshRepositoryBase``, its optional extension ``TaxomeshPagedRepositoryBase``
-and the three collections. A change nobody intended
-(a parameter quietly becoming keyword-only, a return type widening, a method disappearing in a
+``TaxomeshService``, ``TaxomeshRepositoryBase``, its optional extensions
+``TaxomeshPagedRepositoryBase`` and ``TaxomeshItemIdsRepositoryBase``, and the three collections. A
+change nobody intended (a parameter quietly becoming keyword-only, a return type widening, a method disappearing in a
 merge) fails the build until the ledger is edited on purpose.
 
 Two rendering details matter:
@@ -27,15 +27,20 @@ from taxomesh.application.collections.categories import CategoryCollection
 from taxomesh.application.collections.items import ItemCollection
 from taxomesh.application.collections.tags import TagCollection
 from taxomesh.application.service import TaxomeshService
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import (
+    TaxomeshItemIdsRepositoryBase,
+    TaxomeshPagedRepositoryBase,
+    TaxomeshRepositoryBase,
+)
 
 # The types the ledger covers. Order is fixed so the rendering is deterministic, and the three
-# collections come after the service, the port and its extension, so each block keeps its place
+# collections come after the service, the port and its extensions, so each block keeps its place
 # and a diff stays readable.
 SUBJECTS: list[type] = [
     TaxomeshService,
     TaxomeshRepositoryBase,
     TaxomeshPagedRepositoryBase,
+    TaxomeshItemIdsRepositoryBase,
     CategoryCollection,
     ItemCollection,
     TagCollection,

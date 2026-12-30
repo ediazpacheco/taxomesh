@@ -16,7 +16,7 @@ import pytest
 
 pytest.importorskip("django", reason="Django is not installed")
 
-from django.db import models
+from django.db import connection, models
 from django.db.models.signals import post_init
 from pydantic import ValidationError
 
@@ -223,6 +223,7 @@ def test_a_read_that_matches_nothing_is_empty() -> None:
     assert repository.map_items_by_id([]) == {}
 
 
+@pytest.mark.skipif(connection.vendor != "sqlite", reason="only SQLite stores a name over the limit of its column")
 def test_a_stored_row_that_breaks_a_rule_of_its_model_is_refused() -> None:
     """SQLite stores a text of any length, so the model's own limit is what refuses the row."""
     ItemModel.objects.filter(external_id="item-2").update(name="x" * (MAX_ITEM_NAME_LENGTH + 1))
