@@ -1476,7 +1476,7 @@ class DjangoRepository:
         return list(dict.fromkeys(item_id for cid in category_ids for item_id in placed.get(cid, ())))
 
     # ------------------------------------------------------------------
-    # The last placement: TaxomeshLastPlacementRepositoryBase
+    # The last link: TaxomeshLastLinkRepositoryBase
     # ------------------------------------------------------------------
 
     def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
@@ -1494,6 +1494,22 @@ class DjangoRepository:
         with _storage_errors():
             last = self._placements.filter(category_id=category_id).order_by("-sort_index").first()
         return None if last is None else _row(ItemParentLink, last)
+
+    def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
+        """Return the link to this parent with the largest ``sort_index``, read in one query of one row.
+
+        Args:
+            parent_category_id: The identifier of the parent.
+
+        Returns:
+            The link of the last child, or ``None`` when the parent has no child or is not stored.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        with _storage_errors():
+            last = self._parent_links.filter(parent_category_id=parent_category_id).order_by("-sort_index").first()
+        return None if last is None else _row(CategoryParentLink, last)
 
     # ------------------------------------------------------------------
     # The counts: TaxomeshCountRepositoryBase
@@ -1571,6 +1587,28 @@ class DjangoRepository:
         """
         with _storage_errors():
             return self._tags.count()
+
+    # ------------------------------------------------------------------
+    # Categories by name: TaxomeshCategoryNameRepositoryBase
+    # ------------------------------------------------------------------
+
+    def list_categories_named(self, name: str) -> list[Category]:
+        """Return the stored categories with this name, ordered by identifier, read in one query.
+
+        The database compares the names under its collation. So under one that ignores case, such as
+        MySQL's default, the result can hold a category named ``Jazz`` for ``jazz``.
+
+        Args:
+            name: The name to look up.
+
+        Returns:
+            The matching categories, enabled or not.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        with _storage_errors():
+            return _CATEGORIES.read(self._categories.filter(name=name).order_by("category_id"))
 
     # ------------------------------------------------------------------
     # Members for Django only, outside the port

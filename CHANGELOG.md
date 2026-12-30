@@ -23,14 +23,17 @@ tagged or published.
   backend that implements it stores many placements or parent links in one write, through
   `save_item_parent_links` and `save_category_parent_links`. The three shipped repositories implement
   it. A backend that does not needs no change: the service stores its links one at a time, as before.
-- `TaxomeshLastPlacementRepositoryBase`, exported from `taxomesh`, is an optional extension of the
-  port with one member, `find_last_item_parent_link`. A backend that implements it finds the last
-  placement of a category in storage. `DjangoRepository` implements it. The port does not change, so a
-  backend written for 1.2.0 keeps working.
+- `TaxomeshLastLinkRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
+  backend that implements it finds the last item and the last child of a category in storage, through
+  `find_last_item_parent_link` and `find_last_category_parent_link`. `DjangoRepository` implements it.
+  The port does not change, so a backend written for 1.2.0 keeps working.
 - `TaxomeshCountRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
   backend that implements it counts items, categories and tags without listing them, through
   `count_items`, `count_categories` and `count_tags`. The three shipped repositories implement it. A
   backend that does not needs no change: the service lists the rows and counts them, as before.
+- `TaxomeshCategoryNameRepositoryBase`, exported from `taxomesh`, is an optional extension of the
+  port with one member, `list_categories_named`. A service finds the implicit root through it.
+  `DjangoRepository` implements it. On any other backend, a service lists every category, as before.
 
 ### Changed
 
@@ -48,6 +51,19 @@ tagged or published.
   longer fills the cache for a later `list` with the same filters, which then reads storage. Within
   `cache_ttl`, a count and a listing that were read at different moments can differ when another
   writer changes the store between them.
+- On Django, to build a `TaxomeshService` no longer reads every category: it reads the implicit root.
+  The admin builds a service on each request, so its pages gain too.
+- `svc.categories.add_parent` and `svc.categories.move` no longer read every parent link of the store
+  for the cycle check. They read the ancestors of the parent that the category joins, one storage
+  read for each level. Past ten levels, one read of every parent link takes the rest. In a store with
+  few categories, that can be more queries than before.
+- On Django, `svc.categories.create` no longer reads every link of the top level to find the last
+  position, and neither do `remove_parent` and `delete`. `add_parent` with no `sort_index` no longer
+  reads the links of every child. The positions are the same.
+- `reorder`, on `svc.items` and `svc.categories`, reads only the links that it orders. Before, it
+  read every link of the category or parent.
+- `svc.categories.delete` stores in one write the links of the children that it leaves at the top
+  level, on a repository that implements `TaxomeshBatchRepositoryBase`.
 - On Django, the first `svc.graph()` and the first search of a service take less time, and so do the
   other full listings and large batch lookups. `DjangoRepository` reads the values of the fields,
   and no longer builds a Django model object for each stored row. With 100,000 items in 10,000

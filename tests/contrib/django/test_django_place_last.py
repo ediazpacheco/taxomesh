@@ -1,6 +1,6 @@
 """On Django, placing an item last costs the same in a category of any size.
 
-``DjangoRepository`` implements ``TaxomeshLastPlacementRepositoryBase``. So ``items.place_in`` with
+``DjangoRepository`` implements ``TaxomeshLastLinkRepositoryBase``. So ``items.place_in`` with
 no position builds at most one stored placement, and an index serves the query that finds it.
 """
 

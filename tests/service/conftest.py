@@ -33,9 +33,10 @@ from taxomesh.domain.models import (
     Tag,
 )
 from taxomesh.ports.repository import (
+    TaxomeshCategoryNameRepositoryBase,
     TaxomeshCountRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshLastLinkRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
 )
@@ -599,19 +600,21 @@ class RowCountingRepository(CountingRepository):
 READ_EXTENSIONS: Final = (
     TaxomeshPagedRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshLastLinkRepositoryBase,
+    TaxomeshCategoryNameRepositoryBase,
 )
 
 
-@TaxomeshLastPlacementRepositoryBase.register
+@TaxomeshCategoryNameRepositoryBase.register
+@TaxomeshLastLinkRepositoryBase.register
 @TaxomeshItemIdsRepositoryBase.register
 @TaxomeshPagedRepositoryBase.register
 class ExtendedCountingRepository(RowCountingRepository):
     """Count the reads of a backend that implements the extensions of the port for reads, as Django does.
 
     ``isinstance`` does not see the members that ``__getattr__`` gives. Without this class, a
-    counter that wraps such a backend would not be one, and the service would read every page, and
-    the last placement of a category, through its fallbacks. Only a counter that wraps a backend
+    counter that wraps such a backend would not be one, and the service would read every page, the
+    last link of a parent and the implicit root through its fallbacks. Only a counter that wraps a backend
     with the extensions may claim them, since the service calls their members on any repository
     that is one.
     """

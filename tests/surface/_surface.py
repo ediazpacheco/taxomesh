@@ -28,9 +28,10 @@ from taxomesh.application.collections.tags import TagCollection
 from taxomesh.application.service import TaxomeshService
 from taxomesh.ports.repository import (
     TaxomeshBatchRepositoryBase,
+    TaxomeshCategoryNameRepositoryBase,
     TaxomeshCountRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshLastLinkRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
 )
@@ -44,8 +45,9 @@ SUBJECTS: list[type] = [
     TaxomeshPagedRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
     TaxomeshBatchRepositoryBase,
-    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshLastLinkRepositoryBase,
     TaxomeshCountRepositoryBase,
+    TaxomeshCategoryNameRepositoryBase,
     CategoryCollection,
     ItemCollection,
     TagCollection,

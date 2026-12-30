@@ -409,8 +409,8 @@ class TestRootsAgree:
 class TestAddedReads:
     """What the invariant costs: two reads on ``remove_parent``, up to three on ``delete``, none on ``move``.
 
-    A category that goes back to the top level goes after its last category, which takes one read of
-    the top level's links.
+    A category that goes back to the top level goes after its last category, which takes one read: of
+    the last link there, or of the top level's links on a backend that does not find it.
     """
 
     def test_removing_the_last_parent_reads_the_remaining_links_and_the_top_level(
@@ -424,8 +424,9 @@ class TestAddedReads:
 
         svc.categories.remove_parent(jazz.category_id, music.category_id)
 
-        assert counting_service.reads.count_of("list_category_parent_links") == 2
-        assert counting_service.reads.total == 4
+        reads = counting_service.reads
+        assert reads.count_of("list_category_parent_links") + reads.count_of("find_last_category_parent_link") == 2
+        assert reads.total == 4
 
     def test_removing_an_absent_link_reads_no_links(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -463,7 +464,7 @@ class TestAddedReads:
 
         assert counting_service.reads.total == 3
 
-    def test_a_move_reads_its_rows_and_the_links_once(self, counting_service: CountedService) -> None:
+    def test_a_move_reads_its_rows_the_links_above_and_the_siblings(self, counting_service: CountedService) -> None:
         svc = counting_service.service
         music = svc.categories.create("Music")
         dance = svc.categories.create("Dance")
@@ -473,8 +474,8 @@ class TestAddedReads:
 
         svc.categories.move(tango.category_id, from_parent=music.category_id, to_parent=dance.category_id)
 
-        assert counting_service.reads.count_of("list_category_parent_links") == 1
-        assert counting_service.reads.total == 4
+        assert counting_service.reads.count_of("list_category_parent_links") == 2
+        assert counting_service.reads.total == 5
 
 
 class TestTheRootThatAServiceFinds:

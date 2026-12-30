@@ -30,9 +30,10 @@ from taxomesh.domain.models import (
 from taxomesh.exceptions import TaxomeshExternalIdConflictError
 from taxomesh.ports.repository import (
     TaxomeshBatchRepositoryBase,
+    TaxomeshCategoryNameRepositoryBase,
     TaxomeshCountRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshLastLinkRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
 )
@@ -1338,15 +1339,15 @@ class TestBatchLinks:
 
 
 # ---------------------------------------------------------------------------
-# The optional extension: TaxomeshLastPlacementRepositoryBase
+# The optional extension: TaxomeshLastLinkRepositoryBase
 # ---------------------------------------------------------------------------
 
 # The backends that implement the extension, as ``PAGED_BACKEND_PARAMS`` is for the pages.
-LAST_PLACEMENT_BACKEND_PARAMS = (DJANGO_PARAM,)
+LAST_LINK_BACKEND_PARAMS = (DJANGO_PARAM,)
 
 
-def test_the_backends_that_implement_the_last_placement(repo: TaxomeshRepositoryBase) -> None:
-    assert isinstance(repo, TaxomeshLastPlacementRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
+def test_the_backends_that_find_the_last_link(repo: TaxomeshRepositoryBase) -> None:
+    assert isinstance(repo, TaxomeshLastLinkRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
 
 
 class TestLastPlacement:
@@ -1355,7 +1356,7 @@ class TestLastPlacement:
     CATEGORY = _uuid(1)
     OTHER = _uuid(2)
 
-    @pytest.fixture(params=LAST_PLACEMENT_BACKEND_PARAMS)
+    @pytest.fixture(params=LAST_LINK_BACKEND_PARAMS)
     def last_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
         """A repository that implements the extension, with two categories and four items, none placed."""
         repo = _build_repository(request, tmp_path)
@@ -1366,7 +1367,7 @@ class TestLastPlacement:
         return repo
 
     def _last(self, repo: TaxomeshRepositoryBase, category_id: UUID) -> ItemParentLink | None:
-        assert isinstance(repo, TaxomeshLastPlacementRepositoryBase)
+        assert isinstance(repo, TaxomeshLastLinkRepositoryBase)
         return repo.find_last_item_parent_link(category_id)
 
     def _place(self, repo: TaxomeshRepositoryBase, category_id: UUID, *sort_indexes: int) -> None:
@@ -1413,6 +1414,90 @@ class TestLastPlacement:
 
         assert last is not None
         assert last.sort_index == 8
+
+
+class TestLastParentLink:
+    """``find_last_category_parent_link`` returns the link of one parent with the largest sort index."""
+
+    PARENT = _uuid(1)
+    OTHER = _uuid(2)
+
+    @pytest.fixture(params=LAST_LINK_BACKEND_PARAMS)
+    def last_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
+        """A repository that implements the extension, with two parents and three categories, none linked."""
+        repo = _build_repository(request, tmp_path)
+        for n in (1, 2, 11, 12, 13):
+            repo.save_category(_category(n))
+        return repo
+
+    def _last(self, repo: TaxomeshRepositoryBase, parent_id: UUID) -> CategoryParentLink | None:
+        assert isinstance(repo, TaxomeshLastLinkRepositoryBase)
+        return repo.find_last_category_parent_link(parent_id)
+
+    def _link(self, repo: TaxomeshRepositoryBase, parent_id: UUID, *sort_indexes: int) -> list[CategoryParentLink]:
+        """Put categories 11, 12, … under the parent, each at the next of these positions."""
+        links = [
+            CategoryParentLink(category_id=_uuid(n), parent_category_id=parent_id, sort_index=sort_index)
+            for n, sort_index in enumerate(sort_indexes, start=11)
+        ]
+        for link in links:
+            repo.save_category_parent_link(link)
+        return links
+
+    def test_the_largest_sort_index_is_last(self, last_repo: TaxomeshRepositoryBase) -> None:
+        links = self._link(last_repo, self.PARENT, 3, 40, -2)
+        self._link(last_repo, self.OTHER, 90)
+        assert self._last(last_repo, self.PARENT) == links[1]
+
+    def test_of_a_tie_any_link_is_last(self, last_repo: TaxomeshRepositoryBase) -> None:
+        links = self._link(last_repo, self.PARENT, 5, 5, 0)
+        assert self._last(last_repo, self.PARENT) in links[:2]
+
+    def test_with_no_child_there_is_none(self, last_repo: TaxomeshRepositoryBase) -> None:
+        self._link(last_repo, self.OTHER, 1)
+        assert self._last(last_repo, self.PARENT) is None
+        assert self._last(last_repo, _uuid(999)) is None
+
+    def test_it_sees_the_writes_of_its_block(self, last_repo: TaxomeshRepositoryBase) -> None:
+        with last_repo.atomic():
+            (link,) = self._link(last_repo, self.PARENT, 8)
+            assert self._last(last_repo, self.PARENT) == link
+
+
+# ---------------------------------------------------------------------------
+# The optional extension: TaxomeshCategoryNameRepositoryBase
+# ---------------------------------------------------------------------------
+
+CATEGORY_NAME_BACKEND_PARAMS = (DJANGO_PARAM,)
+
+
+def test_the_backends_that_find_categories_by_name(repo: TaxomeshRepositoryBase) -> None:
+    assert isinstance(repo, TaxomeshCategoryNameRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
+
+
+@pytest.fixture(params=CATEGORY_NAME_BACKEND_PARAMS)
+def named_repo(request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
+    """A repository that implements the extension."""
+    return _build_repository(request, tmp_path)
+
+
+def test_the_categories_of_a_name(named_repo: TaxomeshRepositoryBase) -> None:
+    """Every category of the name comes, disabled ones and the implicit root included, by identifier."""
+    repo = named_repo
+    assert isinstance(repo, TaxomeshCategoryNameRepositoryBase)
+    rows = [
+        repo.save_category(Category(category_id=_uuid(n), name=name, enabled=enabled))
+        for n, name, enabled in (
+            (3, "Jazz", True),
+            (1, "Jazz", False),
+            (2, "Blues", True),
+            (4, ROOT_CATEGORY_NAME, True),
+        )
+    ]
+
+    assert repo.list_categories_named("Jazz") == [rows[1], rows[0]]
+    assert repo.list_categories_named(ROOT_CATEGORY_NAME) == [rows[3]]
+    assert repo.list_categories_named("Jaz") == []
 
 
 # ---------------------------------------------------------------------------

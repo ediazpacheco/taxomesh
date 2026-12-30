@@ -51,7 +51,8 @@ def check_no_cycle(
     Args:
         category_id: The child category that would get a new parent.
         parent_id: The new parent category.
-        existing_links: Every parent link that the repository stores now.
+        existing_links: The parent links that the repository stores now: at least each one from
+            ``parent_id`` up. Other links have no effect.
         names: The names of the two categories, when the caller has read them: the message then
             names each as ``'Jazz' (<id>)``.
 

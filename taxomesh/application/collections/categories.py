@@ -5,7 +5,7 @@ from __future__ import annotations
 import builtins
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Final
 from uuid import UUID, uuid4
 
 from taxomesh.application.collections.base import (
@@ -51,6 +51,10 @@ from taxomesh.utils.memoize import Miss, ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
     from taxomesh.application.service import TaxomeshService
+
+# The most levels of ancestors that the cycle check reads one at a time. Each level costs one storage
+# read. Past this many, one read of every parent link takes the rest, so the number of reads has a bound.
+_MAX_ANCESTOR_LEVELS: Final[int] = 10
 
 
 class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
@@ -226,14 +230,42 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         A category holds such a link exactly when it holds no other parent link. So :meth:`create`
         stores one, and every write that takes a category's last parent stores it again. The method
-        reads the top level's links, so the caller calls it inside its block.
+        reads the last link of the top level, so the caller calls it inside its block.
         """
-        top_level = self._repo.list_category_parent_links(parent_category_ids=[self._root_id])
-        start = _position_among(top_level)
+        start = _position_among(self._last_links_of(self._root_id))
         return [
             CategoryParentLink(category_id=category_id, parent_category_id=self._root_id, sort_index=start + n)
             for n, category_id in enumerate(category_ids)
         ]
+
+    def _last_links_of(self, parent_id: UUID, /) -> Sequence[CategoryParentLink]:
+        """Return the links of a parent that decide where a new child goes when it is given no position.
+
+        They are the last one, or none. On a repository that does not find the last link in storage,
+        they are all the links of the parent.
+        """
+        if self._last_links is None:
+            return self._repo.list_category_parent_links(parent_category_ids=[parent_id])
+        last = self._last_links.find_last_category_parent_link(parent_id)
+        return () if last is None else (last,)
+
+    def _links_above(self, parent_id: UUID, /) -> Sequence[CategoryParentLink]:
+        """Return the parent links from this category up to the top level: those that a cycle check needs.
+
+        The method reads one level of ancestors at a time, each category once, so a stored cycle ends
+        it. With ancestors left after ``_MAX_ANCESTOR_LEVELS``, it reads every parent link instead.
+        """
+        links: list[CategoryParentLink] = []
+        seen = {self._root_id, parent_id}
+        level = [parent_id]
+        for _ in range(_MAX_ANCESTOR_LEVELS):
+            above = self._repo.list_category_parent_links(category_ids=level)
+            links += above
+            level = [pid for pid in dict.fromkeys(lnk.parent_category_id for lnk in above) if pid not in seen]
+            if not level:
+                return links
+            seen.update(level)
+        return self._repo.list_category_parent_links()
 
     def delete(self, key: CategoryRef, /) -> None:
         """Delete a category, with its links to its parents and its children and its placements.
@@ -265,8 +297,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
                 parented = {lnk.category_id for lnk in self._repo.list_category_parent_links(category_ids=children)}
                 orphans = [child_id for child_id in children if child_id not in parented]
                 if orphans:
-                    for link in self._top_level_links(orphans):
-                        self._repo.save_category_parent_link(link)
+                    self._save_parent_links(self._top_level_links(orphans))
 
     def get_by_slug(self, slug: str, /) -> Category | None:
         """Return the category with this slug, or ``None``.
@@ -529,9 +560,8 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             TaxomeshValidationError: If both ``parent`` and ``item`` are given, or ``external_ids``
                 with either.
             TaxomeshCategoryNotFoundError: If ``parent`` names a category that is not stored, or the
-                implicit root. Also if a parent link or a placement names a category that is not
-                stored, as when another writer deletes it during the call. Also when ``strict`` is
-                true and the listing leaves out a key of ``external_ids``.
+                implicit root. Also when ``strict`` is true and the listing leaves out a key of
+                ``external_ids``, and when the method reads the listing and :meth:`list` raises it.
             TaxomeshItemNotFoundError: If ``item`` names an item that is not stored.
             TypeError: If an argument is of the wrong type, as :meth:`list` says.
 
@@ -995,13 +1025,13 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         with self._atomic():
             child = self._require_stored(category_id)
             joined = self._require_stored(parent_id)
-            links = self._repo.list_category_parent_links()
-            check_no_cycle(category_id, parent_id, links, {category_id: child.name, parent_id: joined.name})
+            names = {category_id: child.name, parent_id: joined.name}
+            check_no_cycle(category_id, parent_id, self._links_above(parent_id), names)
             if sort_index is None:
-                position = _position_among(
-                    (lnk for lnk in links if lnk.parent_category_id == parent_id),
-                    stored=lambda lnk: lnk.category_id == category_id,
+                own = self._repo.list_category_parent_links(
+                    category_ids=[category_id], parent_category_ids=[parent_id]
                 )
+                position = own[0].sort_index if own else _position_among(self._last_links_of(parent_id))
                 link = link.model_copy(update={"sort_index": position})
             self._repo.save_category_parent_link(link)
             self._repo.delete_category_parent_link(category_id, self._root_id)
@@ -1085,18 +1115,22 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
                 if parent_id is not None:
                     names[parent_id] = self._require_stored(parent_id).name
 
-            links = self._repo.list_category_parent_links()
             if to_parent_id is None:
-                kept = {lnk.parent_category_id for lnk in links if lnk.category_id == category_id}
+                own = self._repo.list_category_parent_links(category_ids=[category_id])
+                kept = {lnk.parent_category_id for lnk in own}
                 if kept - {leaving, self._root_id}:
                     raise TaxomeshValidationError(
                         f"Category {category_id} keeps another parent, so it cannot be at the top level"
                     )
             else:
-                check_no_cycle(category_id, to_parent_id, links, names)
+                check_no_cycle(category_id, to_parent_id, self._links_above(to_parent_id), names)
 
             siblings = sorted(
-                (lnk for lnk in links if lnk.parent_category_id == joining and lnk.category_id != category_id),
+                (
+                    lnk
+                    for lnk in self._repo.list_category_parent_links(parent_category_ids=[joining])
+                    if lnk.category_id != category_id
+                ),
                 key=lambda lnk: lnk.sort_index,
             )
             if before_id is None:
@@ -1181,9 +1215,8 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         with self._atomic():
             if parent_id is not None:
                 self._require_stored(parent_id)
-            existing = {
-                lnk.category_id: lnk for lnk in self._repo.list_category_parent_links(parent_category_ids=[scope])
-            }
+            stored = self._repo.list_category_parent_links(category_ids=set(category_ids), parent_category_ids=[scope])
+            existing = {lnk.category_id: lnk for lnk in stored}
             for uid in category_ids:
                 if uid not in existing:
                     where = "at the top level" if parent_id is None else f"a child of {parent_id}"

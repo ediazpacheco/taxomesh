@@ -1,7 +1,7 @@
 """Two services built at the same moment over a store that holds no implicit root: the schedule and the outcome.
 
 :func:`start_together` forces the order that left two roots: both builds read the store before either
-one stores the root. Each thread's first ``list_categories`` waits until the other thread's has
+one stores the root. Each thread's first read of the build waits until the other thread's has
 returned; then the two stores run one at a time, so that a build that does not read again inside a
 block stores a second root rather than meet an error of the database. Each service then creates one
 category, and the outcome records how many roots storage holds and what each service shows.
@@ -63,8 +63,9 @@ def start_together[R: TaxomeshRepositoryBase](
     """Build two services at the same moment, each over ``open_repository()``, in the forced order.
 
     Args:
-        kind: The repository class: its ``list_categories`` and ``save_category`` are wrapped while
-            the services are built, for every instance.
+        kind: The repository class: the read that finds the root, ``list_categories_named`` or
+            ``list_categories``, and ``save_category`` are wrapped while the services are built, for
+            every instance.
         open_repository: Returns the repository of one service: the same one each time for a store
             that threads share, or a new one for each worker.
         reopen: Returns a new repository over the same store, which reads what storage holds.
@@ -73,14 +74,15 @@ def start_together[R: TaxomeshRepositoryBase](
     Returns:
         The outcome, read after both builds ended.
     """
-    real_list = kind.list_categories
+    read = "list_categories_named" if hasattr(kind, "list_categories_named") else "list_categories"
+    real_read: Callable[..., Sequence[Category]] = getattr(kind, read)
     real_save = kind.save_category
     both_read = threading.Barrier(2, timeout=JOIN_TIMEOUT)
     read_once: set[int] = set()
     one_store = threading.Lock()
 
-    def list_categories(self: R, *, enabled: bool | None = True) -> Sequence[Category]:
-        rows = real_list(self, enabled=enabled)
+    def find_root(self: R, *args: object, **kwargs: object) -> Sequence[Category]:
+        rows = real_read(self, *args, **kwargs)
         if threading.get_ident() not in read_once:
             read_once.add(threading.get_ident())
             both_read.wait()
@@ -102,7 +104,7 @@ def start_together[R: TaxomeshRepositoryBase](
             finish()
 
     with (
-        mock.patch.object(kind, "list_categories", list_categories),
+        mock.patch.object(kind, read, find_root),
         mock.patch.object(kind, "save_category", save_category),
     ):
         threads = [threading.Thread(target=build, args=(name,)) for name in (FIRST, SECOND)]

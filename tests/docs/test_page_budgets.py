@@ -14,10 +14,10 @@ BUDGETS = {
     "docs/python-api.md": 848,
     "docs/http-api-integration.md": 190,
     "docs/django-integration.md": 159,
-    "docs/repositories.md": 181,
+    "docs/repositories.md": 192,
     "docs/configuration.md": 41,
     "docs/comparison.md": 94,
-    "llms.txt": 172,
+    "llms.txt": 175,
 }
 
 
