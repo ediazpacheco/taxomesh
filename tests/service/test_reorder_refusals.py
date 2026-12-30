@@ -3,6 +3,7 @@
 A repeated entry is a mistake of the caller: an order holds each entity once. Both ``reorder``
 members raise ``TaxomeshValidationError`` for it before they read storage. A row and its identifier
 name one entity, so the two forms together are a repeat. An order with no repeat is stored as before.
+An order may leave out an entity: the entity keeps its position, which another may then share.
 """
 
 import pytest
@@ -107,3 +108,26 @@ def test_an_order_with_no_repeat_is_stored(service: TaxomeshService) -> None:
 
     assert [i.name for i in service.items.list(category=shelf)] == ["Third", "Second", "First"]
     assert [c.name for c in service.categories.list(parent=parent)] == ["Three", "Two", "One"]
+
+
+def test_an_entity_left_out_of_the_order_keeps_its_position(service: TaxomeshService) -> None:
+    """A partial order is stored: ``reorder`` numbers the entities given, and touches no other."""
+    shelf = service.categories.create("Shelf")
+    parent = service.categories.create("Parent")
+    items = [service.items.create(name) for name in ("First", "Second", "Third")]
+    children = [service.categories.create(name) for name in ("One", "Two", "Three")]
+    for item, child in zip(items, children, strict=True):
+        service.items.place_in(item, shelf)
+        service.categories.add_parent(child, parent)
+
+    service.items.reorder(shelf, [items[2]])
+    service.categories.reorder(parent, [children[2]])
+
+    placements = service.repository.list_item_parent_links(category_ids=[shelf.category_id])
+    links = service.repository.list_category_parent_links(parent_category_ids=[parent.category_id])
+    assert {link.item_id: link.sort_index for link in placements} == dict(
+        zip((item.item_id for item in items), (0, 1, 0), strict=True)
+    )
+    assert {link.category_id: link.sort_index for link in links} == dict(
+        zip((child.category_id for child in children), (0, 1, 0), strict=True)
+    )
