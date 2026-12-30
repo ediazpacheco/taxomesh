@@ -37,6 +37,15 @@ tagged or published.
 
 ### Changed
 
+- **Breaking.** `taxomesh.contrib.api.handlers` is removed. Each of its 29 functions called one member
+  of the service, so an endpoint now calls the member: `handlers.items_get(service, key)` is
+  `service.items.get(key)`, `handlers.categories_list(service, parent_id=key)` is
+  `service.categories.list(parent=key)`, and `handlers.graph(service)` is `service.graph()`. A request
+  schema passes to its member as its fields: `service.items.create(**body.model_dump())`, and
+  `service.items.update(key, **body.model_dump(exclude_unset=True))`, which gives only the fields that
+  the request set, as the update handlers did. For a search, pass `params.query` and each other field
+  under its name, with `category_id` as `category` and `parent_id` as `parent`. `schemas`,
+  `serializers` and `errors` do not change ([HTTP guide](docs/http-api-integration.md)).
 - On Django, a page of `svc.items.list(category=…, recursive=True)`, given `limit` or `offset`, builds
   only the item rows of the page. Before, it built every item row of the subtree, then cut the page.
   The rows and their order are the same. The service caches the ordered identifiers for `cache_ttl`

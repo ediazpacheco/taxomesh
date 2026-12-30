@@ -92,7 +92,7 @@ def items_to_list(items: Sequence[Item]) -> list[dict[str, Any]]:
     """Convert item rows to dicts that ``json.dumps`` accepts.
 
     Args:
-        items: The item rows, in the order to emit them, such as what ``items_search`` returns.
+        items: The item rows, in the order to emit them, such as what ``items.search`` returns.
 
     Returns:
         One ``Item.model_dump(mode="json")`` dict for each row, in that order. An empty list when
@@ -107,7 +107,7 @@ def categories_to_list(categories: Sequence[Category]) -> list[dict[str, Any]]:
 
     Args:
         categories: The category rows, in the order to emit them, such as what
-            ``categories_search`` returns.
+            ``categories.search`` returns.
 
     Returns:
         One ``Category.model_dump(mode="json")`` dict for each row, in that order. An empty list

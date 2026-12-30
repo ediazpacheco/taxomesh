@@ -56,8 +56,8 @@ API also keeps the signature ledger (`tests/surface/public_surface.txt`) and `ll
   such as `""`, `0`, `1` or `True`, needs no name.
 - **Classes and functions.** State lives in a class, and no module holds mutable state.
   Near-identical classes share an ABC or a mixin; a `Protocol` stays structural, with no
-  implementation. A module-level function is correct for pure logic, an HTTP handler, a CLI command
-  or the composition root.
+  implementation. A module-level function is correct for pure logic, a CLI command or the composition
+  root.
 - **Style.** Line length 119, never 88, as `pyproject.toml` sets it. Target Python 3.13. ruff's `I`
   rules sort the imports.
 - **Docstrings.** Use Google style. Every module starts with a module docstring, except an empty

@@ -26,7 +26,7 @@ Dependencies point inward: `adapters → application → domain`.
 | `application/` | `TaxomeshService`, the three collections under `collections/`, and search |
 | `adapters/repositories/` | `YamlRepository`, `JsonRepository` and `DjangoRepository` |
 | `adapters/cli/` | The `taxomesh` command (Typer); the `cli` extra installs its dependencies |
-| `contrib/api/` | HTTP handlers that need no web framework, request schemas, serializers and error mapping |
+| `contrib/api/` | HTTP request schemas, serializers and error mapping, which need no web framework |
 | `contrib/django/` | The ORM models, migrations and admin behind `DjangoRepository` |
 | `exceptions.py` | The error classes |
 | `_config.py` | The composition root: reads `taxomesh.toml` and builds the adapter it names |
@@ -109,11 +109,9 @@ A type's name says what kind of thing it is:
 | The service | ends in `Service` | `TaxomeshService` |
 | An error | `Taxomesh`, what failed, then `Error` | `TaxomeshCyclicDependencyError` |
 | An HTTP request schema | ends in `Request` | `CreateCategoryRequest` |
-| An HTTP handler | `<namespace>_<member>`, after the member it calls | `categories_get_by_slug` |
 
 `tests/test_architecture.py` asserts the `Base` suffix. `tests/test_packaging.py` asserts that
-`YamlRepository` has no alias spelled `YAMLRepository`. The handler names are asserted with the
-handlers ([HTTP handlers](#http-handlers)).
+`YamlRepository` has no alias spelled `YAMLRepository`.
 
 Two more rules apply to a member's name:
 
@@ -377,24 +375,25 @@ for wrong in ("Jazz", kind_of_blue):
 **Why:** callers hold rows. A caller passes the row it holds, and does not take out its identifier
 at every call site. The one conversion point keeps the cache from seeing two keys for one row.
 
-## HTTP handlers
+## HTTP
 
-taxomesh ships no HTTP server. `taxomesh.contrib.api` gives an application that has one the request
-schemas, the handlers and the error mapping, so an endpoint is short
-([HTTP guide](http-api-integration.md)). No module of it imports a web framework: pydantic, its one
-HTTP-related dependency, is a core dependency.
+taxomesh ships no HTTP server. An endpoint of an application calls `TaxomeshService`, and
+`taxomesh.contrib.api` gives it what HTTP adds: the request schemas, the serializers and the error
+mapping ([HTTP guide](http-api-integration.md)). No module of it imports a web framework: pydantic,
+its one HTTP-related dependency, is a core dependency.
 
-- A handler takes the `TaxomeshService` first and calls one member of the service. It holds no
-  logic of its own.
-- A handler is named `<namespace>_<member>` after that member, or `graph` for `svc.graph()`. It
-  keeps the member's contract: a lookup returns `None` on a miss, and the application makes its 404.
-- A handler returns what its member returns: domain models. `serializers` turns them into JSON-ready
-  values, and `errors.to_tuple(exc)` is the one error mapping.
+- There is no function between an endpoint and the service. A second name for each member would
+  be a second thing to learn, to document and to keep in step.
+- A request schema carries the arguments of the member that it serves, in the member's order, with
+  `_id` for an entity. So an endpoint passes it with `**body.model_dump()`, and an update with
+  `**body.model_dump(exclude_unset=True)`, which gives only the fields that the request set.
+- The service returns domain models. `serializers` turns them into JSON-ready values, and
+  `errors.to_tuple(exc)` is the one error mapping.
 
-`tests/contrib/test_api_handlers.py` asserts the names, the set of handlers, that a lookup admits
-`None`, and each handler's answer. `tests/contrib/test_api_schema_service_parity.py` asserts that each
-request schema carries the arguments of its member. No test checks the service-first signature, the
-absence of logic in a handler, or the imports of `contrib/api`.
+`tests/contrib/test_api_schema_service_parity.py` asserts that each request schema carries the
+arguments of its member. `tests/service/test_api_patch_parity.py` asserts, on every backend, that an
+update passed this way leaves an omitted field as stored. `tests/test_packaging.py` asserts the three
+modules. No test checks the imports of `contrib/api`.
 
 ## Other rules
 
@@ -466,7 +465,7 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | `strict` raises for a key that the answer leaves out | `tests/service/test_strict.py`, `tests/surface/test_api_law.py` |
 | Cascades on delete | `tests/service/test_delete_cascade.py` |
 | A write's checks and writes are one step | `tests/service/test_concurrent_writes.py`, `tests/contrib/django/test_concurrent_writes.py` |
-| The handlers' names and contracts | `tests/contrib/test_api_handlers.py` |
+| A request schema carries the arguments of its member | `tests/contrib/test_api_schema_service_parity.py` |
 
 Tests enforce the rules listed here, so a change that breaks one of them fails the build. The tests
 of the behavior behind the names run on every backend. They check the port's `None` on a miss, the

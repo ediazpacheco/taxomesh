@@ -1,15 +1,15 @@
 """Every request schema carries exactly the arguments of the collection member it feeds, in its order.
 
-A handler forwards each schema field to its member under the member's own keyword, so a field the
-member cannot take fails at runtime, and a member argument no field carries cannot be reached over
-HTTP at all. Neither shows up under ``mypy --strict``, which sees each schema and each member on its
+An endpoint passes a schema to its member with ``**body.model_dump()``, so a field the member
+cannot take fails at runtime, and a member argument no field carries cannot be reached over HTTP
+at all. Neither shows up under ``mypy --strict``, which sees each schema and each member on its
 own, so the correspondence is asserted here. The order is asserted too: an OpenAPI page lists the
 fields as the schema declares them, and it then reads as ``help()`` of the member does.
 
 HTTP names a row by its identifier, so a field ending in ``_id`` feeds the parameter named by the
 noun: ``parent_id`` feeds ``parent``, ``category_id`` feeds ``category``. ``external_id`` is not a
-row's identifier and keeps its name on both sides. The member's subject, which a handler takes from
-the path rather than the body, is not a field.
+row's identifier and keeps its name on both sides. The member's subject, which an endpoint takes
+from the path rather than the body, is not a field.
 """
 
 import inspect
@@ -34,7 +34,7 @@ from taxomesh.contrib.api.schemas import (
     UpdateTagRequest,
 )
 
-# Each schema, the member its handler calls, and that member's subject (None when it has none).
+# Each schema, the member that it serves, and that member's subject (None when it has none).
 SCHEMA_MEMBERS: list[tuple[type[BaseModel], Callable[..., object], str | None]] = [
     (CreateCategoryRequest, CategoryCollection.create, None),
     (UpdateCategoryRequest, CategoryCollection.update, "category"),
