@@ -14,7 +14,7 @@ Usage::
     svc = TaxomeshService(repository=DjangoRepository())
 """
 
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from itertools import batched, product
 from operator import attrgetter
@@ -1336,6 +1336,40 @@ class DjangoRepository:
             if enabled is not None:
                 categories = categories.filter(enabled=enabled)
             return [_row(Category, row) for row in categories.order_by("name", "category_id")[cut]]
+
+    # ------------------------------------------------------------------
+    # Ordered item identifiers: TaxomeshItemIdsRepositoryBase
+    # ------------------------------------------------------------------
+
+    def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> list[UUID]:
+        """Return the identifiers of the items placed in these categories, each item once.
+
+        The filters and the order inside each category are part of the query, which reads two columns
+        and builds no row. The repository runs as many queries as the database's limit on parameters
+        needs. Python puts the categories in the order given.
+
+        Args:
+            category_ids: The identifiers of the categories, in order.
+            enabled: ``True`` (the default) keeps only the enabled items, ``False`` only the disabled
+                ones, and ``None`` all of them.
+
+        Returns:
+            The identifiers, in the order of ``category_ids``, then by ``(sort_index ASC, item_id
+            ASC)`` of the placements. An item takes the position of its first placement.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        placements = self._placements.order_by("category_id", "sort_index", "item_id")
+        if enabled is not None:
+            placements = placements.filter(item__enabled=enabled)
+        placed: dict[UUID, list[UUID]] = {}
+        with _storage_errors():
+            for lookups in self._batches({"category_id__in": category_ids}, fixed=int(enabled is not None)):
+                for category_id, item_id in placements.filter(**lookups).values_list("category_id", "item_id"):
+                    placed.setdefault(category_id, []).append(item_id)
+        # ``dict.fromkeys`` keeps the insertion order, so each item keeps its first placement.
+        return list(dict.fromkeys(item_id for cid in category_ids for item_id in placed.get(cid, ())))
 
     # ------------------------------------------------------------------
     # Members for Django only, outside the port

@@ -28,7 +28,11 @@ from taxomesh.domain.models import (
     Tag,
 )
 from taxomesh.exceptions import TaxomeshExternalIdConflictError
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import (
+    TaxomeshItemIdsRepositoryBase,
+    TaxomeshPagedRepositoryBase,
+    TaxomeshRepositoryBase,
+)
 from tests.service.conftest import BACKEND_PARAMS, DJANGO_PARAM, _build_repository
 
 
@@ -1182,3 +1186,65 @@ class TestPagedListings:
         assert list(pages.list_items_page(category_id=self.CATEGORY, tag_id=absent)) == []
         assert list(pages.list_categories_page(parent_category_id=absent)) == []
         assert list(pages.list_categories_page(item_id=absent)) == []
+
+
+# ---------------------------------------------------------------------------
+# The optional extension: TaxomeshItemIdsRepositoryBase
+# ---------------------------------------------------------------------------
+
+
+def test_the_backends_that_implement_the_identifier_extension(repo: TaxomeshRepositoryBase) -> None:
+    assert isinstance(repo, TaxomeshItemIdsRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
+
+
+class TestPlacedItemIds:
+    """``list_placed_item_ids`` orders items by the place of their category, then by placement, each item once."""
+
+    @pytest.fixture(params=PAGED_BACKEND_PARAMS)
+    def ids_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshItemIdsRepositoryBase:
+        """Three categories with ties, a disabled item (104) and an item (101) placed in each category."""
+        repo: TaxomeshRepositoryBase = _build_repository(request, tmp_path)
+        _store_categories(repo, 1, 2, 3)
+        for n in range(101, 107):
+            repo.save_item(_item(n, enabled=n != 104))
+        for category, item, sort_index in (
+            (1, 103, 5),
+            (1, 102, 5),
+            (1, 104, 0),
+            (1, 101, 9),
+            (2, 101, 0),
+            (2, 105, 1),
+            (3, 106, 0),
+            (3, 101, 1),
+        ):
+            repo.save_item_parent_link(
+                ItemParentLink(item_id=_uuid(item), category_id=_uuid(category), sort_index=sort_index)
+            )
+        assert isinstance(repo, TaxomeshItemIdsRepositoryBase)
+        return repo
+
+    @pytest.mark.parametrize(
+        ("categories", "enabled", "expected"),
+        [
+            ((1, 2, 3), None, (104, 102, 103, 101, 105, 106)),
+            ((3, 2, 1), None, (106, 101, 105, 104, 102, 103)),
+            ((1, 2, 3), True, (102, 103, 101, 105, 106)),
+            ((1, 2, 3), False, (104,)),
+            ((2, 1, 2), True, (101, 105, 102, 103)),
+            ((999, 2), None, (101, 105)),
+            ((999,), None, ()),
+            ((), None, ()),
+        ],
+    )
+    def test_the_identifiers_and_their_order(
+        self,
+        ids_repo: TaxomeshItemIdsRepositoryBase,
+        categories: tuple[int, ...],
+        enabled: bool | None,
+        expected: tuple[int, ...],
+    ) -> None:
+        answer = ids_repo.list_placed_item_ids([_uuid(n) for n in categories], enabled=enabled)
+        assert list(answer) == [_uuid(n) for n in expected]
+
+    def test_enabled_is_true_by_default(self, ids_repo: TaxomeshItemIdsRepositoryBase) -> None:
+        assert _uuid(104) not in ids_repo.list_placed_item_ids([_uuid(1)])
