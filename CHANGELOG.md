@@ -37,6 +37,17 @@ tagged or published.
 
 ### Changed
 
+- **Breaking.** `TaxomeshOptionalRepositoryBase`, exported from `taxomesh`, replaces the six optional
+  extensions of the port: `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`,
+  `TaxomeshBatchRepositoryBase`, `TaxomeshLastLinkRepositoryBase`, `TaxomeshCountRepositoryBase` and
+  `TaxomeshCategoryNameRepositoryBase`. It declares their 11 members, with the same names, signatures
+  and contracts. The service looks for each member by its name when it is built, so a backend may
+  have any member without the others. A backend that has the members needs no change. Code that
+  imports one of the six names changes: annotate with `TaxomeshOptionalRepositoryBase`, and ask
+  `hasattr(repository, "list_items_page")`, with the name of the member, in place of `isinstance`. A
+  class that gives a member through `__getattr__` no longer calls `register` for it, and a wrapper
+  that forwards every attribute now gets the optional members of the repository that it wraps called.
+  A backend that had some members of an extension and not all of them gets those members called.
 - On Django, a page of `svc.items.list(category=…, recursive=True)`, given `limit` or `offset`, builds
   only the item rows of the page. Before, it built every item row of the subtree, then cut the page.
   The rows and their order are the same. The service caches the ordered identifiers for `cache_ttl`

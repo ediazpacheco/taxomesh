@@ -1302,7 +1302,7 @@ class FileRepositoryBase(ABC):
         return next((c for c in self._categories.values() if c.slug == slug), None)
 
     # ------------------------------------------------------------------
-    # The counts: TaxomeshCountRepositoryBase
+    # The counts: optional members of the port
     # ------------------------------------------------------------------
 
     @_reading

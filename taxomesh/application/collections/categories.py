@@ -28,6 +28,7 @@ from taxomesh.application.collections.base import (
     _selects,
     _UniqueKeysCollection,
 )
+from taxomesh.application.optional_members import OptionalMembers
 from taxomesh.application.search import (
     DEFAULT_SEARCH_LIMIT,
     SearchCorpus,
@@ -46,7 +47,6 @@ from taxomesh.exceptions import (
     TaxomeshRootCategoryError,
     TaxomeshValidationError,
 )
-from taxomesh.ports.repository import TaxomeshCountRepositoryBase
 from taxomesh.utils.memoize import Miss, ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -73,7 +73,13 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     _kind: ClassVar[str] = "category"
 
     def __init__(
-        self, service: TaxomeshService, *, cache: ReadCache, root_id: UUID, corpus: SearchCorpus[Category]
+        self,
+        service: TaxomeshService,
+        *,
+        cache: ReadCache,
+        optional: OptionalMembers,
+        root_id: UUID,
+        corpus: SearchCorpus[Category],
     ) -> None:
         """Bind the collection to its service and to the state that service owns.
 
@@ -84,7 +90,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             corpus: The category search corpus. The service holds it. This collection fills it on
                 search, and drops it whenever it creates, updates or deletes a category.
         """
-        super().__init__(service, cache=cache)
+        super().__init__(service, cache=cache, optional=optional)
         self._root_id = root_id
         self._corpus = corpus
 
@@ -172,8 +178,10 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         """
         return tuple(row for row in self._repo.list_categories(enabled=None) if not self._is_root(row.category_id))
 
-    def _count_all(self, counts: TaxomeshCountRepositoryBase, /) -> int:
-        return counts.count_categories(enabled=None)
+    def _count_all(self) -> int | None:
+        if not self._optional.count_categories:
+            return None
+        return self._optional.repository.count_categories(enabled=None)
 
     def get_many(
         self,
@@ -244,9 +252,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         They are the last one, or none. On a repository that does not find the last link in storage,
         they are all the links of the parent.
         """
-        if self._last_links is None:
+        if not self._optional.find_last_category_parent_link:
             return self._repo.list_category_parent_links(parent_category_ids=[parent_id])
-        last = self._last_links.find_last_category_parent_link(parent_id)
+        last = self._optional.repository.find_last_category_parent_link(parent_id)
         return () if last is None else (last,)
 
     def _links_above(self, parent_id: UUID, /) -> Sequence[CategoryParentLink]:
@@ -428,8 +436,8 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         With ``limit`` or ``offset``, the method returns one page: the rows that the same call
         without them returns, sliced as ``[offset:offset + limit]``. The filters, ``enabled`` and
-        the order apply before the cut. A repository that implements
-        ``TaxomeshPagedRepositoryBase`` reads the page in storage, and the method primes the rows
+        the order apply before the cut. A repository that has the optional member
+        ``list_categories_page`` reads the page in storage, and the method primes the rows
         of the page. On any other backend, the method reads the full listing, primes it, and
         slices it.
 
@@ -514,7 +522,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             return self._listing_of_keys(keys, enabled, strict, offset, limit)
         if limit is None and offset == 0:
             return self._listing(parent_id, item_id, enabled)
-        if self._paged is not None:
+        if self._optional.list_categories_page:
             return self._stored_page(parent_id, item_id, enabled, offset, limit)
         # The slice is not cached on its own, so it expires with the listing it is cut from.
         return _page(self._listing(parent_id, item_id, enabled), offset, limit)
@@ -539,7 +547,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         that :meth:`list` leaves out.
 
         Without ``external_ids``, the method counts the listing when the cache holds it. Otherwise a
-        repository that implements ``TaxomeshCountRepositoryBase``, as each of the three that
+        repository that has the optional member ``count_categories``, as each of the three that
         taxomesh ships does, counts the rows, and the cache keeps the number. On any other
         repository, the method reads the listing.
 
@@ -577,23 +585,23 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         held = self._listing.cached(parent_id, item_id, enabled)
         if not isinstance(held, Miss):
             return len(held)
-        if self._counts is not None:
+        if self._optional.count_categories:
             return self._stored_count(parent_id, item_id, enabled)
         return len(self._listing(parent_id, item_id, enabled))
 
     @memoize
     def _stored_count(self, parent_id: UUID | None, item_id: UUID | None, enabled: bool | None, /) -> int:
-        """The cached count through the extension of the port, after the check of the filter.
+        """The cached count through the optional member of the port, after the check of the filter.
 
-        :meth:`count` calls this method only when the repository implements the extension.
+        :meth:`count` calls this method only when the repository has the member.
         """
-        counts = self._counts
-        assert counts is not None  # count() checked it
         if item_id is not None:
             self._service.items[item_id]
         elif parent_id is not None:
             self[parent_id]
-        return counts.count_categories(parent_category_id=parent_id, item_id=item_id, enabled=enabled)
+        return self._optional.repository.count_categories(
+            parent_category_id=parent_id, item_id=item_id, enabled=enabled
+        )
 
     @staticmethod
     def _checked_filters(
@@ -644,21 +652,19 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         limit: int | None,
         /,
     ) -> Sequence[Category]:
-        """The cached read of one page through the extension of the port, after the check of the filter.
+        """The cached read of one page through the optional member of the port, after the check of the filter.
 
         The method primes each row of the page, as :meth:`_listing` primes each row that it reads.
-        :meth:`list` calls this method only when the repository implements the extension. The method
-        reads ``_paged`` itself rather than take the repository as an argument: the cache keys an entry
+        :meth:`list` calls this method only when the repository has the member. The method
+        reads the repository itself rather than take it as an argument: the cache keys an entry
         by the arguments, and a repository need not be hashable.
         """
-        pages = self._paged
-        assert pages is not None  # list() checked it
         if item_id is not None:
             self._service.items[item_id]
         elif parent_id is not None:
             self[parent_id]
         rows = tuple(
-            pages.list_categories_page(
+            self._optional.repository.list_categories_page(
                 parent_category_id=parent_id, item_id=item_id, enabled=enabled, offset=offset, limit=limit
             )
         )
@@ -1152,11 +1158,11 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         The caller calls it inside its block. With no link, the method does not call the repository.
         """
-        if self._batch is None:
+        if not self._optional.save_category_parent_links:
             for link in links:
                 self._repo.save_category_parent_link(link)
         elif links:
-            self._batch.save_category_parent_links(links)
+            self._optional.repository.save_category_parent_links(links)
 
     def _position_before(
         self, before_id: UUID, category_id: UUID, parent_id: UUID | None, siblings: Sequence[CategoryParentLink]

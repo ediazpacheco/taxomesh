@@ -12,18 +12,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
 
+from taxomesh.application.optional_members import OptionalMembers
 from taxomesh.domain.types import UNSET, ExternalId, normalise_external_id
 from taxomesh.exceptions import (
     TaxomeshDuplicateSlugError,
     TaxomeshExternalIdConflictError,
     TaxomeshNotFoundError,
     TaxomeshValidationError,
-)
-from taxomesh.ports.repository import (
-    TaxomeshBatchRepositoryBase,
-    TaxomeshCountRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshPagedRepositoryBase,
 )
 from taxomesh.utils.memoize import ReadCache
 
@@ -472,7 +467,7 @@ class EntityCollectionBase[T, K](ABC):
     __iter__: ClassVar[None] = None
     __reversed__: ClassVar[None] = None
 
-    def __init__(self, service: TaxomeshService, *, cache: ReadCache) -> None:
+    def __init__(self, service: TaxomeshService, *, cache: ReadCache, optional: OptionalMembers) -> None:
         """Bind the collection to the service that owns it.
 
         ``TaxomeshService.__init__`` builds the collections once, and a caller never constructs
@@ -483,29 +478,13 @@ class EntityCollectionBase[T, K](ABC):
                 ``repository``, which a service never replaces, and reaches storage through it.
             cache: The service's cache, which holds this collection's memoized reads and which
                 a write through this collection clears.
-
-        The collection also keeps the repository as ``_paged`` when it implements
-        ``TaxomeshPagedRepositoryBase``, as ``_batch`` when it implements
-        ``TaxomeshBatchRepositoryBase``, as ``_counts`` when it implements
-        ``TaxomeshCountRepositoryBase``, and as ``_last_links`` when it implements
-        ``TaxomeshLastLinkRepositoryBase``. Each is ``None`` otherwise. The collection checks once,
-        here, so a listing, a write or a count does not check at each call.
+            optional: Which optional members of the port the repository has. The service looks
+                for them once, so a listing, a write or a count does not look at each call.
         """
         self._service = service
         self._repo = service.repository
         self._cache = cache
-        self._paged: TaxomeshPagedRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshPagedRepositoryBase) else None
-        )
-        self._batch: TaxomeshBatchRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshBatchRepositoryBase) else None
-        )
-        self._counts: TaxomeshCountRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshCountRepositoryBase) else None
-        )
-        self._last_links: TaxomeshLastLinkRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshLastLinkRepositoryBase) else None
-        )
+        self._optional = optional
 
     def __repr__(self) -> str:
         """Return the expression that reaches this collection, and read no storage.
@@ -539,8 +518,11 @@ class EntityCollectionBase[T, K](ABC):
         """Return every stored row, unfiltered."""
 
     @abstractmethod
-    def _count_all(self, counts: TaxomeshCountRepositoryBase, /) -> int:
-        """Return how many rows :meth:`_all` returns, counted by storage."""
+    def _count_all(self) -> int | None:
+        """Return how many rows :meth:`_all` returns, counted by storage, or ``None``.
+
+        It is ``None`` when the repository has no optional member that counts rows of this kind.
+        """
 
     @abstractmethod
     def _find(self, key_id: UUID, /) -> T | None:
@@ -750,15 +732,16 @@ class EntityCollectionBase[T, K](ABC):
         """Return how many rows are stored, counting the same rows that ``in`` finds.
 
         Note:
-            Every call reads storage, never the cache. A repository that implements
-            ``TaxomeshCountRepositoryBase``, as each of the three that taxomesh ships does, counts
-            the rows itself. On any other repository, this method reads every stored row and counts
-            them. A truth test, ``if coll:``, calls this method as well.
+            Every call reads storage, never the cache. A repository that has the optional count
+            of its kind, as each of the three that taxomesh ships does, counts the rows itself. On
+            any other repository, this method reads every stored row and counts them. A truth test,
+            ``if coll:``, calls this method as well.
 
         Returns:
             The number of stored rows, unfiltered by enabled state.
         """
-        return len(self._all()) if self._counts is None else self._count_all(self._counts)
+        counted = self._count_all()
+        return len(self._all()) if counted is None else counted
 
     def __delitem__(self, key: K, /) -> None:
         """Delete the row this names: the same operation as :meth:`delete`.

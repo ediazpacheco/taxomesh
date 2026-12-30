@@ -72,35 +72,8 @@ _OWNERS: dict[str, tuple[str, str, dict[str, str]]] = {
         "",
         {},
     ),
-    "TaxomeshPagedRepositoryBase": (
-        "TaxomeshPagedRepositoryBase: an optional extension of the port, for a backend that reads a page in storage",
-        "",
-        {},
-    ),
-    "TaxomeshItemIdsRepositoryBase": (
-        "TaxomeshItemIdsRepositoryBase: an optional extension of the port, for a backend that orders item identifiers",
-        "",
-        {},
-    ),
-    "TaxomeshBatchRepositoryBase": (
-        "TaxomeshBatchRepositoryBase: an optional extension of the port, for a backend that writes links in batches",
-        "",
-        {},
-    ),
-    "TaxomeshLastLinkRepositoryBase": (
-        "TaxomeshLastLinkRepositoryBase: an optional extension of the port, "
-        "for a backend that finds the last link in storage",
-        "",
-        {},
-    ),
-    "TaxomeshCountRepositoryBase": (
-        "TaxomeshCountRepositoryBase: an optional extension of the port, for a backend that counts without a listing",
-        "",
-        {},
-    ),
-    "TaxomeshCategoryNameRepositoryBase": (
-        "TaxomeshCategoryNameRepositoryBase: an optional extension of the port, "
-        "for a backend that finds categories by name",
+    "TaxomeshOptionalRepositoryBase": (
+        "TaxomeshOptionalRepositoryBase: the optional members of the port, each used when a backend has it",
         "",
         {},
     ),
@@ -299,10 +272,5 @@ def render_llms_reference() -> str:
     lines.append("## Errors")
     lines += _render_errors()
     lines += _render_owner("TaxomeshRepositoryBase")
-    lines += _render_owner("TaxomeshPagedRepositoryBase")
-    lines += _render_owner("TaxomeshItemIdsRepositoryBase")
-    lines += _render_owner("TaxomeshBatchRepositoryBase")
-    lines += _render_owner("TaxomeshLastLinkRepositoryBase")
-    lines += _render_owner("TaxomeshCountRepositoryBase")
-    lines += _render_owner("TaxomeshCategoryNameRepositoryBase")
+    lines += _render_owner("TaxomeshOptionalRepositoryBase")
     return "\n".join(lines)

@@ -52,7 +52,13 @@ class FailingRepository:
 
     The service checks a repository with ``isinstance``, which does not see the members that
     ``__getattr__`` gives, so the class is registered with the port.
+
+    The class forwards no batch write (``save_item_parent_links``, ``save_category_parent_links``),
+    so the service stores the links of a ``reorder`` or a ``move`` one at a time, and a failure can
+    come after the first of them. ``tests/service/test_batch_link_writes.py`` has the batch that fails.
     """
+
+    _NOT_FORWARDED = frozenset({"save_item_parent_links", "save_category_parent_links"})
 
     def __init__(self, wrapped: TaxomeshRepositoryBase) -> None:
         self._wrapped = wrapped
@@ -82,6 +88,8 @@ class FailingRepository:
     def __getattr__(self, name: str) -> Any:
         # Only reached for names not found as real attributes on the instance;
         # `_wrapped`, `_fail_on_method`, etc. are set in __init__ so no recursion.
+        if name in self._NOT_FORWARDED:
+            raise AttributeError(name)
         attr = getattr(self._wrapped, name)
         if name != self._fail_on_method or not callable(attr):
             return attr

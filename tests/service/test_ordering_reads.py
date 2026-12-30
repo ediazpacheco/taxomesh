@@ -11,7 +11,7 @@ that the listing returns, on the four backends.
 
 import pytest
 
-from taxomesh import TaxomeshCyclicDependencyError, TaxomeshLastLinkRepositoryBase
+from taxomesh import TaxomeshCyclicDependencyError
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.models import Category, CategoryParentLink
 from tests.service.conftest import CountedService
@@ -107,7 +107,7 @@ def test_a_new_parent_reads_its_ancestors_and_not_the_store(counting_service: Co
     # One link for each of the three levels, the top one to the implicit root, and the two siblings
     # when the backend does not find the last link.
     assert reads.rows_of("list_category_parent_links") == (
-        3 if isinstance(reads, TaxomeshLastLinkRepositoryBase) else 5
+        3 if hasattr(reads, "find_last_category_parent_link") else 5
     )
     assert link.sort_index == 2
 

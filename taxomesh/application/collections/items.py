@@ -29,6 +29,7 @@ from taxomesh.application.collections.base import (
     _selects,
     _UniqueKeysCollection,
 )
+from taxomesh.application.optional_members import OptionalMembers
 from taxomesh.application.search import (
     DEFAULT_SEARCH_LIMIT,
     SearchCorpus,
@@ -50,10 +51,6 @@ from taxomesh.domain.types import (
     normalise_relation_type,
 )
 from taxomesh.exceptions import TaxomeshItemNotFoundError, TaxomeshNotFoundError, TaxomeshValidationError
-from taxomesh.ports.repository import (
-    TaxomeshCountRepositoryBase,
-    TaxomeshItemIdsRepositoryBase,
-)
 from taxomesh.utils.memoize import Miss, ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -77,7 +74,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     _namespace: ClassVar[str] = "items"
     _kind: ClassVar[str] = "item"
 
-    def __init__(self, service: TaxomeshService, *, cache: ReadCache, corpus: SearchCorpus[Item]) -> None:
+    def __init__(
+        self, service: TaxomeshService, *, cache: ReadCache, optional: OptionalMembers, corpus: SearchCorpus[Item]
+    ) -> None:
         """Bind the collection to its service and to the state that service owns.
 
         Args:
@@ -85,15 +84,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             cache: The service's cache, which holds the memoized reads below.
             corpus: The item search corpus. The service holds it. This collection fills it on
                 search, and drops it whenever it creates, updates or deletes an item.
-
-        The collection also keeps the repository as ``_item_ids`` when it implements
-        ``TaxomeshItemIdsRepositoryBase``, and ``None`` otherwise.
         """
-        super().__init__(service, cache=cache)
+        super().__init__(service, cache=cache, optional=optional)
         self._corpus = corpus
-        self._item_ids: TaxomeshItemIdsRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshItemIdsRepositoryBase) else None
-        )
 
     def __getitem__(self, key: ItemRef, /) -> Item:
         """Return the item this names, or raise.
@@ -142,8 +135,8 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         """Return every stored item, with no filter: the rows that ``len`` counts."""
         return tuple(self._repo.list_items(enabled=None))
 
-    def _count_all(self, counts: TaxomeshCountRepositoryBase, /) -> int:
-        return counts.count_items(enabled=None)
+    def _count_all(self) -> int | None:
+        return self._optional.repository.count_items(enabled=None) if self._optional.count_items else None
 
     def get_many(
         self,
@@ -329,14 +322,14 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
 
         With ``limit`` or ``offset``, the method returns one page: the rows that the same call
         without them returns, sliced as ``[offset:offset + limit]``. The filters, ``enabled`` and
-        the order apply before the cut. A repository that implements
-        ``TaxomeshPagedRepositoryBase`` reads the page in storage. The recursive listing and the
+        the order apply before the cut. A repository that has the optional member
+        ``list_items_page`` reads the page in storage. The recursive listing and the
         listing filtered by a tag alone are the exceptions, because the service makes their order.
         The service reads the full listing and slices it for a page of the second one, and for every
         page on another backend.
 
-        For a page of the recursive listing, a repository that implements
-        ``TaxomeshItemIdsRepositoryBase`` gives the ordered identifiers of the listing, which the
+        For a page of the recursive listing, a repository that has the optional member
+        ``list_placed_item_ids`` gives the ordered identifiers of the listing, which the
         service caches. The service then reads the rows of the page alone, from storage on every
         call, so that no page is older than ``cache_ttl``. The page leaves out an item that another
         writer deleted, or whose state no longer passes ``enabled``, after the read of the
@@ -420,9 +413,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         # A listing's order comes from storage unless the service makes it: the recursive listing
         # of a category, and the listing of a tag alone.
         ordered_in_storage = tag_id is None if category_id is None else not recursive
-        if self._paged is not None and ordered_in_storage:
+        if self._optional.list_items_page and ordered_in_storage:
             return self._stored_page(category_id, tag_id, enabled, offset, limit)
-        if self._item_ids is not None and category_id is not None and recursive:
+        if self._optional.list_placed_item_ids and category_id is not None and recursive:
             page = _page(self._recursive_ids(category_id, tag_id, enabled), offset, limit)
             kept = self._kept_rows_of_page(page, enabled) if page else {}
             return tuple(kept[item_id] for item_id in page if item_id in kept)
@@ -450,9 +443,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         that :meth:`list` leaves out.
 
         Without ``external_ids``, the method counts the listing when the cache holds it. Otherwise a
-        repository that implements ``TaxomeshCountRepositoryBase``, as each of the three that
+        repository that has the optional member ``count_items``, as each of the three that
         taxomesh ships does, counts the rows, and the cache keeps the number. For a recursive count,
-        a repository that implements ``TaxomeshItemIdsRepositoryBase``, such as ``DjangoRepository``,
+        a repository that has ``list_placed_item_ids``, such as ``DjangoRepository``,
         reads the identifiers of the listing, as a page of it does. On any other repository, the
         method reads the listing.
 
@@ -493,25 +486,23 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         if not isinstance(held, Miss):
             return len(held)
         if recursive and category_id is not None:
-            if self._item_ids is not None:
+            if self._optional.list_placed_item_ids:
                 return len(self._recursive_ids(category_id, tag_id, enabled))
-        elif self._counts is not None:
+        elif self._optional.count_items:
             return self._stored_count(category_id, tag_id, enabled)
         return len(self._listing(category_id, recursive, tag_id, enabled))
 
     @memoize
     def _stored_count(self, category_id: UUID | None, tag_id: UUID | None, enabled: bool | None, /) -> int:
-        """The cached count through the extension of the port, after the check of each filter.
+        """The cached count through the optional member of the port, after the check of each filter.
 
-        :meth:`count` calls this method only when the repository implements the extension.
+        :meth:`count` calls this method only when the repository has the member.
         """
-        counts = self._counts
-        assert counts is not None  # count() checked it
         if category_id is not None:
             self._service.categories[category_id]
         if tag_id is not None:
             self._service.tags[tag_id]
-        return counts.count_items(category_id=category_id, tag_id=tag_id, enabled=enabled)
+        return self._optional.repository.count_items(category_id=category_id, tag_id=tag_id, enabled=enabled)
 
     @staticmethod
     def _checked_filters(
@@ -558,34 +549,32 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         limit: int | None,
         /,
     ) -> Sequence[Item]:
-        """The cached read of one page through the extension of the port, after the check of each filter.
+        """The cached read of one page through the optional member of the port, after the check of each filter.
 
-        :meth:`list` calls this method only when the repository implements the extension. The method
-        reads ``_paged`` itself rather than take the repository as an argument: the cache keys an entry
+        :meth:`list` calls this method only when the repository has the member. The method
+        reads the repository itself rather than take it as an argument: the cache keys an entry
         by the arguments, and a repository need not be hashable.
         """
-        pages = self._paged
-        assert pages is not None  # list() checked it
         if category_id is not None:
             self._service.categories[category_id]
         if tag_id is not None:
             self._service.tags[tag_id]
         return tuple(
-            pages.list_items_page(category_id=category_id, tag_id=tag_id, enabled=enabled, offset=offset, limit=limit)
+            self._optional.repository.list_items_page(
+                category_id=category_id, tag_id=tag_id, enabled=enabled, offset=offset, limit=limit
+            )
         )
 
     @memoize
     def _recursive_ids(self, category_id: UUID, tag_id: UUID | None, enabled: bool | None, /) -> Sequence[UUID]:
         """The cached identifiers of the recursive listing, ordered by storage, after the check of each filter.
 
-        :meth:`list` calls this method only when the repository implements the extension. The page is
+        :meth:`list` calls this method only when the repository has the member. The page is
         not cached beside them: an entry made from cached identifiers would outlive ``cache_ttl``.
         """
-        storage = self._item_ids
-        assert storage is not None  # list() checked it
         self._service.categories[category_id]
         tagged = None if tag_id is None else set(self._tagged_item_ids(tag_id))
-        ordered = storage.list_placed_item_ids(self._subtree(category_id), enabled=enabled)
+        ordered = self._optional.repository.list_placed_item_ids(self._subtree(category_id), enabled=enabled)
         return tuple(ordered) if tagged is None else tuple(item_id for item_id in ordered if item_id in tagged)
 
     @memoize
@@ -905,11 +894,11 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         placed stores no second placement. A given ``sort_index`` updates the position of that
         placement.
 
-        With no ``sort_index``, a repository that implements ``TaxomeshLastLinkRepositoryBase``,
-        such as ``DjangoRepository``, finds the last placement in storage. On any other repository,
-        the method reads the category's placements to find the last one, so its cost grows with the
-        number of items in the category. There, to load many items into one category, pass their
-        positions.
+        With no ``sort_index``, a repository that has the optional member
+        ``find_last_item_parent_link``, such as ``DjangoRepository``, finds the last placement in
+        storage. On any other repository, the method reads the category's placements to find the last
+        one, so its cost grows with the number of items in the category. There, to load many items
+        into one category, pass their positions.
 
         Args:
             item: The item to place, or its identifier.
@@ -952,12 +941,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         They are the item's own placement there or, when it has none, the last one. On a repository
         that does not find the last placement in storage, they are all the placements of the category.
         """
-        if self._last_links is None:
+        if not self._optional.find_last_item_parent_link:
             return self._repo.list_item_parent_links(category_ids=[category_id])
         own = self._repo.list_item_parent_links(item_ids=[item_id], category_ids=[category_id])
         if own:
             return own
-        last = self._last_links.find_last_item_parent_link(category_id)
+        last = self._optional.repository.find_last_item_parent_link(category_id)
         return () if last is None else (last,)
 
     def remove_from(self, item: ItemRef, category: CategoryRef) -> None:
@@ -1052,11 +1041,11 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
 
         The caller calls it inside its block. With no link, the method does not call the repository.
         """
-        if self._batch is None:
+        if not self._optional.save_item_parent_links:
             for link in links:
                 self._repo.save_item_parent_link(link)
         elif links:
-            self._batch.save_item_parent_links(links)
+            self._optional.repository.save_item_parent_links(links)
 
     def _position_before(
         self, before_id: UUID, item_id: UUID, category_id: UUID, siblings: Sequence[ItemParentLink]

@@ -1334,7 +1334,7 @@ class DjangoRepository:
         )
 
     # ------------------------------------------------------------------
-    # Pages: TaxomeshPagedRepositoryBase
+    # Pages: optional members of the port
     # ------------------------------------------------------------------
 
     def list_items_page(
@@ -1442,7 +1442,7 @@ class DjangoRepository:
             return _CATEGORIES.read(categories.order_by("name", "category_id")[cut])
 
     # ------------------------------------------------------------------
-    # Ordered item identifiers: TaxomeshItemIdsRepositoryBase
+    # Ordered item identifiers: optional members of the port
     # ------------------------------------------------------------------
 
     def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> list[UUID]:
@@ -1476,7 +1476,7 @@ class DjangoRepository:
         return list(dict.fromkeys(item_id for cid in category_ids for item_id in placed.get(cid, ())))
 
     # ------------------------------------------------------------------
-    # The last link: TaxomeshLastLinkRepositoryBase
+    # The last link: optional members of the port
     # ------------------------------------------------------------------
 
     def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
@@ -1512,7 +1512,7 @@ class DjangoRepository:
         return None if last is None else _row(CategoryParentLink, last)
 
     # ------------------------------------------------------------------
-    # The counts: TaxomeshCountRepositoryBase
+    # The counts: optional members of the port
     # ------------------------------------------------------------------
 
     def count_items(
@@ -1589,7 +1589,7 @@ class DjangoRepository:
             return self._tags.count()
 
     # ------------------------------------------------------------------
-    # Categories by name: TaxomeshCategoryNameRepositoryBase
+    # Categories by name: optional members of the port
     # ------------------------------------------------------------------
 
     def list_categories_named(self, name: str) -> list[Category]:

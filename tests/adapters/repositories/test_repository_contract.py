@@ -13,7 +13,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol, TypeGuard
 from uuid import UUID
 
 import pytest
@@ -28,16 +28,17 @@ from taxomesh.domain.models import (
     Tag,
 )
 from taxomesh.exceptions import TaxomeshExternalIdConflictError
-from taxomesh.ports.repository import (
-    TaxomeshBatchRepositoryBase,
-    TaxomeshCategoryNameRepositoryBase,
-    TaxomeshCountRepositoryBase,
-    TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshPagedRepositoryBase,
-    TaxomeshRepositoryBase,
-)
+from taxomesh.ports.repository import TaxomeshOptionalRepositoryBase, TaxomeshRepositoryBase
 from tests.service.conftest import BACKEND_PARAMS, DJANGO_PARAM, _build_repository
+
+
+class _FullRepository(TaxomeshRepositoryBase, TaxomeshOptionalRepositoryBase, Protocol):
+    """The port and its optional members, to type a repository in a test that calls both."""
+
+
+def _has(repo: TaxomeshRepositoryBase, *members: str) -> TypeGuard[_FullRepository]:
+    """Return whether the repository has each of these optional members, as the service asks."""
+    return all(callable(getattr(repo, member, None)) for member in members)
 
 
 @pytest.fixture(params=BACKEND_PARAMS)
@@ -974,10 +975,10 @@ class TestInTransaction:
 
 
 # ---------------------------------------------------------------------------
-# The optional extension: TaxomeshPagedRepositoryBase
+# The optional members that read a page
 # ---------------------------------------------------------------------------
 
-# The backends that implement the extension. ``test_the_backends_that_implement_the_extension``
+# The backends that have the page members. ``test_the_backends_that_read_pages``
 # fails when another backend starts to implement it, so that it is added here.
 PAGED_BACKEND_PARAMS = (DJANGO_PARAM,)
 
@@ -985,13 +986,13 @@ PAGED_BACKEND_PARAMS = (DJANGO_PARAM,)
 HUGE = (2**63 - 1, 2**63, 2**70)
 
 
-def test_the_backends_that_implement_the_extension(repo: TaxomeshRepositoryBase) -> None:
-    assert isinstance(repo, TaxomeshPagedRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
+def test_the_backends_that_read_pages(repo: TaxomeshRepositoryBase) -> None:
+    assert _has(repo, "list_items_page", "list_categories_page") is (type(repo).__name__ == "DjangoRepository")
 
 
-def _pages(repo: TaxomeshRepositoryBase) -> TaxomeshPagedRepositoryBase:
-    """Return the repository as the extension that it implements."""
-    assert isinstance(repo, TaxomeshPagedRepositoryBase)
+def _pages(repo: TaxomeshRepositoryBase) -> _FullRepository:
+    """Return the repository typed with the optional members that it has."""
+    assert _has(repo, "list_items_page", "list_categories_page")
     return repo
 
 
@@ -1054,7 +1055,7 @@ class TestPagedListings:
 
     @pytest.fixture(params=PAGED_BACKEND_PARAMS)
     def paged_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
-        """A repository that implements the extension, with ties, disabled rows and the implicit root."""
+        """A repository that has the members, with ties, disabled rows and the implicit root."""
         repo: TaxomeshRepositoryBase = _build_repository(request, tmp_path)
         self.fill(repo)
         return repo
@@ -1198,19 +1199,19 @@ class TestPagedListings:
 
 
 # ---------------------------------------------------------------------------
-# The optional extension: TaxomeshItemIdsRepositoryBase
+# The optional member that orders item identifiers
 # ---------------------------------------------------------------------------
 
 
-def test_the_backends_that_implement_the_identifier_extension(repo: TaxomeshRepositoryBase) -> None:
-    assert isinstance(repo, TaxomeshItemIdsRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
+def test_the_backends_that_order_item_identifiers(repo: TaxomeshRepositoryBase) -> None:
+    assert _has(repo, "list_placed_item_ids") is (type(repo).__name__ == "DjangoRepository")
 
 
 class TestPlacedItemIds:
     """``list_placed_item_ids`` orders items by the place of their category, then by placement, each item once."""
 
     @pytest.fixture(params=PAGED_BACKEND_PARAMS)
-    def ids_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshItemIdsRepositoryBase:
+    def ids_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> _FullRepository:
         """Three categories with ties, a disabled item (104) and an item (101) placed in each category."""
         repo: TaxomeshRepositoryBase = _build_repository(request, tmp_path)
         _store_categories(repo, 1, 2, 3)
@@ -1229,7 +1230,7 @@ class TestPlacedItemIds:
             repo.save_item_parent_link(
                 ItemParentLink(item_id=_uuid(item), category_id=_uuid(category), sort_index=sort_index)
             )
-        assert isinstance(repo, TaxomeshItemIdsRepositoryBase)
+        assert _has(repo, "list_placed_item_ids")
         return repo
 
     @pytest.mark.parametrize(
@@ -1247,7 +1248,7 @@ class TestPlacedItemIds:
     )
     def test_the_identifiers_and_their_order(
         self,
-        ids_repo: TaxomeshItemIdsRepositoryBase,
+        ids_repo: _FullRepository,
         categories: tuple[int, ...],
         enabled: bool | None,
         expected: tuple[int, ...],
@@ -1255,18 +1256,20 @@ class TestPlacedItemIds:
         answer = ids_repo.list_placed_item_ids([_uuid(n) for n in categories], enabled=enabled)
         assert list(answer) == [_uuid(n) for n in expected]
 
-    def test_enabled_is_true_by_default(self, ids_repo: TaxomeshItemIdsRepositoryBase) -> None:
+    def test_enabled_is_true_by_default(self, ids_repo: _FullRepository) -> None:
         assert _uuid(104) not in ids_repo.list_placed_item_ids([_uuid(1)])
 
 
 # ---------------------------------------------------------------------------
-# The optional extension: TaxomeshBatchRepositoryBase
+# The optional members that store many links
 # ---------------------------------------------------------------------------
 
 
-def test_the_backends_that_implement_the_batch_extension(repo: TaxomeshRepositoryBase) -> None:
+def test_the_backends_that_store_links_in_batches(repo: TaxomeshRepositoryBase) -> None:
     """The three shipped backends implement it, and the in-memory test double does not."""
-    assert isinstance(repo, TaxomeshBatchRepositoryBase) is (type(repo).__name__ != "InMemoryRepository")
+    assert _has(repo, "save_item_parent_links", "save_category_parent_links") is (
+        type(repo).__name__ != "InMemoryRepository"
+    )
 
 
 class TestBatchLinks:
@@ -1285,9 +1288,9 @@ class TestBatchLinks:
         return repo
 
     @staticmethod
-    def _batch(repo: TaxomeshRepositoryBase) -> TaxomeshBatchRepositoryBase:
-        """Return the repository as the extension that it implements."""
-        assert isinstance(repo, TaxomeshBatchRepositoryBase)
+    def _batch(repo: TaxomeshRepositoryBase) -> _FullRepository:
+        """Return the repository typed with the optional members that it has."""
+        assert _has(repo, "save_item_parent_links", "save_category_parent_links")
         return repo
 
     @staticmethod
@@ -1339,15 +1342,17 @@ class TestBatchLinks:
 
 
 # ---------------------------------------------------------------------------
-# The optional extension: TaxomeshLastLinkRepositoryBase
+# The optional members that find the last link
 # ---------------------------------------------------------------------------
 
-# The backends that implement the extension, as ``PAGED_BACKEND_PARAMS`` is for the pages.
+# The backends that have the members, as ``PAGED_BACKEND_PARAMS`` is for the pages.
 LAST_LINK_BACKEND_PARAMS = (DJANGO_PARAM,)
 
 
 def test_the_backends_that_find_the_last_link(repo: TaxomeshRepositoryBase) -> None:
-    assert isinstance(repo, TaxomeshLastLinkRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
+    assert _has(repo, "find_last_item_parent_link", "find_last_category_parent_link") is (
+        type(repo).__name__ == "DjangoRepository"
+    )
 
 
 class TestLastPlacement:
@@ -1358,7 +1363,7 @@ class TestLastPlacement:
 
     @pytest.fixture(params=LAST_LINK_BACKEND_PARAMS)
     def last_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
-        """A repository that implements the extension, with two categories and four items, none placed."""
+        """A repository that has the members, with two categories and four items, none placed."""
         repo = _build_repository(request, tmp_path)
         for n in (1, 2):
             repo.save_category(_category(n))
@@ -1367,7 +1372,7 @@ class TestLastPlacement:
         return repo
 
     def _last(self, repo: TaxomeshRepositoryBase, category_id: UUID) -> ItemParentLink | None:
-        assert isinstance(repo, TaxomeshLastLinkRepositoryBase)
+        assert _has(repo, "find_last_item_parent_link", "find_last_category_parent_link")
         return repo.find_last_item_parent_link(category_id)
 
     def _place(self, repo: TaxomeshRepositoryBase, category_id: UUID, *sort_indexes: int) -> None:
@@ -1424,14 +1429,14 @@ class TestLastParentLink:
 
     @pytest.fixture(params=LAST_LINK_BACKEND_PARAMS)
     def last_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
-        """A repository that implements the extension, with two parents and three categories, none linked."""
+        """A repository that has the members, with two parents and three categories, none linked."""
         repo = _build_repository(request, tmp_path)
         for n in (1, 2, 11, 12, 13):
             repo.save_category(_category(n))
         return repo
 
     def _last(self, repo: TaxomeshRepositoryBase, parent_id: UUID) -> CategoryParentLink | None:
-        assert isinstance(repo, TaxomeshLastLinkRepositoryBase)
+        assert _has(repo, "find_last_item_parent_link", "find_last_category_parent_link")
         return repo.find_last_category_parent_link(parent_id)
 
     def _link(self, repo: TaxomeshRepositoryBase, parent_id: UUID, *sort_indexes: int) -> list[CategoryParentLink]:
@@ -1465,26 +1470,26 @@ class TestLastParentLink:
 
 
 # ---------------------------------------------------------------------------
-# The optional extension: TaxomeshCategoryNameRepositoryBase
+# The optional member that finds categories by name
 # ---------------------------------------------------------------------------
 
 CATEGORY_NAME_BACKEND_PARAMS = (DJANGO_PARAM,)
 
 
 def test_the_backends_that_find_categories_by_name(repo: TaxomeshRepositoryBase) -> None:
-    assert isinstance(repo, TaxomeshCategoryNameRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
+    assert _has(repo, "list_categories_named") is (type(repo).__name__ == "DjangoRepository")
 
 
 @pytest.fixture(params=CATEGORY_NAME_BACKEND_PARAMS)
 def named_repo(request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
-    """A repository that implements the extension."""
+    """A repository that has the members."""
     return _build_repository(request, tmp_path)
 
 
 def test_the_categories_of_a_name(named_repo: TaxomeshRepositoryBase) -> None:
     """Every category of the name comes, disabled ones and the implicit root included, by identifier."""
     repo = named_repo
-    assert isinstance(repo, TaxomeshCategoryNameRepositoryBase)
+    assert _has(repo, "list_categories_named")
     rows = [
         repo.save_category(Category(category_id=_uuid(n), name=name, enabled=enabled))
         for n, name, enabled in (
@@ -1501,13 +1506,13 @@ def test_the_categories_of_a_name(named_repo: TaxomeshRepositoryBase) -> None:
 
 
 # ---------------------------------------------------------------------------
-# The optional extension: TaxomeshCountRepositoryBase
+# The optional members that count rows
 # ---------------------------------------------------------------------------
 
 
 def test_the_backends_that_implement_the_counts(repo: TaxomeshRepositoryBase) -> None:
     """The three shipped backends implement it, and the in-memory test double does not."""
-    assert isinstance(repo, TaxomeshCountRepositoryBase) is (type(repo).__name__ != "InMemoryRepository")
+    assert _has(repo, "count_items", "count_categories", "count_tags") is (type(repo).__name__ != "InMemoryRepository")
 
 
 class TestCounts:
@@ -1529,7 +1534,7 @@ class TestCounts:
     def test_items(
         self, stored: TaxomeshRepositoryBase, category_id: UUID | None, tag_id: UUID | None, enabled: bool | None
     ) -> None:
-        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        assert _has(stored, "count_items", "count_categories", "count_tags")
         counted = stored.count_items(category_id=category_id, tag_id=tag_id, enabled=enabled)
         assert type(counted) is int
         assert counted == len(_items_reference(stored, category_id=category_id, tag_id=tag_id, enabled=enabled))
@@ -1542,7 +1547,7 @@ class TestCounts:
     def test_categories(
         self, stored: TaxomeshRepositoryBase, parent_id: UUID | None, item_id: UUID | None, enabled: bool | None
     ) -> None:
-        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        assert _has(stored, "count_items", "count_categories", "count_tags")
         counted = stored.count_categories(parent_category_id=parent_id, item_id=item_id, enabled=enabled)
         assert type(counted) is int
         assert counted == len(
@@ -1550,17 +1555,17 @@ class TestCounts:
         )
 
     def test_both_filters_of_the_categories_are_refused(self, stored: TaxomeshRepositoryBase) -> None:
-        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        assert _has(stored, "count_items", "count_categories", "count_tags")
         with pytest.raises(ValueError, match="not both"):
             stored.count_categories(parent_category_id=self.STORE.PARENT, item_id=self.STORE.ITEM)
 
     def test_the_defaults_keep_the_enabled_rows(self, stored: TaxomeshRepositoryBase) -> None:
-        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        assert _has(stored, "count_items", "count_categories", "count_tags")
         assert stored.count_items() == stored.count_items(enabled=True) == 5
         assert stored.count_categories() == stored.count_categories(enabled=True) == 6
 
     def test_tags(self, stored: TaxomeshRepositoryBase) -> None:
-        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        assert _has(stored, "count_items", "count_categories", "count_tags")
         assert stored.count_tags() == 1
         stored.save_tag(Tag(tag_id=_uuid(501), name="cold"))
         assert stored.count_tags() == 2
@@ -1570,5 +1575,5 @@ class TestCounts:
     def test_a_store_with_no_item(self, stored: TaxomeshRepositoryBase) -> None:
         for item in stored.list_items(enabled=None):
             stored.delete_item(item.item_id)
-        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        assert _has(stored, "count_items", "count_categories", "count_tags")
         assert stored.count_items(enabled=None) == stored.count_items(category_id=self.STORE.CATEGORY) == 0

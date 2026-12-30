@@ -1,6 +1,6 @@
 """On Django, a count and ``len()`` build no row, and make the same number of queries at any size.
 
-``DjangoRepository`` implements ``TaxomeshCountRepositoryBase``, so each count is one ``COUNT`` query
+``DjangoRepository`` has the optional counts of the port, so each count is one ``COUNT`` query
 after the lookup of its filters. The recursive item count reads the ordered identifiers of the
 listing, as a recursive page does.
 """

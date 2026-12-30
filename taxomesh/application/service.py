@@ -17,6 +17,7 @@ from taxomesh.application.collections.base import _require_enabled
 from taxomesh.application.collections.categories import CategoryCollection
 from taxomesh.application.collections.items import ItemCollection
 from taxomesh.application.collections.tags import TagCollection
+from taxomesh.application.optional_members import OptionalMembers
 from taxomesh.application.search import SearchCorpus
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.dag import collect_subtree
@@ -25,7 +26,7 @@ from taxomesh.domain.info import TaxomeshInfo
 from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink
 from taxomesh.domain.refs import CategoryRef, category_id_of
 from taxomesh.exceptions import TaxomeshValidationError
-from taxomesh.ports.repository import TaxomeshCategoryNameRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import TaxomeshRepositoryBase
 from taxomesh.utils.memoize import ReadCache, memoize
 
 __all__ = ["DEFAULT_CACHE_TTL", "TaxomeshService"]
@@ -131,6 +132,8 @@ class TaxomeshService:
 
             repository, self._config_name = resolve_repository(config_path)
         self._repo = repository
+        # Found once, here: the optional members of the port that this repository has.
+        self._optional = OptionalMembers(repository)
         self._root_id: UUID = self._ensure_root()
         # A read inside a transaction may see a write that a rollback takes back, so the cache
         # neither stores nor serves one: it asks the repository at each read.
@@ -142,10 +145,10 @@ class TaxomeshService:
         # collections, so a collection never reads a private attribute of the service, and a write
         # through any collection clears the one cache that they share.
         self.categories = CategoryCollection(
-            self, cache=self._cache, root_id=self._root_id, corpus=self._category_corpus
+            self, cache=self._cache, optional=self._optional, root_id=self._root_id, corpus=self._category_corpus
         )
-        self.items = ItemCollection(self, cache=self._cache, corpus=self._item_corpus)
-        self.tags = TagCollection(self, cache=self._cache)
+        self.items = ItemCollection(self, cache=self._cache, optional=self._optional, corpus=self._item_corpus)
+        self.tags = TagCollection(self, cache=self._cache, optional=self._optional)
 
     def __repr__(self) -> str:
         """Return the constructor call over this service's repository, as text.
@@ -190,7 +193,7 @@ class TaxomeshService:
 
         The method finds the implicit root by its reserved name. ``__init__`` calls the method once.
         On a store that holds the root, this is the one storage read that building a service makes.
-        A repository that implements ``TaxomeshCategoryNameRepositoryBase``, such as
+        A repository that has the optional member ``list_categories_named``, such as
         ``DjangoRepository``, reads the categories of that name. The port has no lookup by name, so
         on any other repository the method reads every category. A store that holds a second row of
         that name costs one more read: see :meth:`_find_root`.
@@ -223,8 +226,8 @@ class TaxomeshService:
         stores a second root beside a stored one.
         """
         found = (
-            self._repo.list_categories_named(ROOT_CATEGORY_NAME)
-            if isinstance(self._repo, TaxomeshCategoryNameRepositoryBase)
+            self._optional.repository.list_categories_named(ROOT_CATEGORY_NAME)
+            if self._optional.list_categories_named
             else self._repo.list_categories(enabled=None)
         )
         named = [cat.category_id for cat in found if cat.name == ROOT_CATEGORY_NAME]

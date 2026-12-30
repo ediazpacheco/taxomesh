@@ -73,12 +73,7 @@ _PUBLIC_EXPORTS: Final[Mapping[str, frozenset[str]]] = {
     "taxomesh.domain.info": frozenset({"RepositoryInfo", "TaxomeshInfo"}),
     "taxomesh.ports.repository": frozenset(
         {
-            "TaxomeshBatchRepositoryBase",
-            "TaxomeshCountRepositoryBase",
-            "TaxomeshCategoryNameRepositoryBase",
-            "TaxomeshItemIdsRepositoryBase",
-            "TaxomeshLastLinkRepositoryBase",
-            "TaxomeshPagedRepositoryBase",
+            "TaxomeshOptionalRepositoryBase",
             "TaxomeshRepositoryBase",
         }
     ),

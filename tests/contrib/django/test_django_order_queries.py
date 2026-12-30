@@ -1,7 +1,7 @@
 """A reorder or a move on Django runs a number of queries that does not grow with the links it orders.
 
 ``items.reorder``, ``items.move``, ``categories.reorder`` and ``categories.move`` store the links that
-they order through ``TaxomeshBatchRepositoryBase``. ``DjangoRepository`` stores a batch in one
+they order through the optional batch writes of the port. ``DjangoRepository`` stores a batch in one
 statement, or in as many as the database's limit on parameters needs.
 """
 

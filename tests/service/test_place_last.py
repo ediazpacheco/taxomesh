@@ -1,6 +1,7 @@
 """``items.place_in`` with no position puts an item last, and gives the same position on every backend.
 
-A backend that implements ``TaxomeshLastLinkRepositoryBase`` finds the last placement of a
+A backend that has the optional members ``find_last_item_parent_link`` and
+``find_last_category_parent_link`` finds the last placement of a
 category in storage. On any other backend, the service lists the placements of the category. The
 tests check that the two ways give the same position, and which reads each one makes.
 """
@@ -10,9 +11,9 @@ from uuid import UUID
 
 import pytest
 
-from taxomesh import TaxomeshLastLinkRepositoryBase, TaxomeshPagedRepositoryBase, TaxomeshService
+from taxomesh import TaxomeshService
 from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink
-from tests.service.conftest import CountedService, CountingRepository, InMemoryRepository
+from tests.service.conftest import OPTIONAL_MEMBERS, CountedService, CountingRepository, InMemoryRepository
 
 # The positions stored in a category, and the position that a new item gets after them.
 AFTER: Final[dict[str, tuple[tuple[int, ...], int]]] = {
@@ -73,11 +74,11 @@ def test_items_placed_in_one_block_follow_each_other(service: TaxomeshService) -
     assert positions == [5, 6, 7]
 
 
-def test_only_a_backend_without_the_extension_lists_the_category(counting_service: CountedService) -> None:
+def test_only_a_backend_that_does_not_find_the_last_link_lists_the_category(counting_service: CountedService) -> None:
     svc, reads = counting_service.service, counting_service.reads
     shelf, items = _shelf(svc, *range(6))
     new = svc.items.create("New")
-    extended = isinstance(reads, TaxomeshLastLinkRepositoryBase)
+    extended = hasattr(reads, "find_last_item_parent_link")
 
     counting_service.cold()
     svc.items.place_in(new, shelf)
@@ -118,10 +119,7 @@ class _LastLinkRepository(InMemoryRepository):
 
 @pytest.mark.parametrize(("stored", "expected"), AFTER.values(), ids=AFTER)
 def test_a_backend_may_implement_the_last_link_alone(stored: tuple[int, ...], expected: int) -> None:
-    repository = _LastLinkRepository()
-    assert isinstance(repository, TaxomeshLastLinkRepositoryBase)
-    assert not isinstance(repository, TaxomeshPagedRepositoryBase)
-    svc = TaxomeshService(repository=repository)
+    svc = TaxomeshService(repository=_LastLinkRepository())
     shelf, _ = _shelf(svc, *stored)
 
     assert svc.items.place_in(svc.items.create("New"), shelf).sort_index == expected
@@ -130,17 +128,15 @@ def test_a_backend_may_implement_the_last_link_alone(stored: tuple[int, ...], ex
     assert svc.categories.add_parent(svc.categories.create("New"), shelf).sort_index == expected
 
 
-@TaxomeshPagedRepositoryBase.register
-class _PagedOnly(CountingRepository):
-    """A backend that implements the port and the pages, as one written before the last placement was added."""
-
-
 @pytest.mark.django_db(transaction=True)
 def test_a_backend_that_only_reads_pages_keeps_reading_them() -> None:
     pytest.importorskip("django", reason="django not installed")
     from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: PLC0415
 
-    reads = _PagedOnly(DjangoRepository())
+    # The port and the pages, as a backend written before the last link was added.
+    reads = CountingRepository(
+        DjangoRepository(), hidden=OPTIONAL_MEMBERS - {"list_items_page", "list_categories_page"}
+    )
     svc = TaxomeshService(repository=reads)
     shelf, items = _shelf(svc, 0, 1, 2)
     reads.reset()

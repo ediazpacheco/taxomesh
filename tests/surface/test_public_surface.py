@@ -162,10 +162,10 @@ class TestSurfaceEnumeration:
     """The enumerator sees what it claims to see."""
 
     def test_covers_every_subject(self) -> None:
-        """The service, the port, its optional extensions and the three collections are all enumerated.
+        """The service, the port, the protocol of its optional members and the three collections are all enumerated.
 
         Widened from "both subjects" when the collections joined ``SUBJECTS``, and again when the
-        port's optional extensions did. A new public surface that the ledger does not watch is the
+        port's optional members did. A new public surface that the ledger does not watch is the
         one thing this file exists to prevent, so the set is stated exhaustively rather than as a
         minimum: adding another subject must fail here and be an explicit decision.
         """
@@ -174,12 +174,7 @@ class TestSurfaceEnumeration:
         assert names == {
             "TaxomeshService",
             "TaxomeshRepositoryBase",
-            "TaxomeshPagedRepositoryBase",
-            "TaxomeshItemIdsRepositoryBase",
-            "TaxomeshBatchRepositoryBase",
-            "TaxomeshLastLinkRepositoryBase",
-            "TaxomeshCountRepositoryBase",
-            "TaxomeshCategoryNameRepositoryBase",
+            "TaxomeshOptionalRepositoryBase",
             "CategoryCollection",
             "ItemCollection",
             "TagCollection",

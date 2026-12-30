@@ -94,11 +94,31 @@ backends.
   each such category to it. The file backends link them when they load a file that holds the root,
   or in the write that stores it, and Django's migrations `0011` and `0012` do it once.
 
-## Read a page in storage
+## Optional members
 
-A backend that can read one page of a listing in storage implements `TaxomeshPagedRepositoryBase`
-beside the port. The port does not require it, and `DjangoRepository` implements it. The docstring
-of each of its two members states the contract:
+A backend may also have any of the 11 members of `TaxomeshOptionalRepositoryBase`, each one without
+the others. The port does not require them. With a member, the service does that work in storage.
+Without it, the service does it through the port: it lists and slices, stores the links one at a
+time, or lists and counts, and gives the same result.
+
+| Members | The service uses them for | Shipped in |
+|---|---|---|
+| `list_items_page`, `list_categories_page` | A page of a listing whose order comes from storage | Django |
+| `list_placed_item_ids` | A page, or the count, of `items.list(category=…, recursive=True)` | Django |
+| `save_item_parent_links`, `save_category_parent_links` | The links that `reorder` and `move` store | Django, YAML, JSON |
+| `find_last_item_parent_link`, `find_last_category_parent_link` | A new link with no `sort_index` | Django |
+| `count_items`, `count_categories`, `count_tags` | `count` and `len()` | Django, YAML, JSON |
+| `list_categories_named` | The implicit root, when a service is built | Django |
+
+The service looks for each member by its name, once, when it is built. A callable attribute of that
+name is the member, so a class that gives it through `__getattr__` needs no `register`. The docstring
+of each member states its contract. `TaxomeshOptionalRepositoryBase` is a `typing.Protocol` that a
+type checker reads: `isinstance` does not accept it.
+
+### Read a page in storage
+
+A backend that can read one page of a listing in storage has `list_items_page`,
+`list_categories_page` or both:
 
 | Member | Rows and order |
 |---|---|
@@ -114,79 +134,59 @@ of each of its two members states the contract:
   entity, is empty.
 - The service calls a member only for a page of a listing whose order comes from storage. It makes
   the order of `items.list(category=…, recursive=True)` and of `items.list(tag=…)` without
-  `category` itself, so it calls no member of this extension for them.
-- The service checks with `isinstance`, once. A class that gives the members through `__getattr__`
-  passes itself to `TaxomeshPagedRepositoryBase.register`.
+  `category` itself, so it calls neither member for them.
 
-A second extension, `TaxomeshItemIdsRepositoryBase`, serves a page of
-`items.list(category=…, recursive=True)`. A backend may implement either extension without the other.
-It has one member, `list_placed_item_ids(category_ids, *, enabled=True)`. The member returns the
-identifiers of the items placed in the categories: in the order of `category_ids`, then by the sort
-index of the placement, then identifier. An item placed twice comes once, at its first placement, and
-`enabled` applies. The service gives it the categories in walk order, cuts the page from the answer
-and reads the rows of that page. Without it, the service reads the full listing and slices it.
-`DjangoRepository` implements it.
+`list_placed_item_ids(category_ids, *, enabled=True)` serves a page of
+`items.list(category=…, recursive=True)`. It returns the identifiers of the items placed in the
+categories: in the order of `category_ids`, then by the sort index of the placement, then identifier.
+An item placed twice comes once, at its first placement, and `enabled` applies. The service gives it
+the categories in walk order, cuts the page from the answer and reads the rows of that page. Without
+it, the service reads the full listing and slices it.
 
-YAML and JSON implement neither: their store is in memory, so a page costs what the full listing
+YAML and JSON have none of the three: their store is in memory, so a page costs what the full listing
 costs.
 
-## Store many links in one write
+### Store many links in one write
 
-A backend that can store many links in one write implements `TaxomeshBatchRepositoryBase` beside the
-port. The port does not require it, and the three shipped repositories implement it. The docstring of
-each of its two members, `save_item_parent_links(links)` and `save_category_parent_links(links)`,
-states the contract:
+A backend that can store many links in one write has `save_item_parent_links(links)`,
+`save_category_parent_links(links)` or both:
 
 - A member stores each link as `save_item_parent_link` or `save_category_parent_link` does. Of two
   links with the same two ends, it stores the last. It stores all the links or none.
-- The service calls a member from `reorder` and `move`, inside `atomic()`. Without the extension, it
-  stores the links one at a time, with the same result.
-- The service checks with `isinstance`, once. A class that gives the members through `__getattr__`
-  passes itself to `TaxomeshBatchRepositoryBase.register`.
+- The service calls a member from `reorder` and `move`, inside `atomic()`. Without the member, it
+  stores the links of that kind one at a time, with the same result.
 
 On Django, a batch is one statement, or as many as the database's limit on parameters needs. A file
 backend writes its file once for a batch.
 
-## Find the last link in storage
+### Find the last link in storage
 
 A new placement or parent link with no `sort_index` goes after the last one. A backend that can find
-that link in storage implements `TaxomeshLastLinkRepositoryBase` beside the port. The port does
-not require it, and `DjangoRepository` implements it.
+that link in storage has one of these members, or both.
 
 `find_last_item_parent_link(category_id)` returns the placement of the category with the largest
 `sort_index`, any one of them on a tie, or `None` when there is none.
 `find_last_category_parent_link(parent_category_id)` does the same for the children of a parent. The
 service calls them inside `atomic()`, so they must see the writes of the block.
 
-On a backend without it, YAML and JSON included, the service lists the links of the category and
-gives the same position. A class that gives the members through `__getattr__` passes itself to
-`TaxomeshLastLinkRepositoryBase.register`.
-
-## Count rows in storage
+### Count rows in storage
 
 Without a filter by external id, `svc.items.count` and `svc.categories.count` need a number and no
-row. A backend that can count implements `TaxomeshCountRepositoryBase` beside the port. The port does
-not require it, and the three shipped repositories implement it, each in its own way: Django runs one
-`COUNT` query, and a file backend counts what it holds in memory. The docstring of each of its three
-members, `count_items`, `count_categories` and `count_tags`, states the contract:
+row. A backend that can count has `count_items`, `count_categories` or `count_tags`. The three shipped
+repositories have the three, each in its own way: Django runs one `COUNT` query, and a file backend
+counts what it holds in memory.
 
 - A count is the number of rows that the listing with the same filters returns. `count_categories`
   never counts the implicit root.
 - The service checks that a filter names a stored entity before the call.
 - `len()` of a collection calls a member with `enabled=None`. The recursive item count calls none: it
-  uses `TaxomeshItemIdsRepositoryBase` when the backend has it, and the listing when it does not.
+  uses `list_placed_item_ids` when the backend has it, and the listing when it does not.
 
-On a backend without it, the service lists the rows and counts them, with the same result. A class
-that gives the members through `__getattr__` passes itself to `TaxomeshCountRepositoryBase.register`.
-
-## Find a category by name
+### Find a category by name
 
 A service finds the implicit root by its reserved name, once, when it is built. A backend that can
-look up a name implements `TaxomeshCategoryNameRepositoryBase` beside the port, with one member,
-`list_categories_named(name)`. It returns the categories of that name, enabled or not, by
-identifier. It may also return a name that matches only when case is ignored: the service compares the
-names again. The port does not require it, and `DjangoRepository` implements it. On any other backend,
-the service lists every category. A class that gives the member through `__getattr__` passes itself to
-`TaxomeshCategoryNameRepositoryBase.register`.
+look up a name has `list_categories_named(name)`. It returns the categories of that name, enabled or
+not, by identifier. It may also return a name that matches only when case is ignored: the service
+compares the names again. On a backend without it, the service lists every category.
 
 ← [Back to README](../README.md)

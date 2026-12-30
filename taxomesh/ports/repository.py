@@ -5,16 +5,9 @@ compatible signatures, is a repository. It does not need to inherit from the por
 mypy checks that a class has the members of the port. ``TaxomeshService`` checks, with
 ``isinstance``, that the repository it is given has them.
 
-Six more ``Protocol`` classes are optional extensions of the port. A backend implements any of them
-beside the port. The port requires none, and none requires another:
-
-- ``TaxomeshPagedRepositoryBase``, when the backend can read one page of a listing in storage.
-- ``TaxomeshItemIdsRepositoryBase``, when it can order the identifiers of the items placed in many
-  categories.
-- ``TaxomeshBatchRepositoryBase``, when it can store many links in one write.
-- ``TaxomeshLastLinkRepositoryBase``, when it can find the last item or child of a category in storage.
-- ``TaxomeshCountRepositoryBase``, when it can count rows without listing them.
-- ``TaxomeshCategoryNameRepositoryBase``, when it can find the categories of one name in storage.
+``TaxomeshOptionalRepositoryBase`` is a second ``Protocol``, which declares the optional members of
+the port. A backend implements any of them beside the port, one by one. The service looks for each
+by its name, and reads or writes through the members of the port when the backend lacks it.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -933,27 +926,44 @@ class TaxomeshRepositoryBase(Protocol):
         ...
 
 
-@runtime_checkable
-class TaxomeshPagedRepositoryBase(Protocol):
-    """The optional members that read one page of a listing in storage.
+class TaxomeshOptionalRepositoryBase(Protocol):
+    """The optional members of the port: what a backend may do in storage for the service.
 
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
+    A backend implements any of the members below beside ``TaxomeshRepositoryBase``, one by one. The
+    port requires none of them, and none requires another. ``DjangoRepository`` implements them all.
+    ``YamlRepository`` and ``JsonRepository`` implement the two that store many links and the three
+    counts: their store is in memory, so the others would save them nothing.
 
-    The service checks the repository with ``isinstance`` once, when it builds its collections. It
-    calls a member below only for a call that gives a page, ``limit`` or ``offset``, and only for a
-    listing whose order comes from storage. The recursive item listing and the item listing filtered
-    by a tag alone have an order that the service makes, so the service never calls a member for
-    them. A page of the recursive listing uses ``TaxomeshItemIdsRepositoryBase`` when the repository
-    has it. For every other page that no extension serves, the service reads the full listing and
-    slices it.
+    ``TaxomeshService`` looks for each member once, when it is built. A repository has a member when
+    it has a callable attribute of that name, so a member that ``__getattr__`` gives counts, and no
+    class needs ``register`` for it. The service then calls a member that the repository has, and
+    reads or writes through the port when it lacks it, with the same result:
 
-    The service checks that each filter names a stored entity before the call. It passes only an
-    ``offset`` that is an ``int`` of at least 0, and a ``limit`` that is ``None`` or an ``int`` of at
-    least 1.
+    - ``list_items_page`` and ``list_categories_page`` read one page, ``limit`` or ``offset``, of a
+      listing whose order comes from storage. Without one, the service reads the full listing and
+      slices it. The recursive item listing and the item listing filtered by a tag alone have an
+      order that the service makes, so the service never calls ``list_items_page`` for them.
+    - ``list_placed_item_ids`` orders the identifiers of a page, and of a count, of the recursive item
+      listing. Without it, the service reads the full listing.
+    - ``save_item_parent_links`` and ``save_category_parent_links`` store, in one call inside the
+      ``atomic()`` block, every link that a ``reorder`` or a ``move`` orders. Without one, the
+      service stores the links one at a time.
+    - ``find_last_item_parent_link`` and ``find_last_category_parent_link`` find the last link of a
+      category when a new link gets no position: in ``items.place_in`` and ``categories.add_parent``
+      given no ``sort_index``, and in every write that puts a category at the top level. Without
+      one, the service lists the links of the category.
+    - ``count_items``, ``count_categories`` and ``count_tags`` count rows for ``count`` given no
+      ``external_ids``, when the cache does not hold the listing, and for ``len()`` of a collection.
+      Without one, the service reads the rows and counts them.
+    - ``list_categories_named`` finds the implicit root by its reserved name when a service is built.
+      Without it, the service lists every category.
 
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards these members that way to ``TaxomeshPagedRepositoryBase.register``.
+    The service checks that each filter names a stored entity before it calls a member. It passes a
+    page only an ``offset`` that is an ``int`` of at least 0, and a ``limit`` that is ``None`` or an
+    ``int`` of at least 1.
+
+    The class is not for ``isinstance``, which would ask for all the members together. A backend
+    that implements them all may name the class in an annotation, and mypy then checks each signature.
     """
 
     def list_items_page(
@@ -1045,25 +1055,6 @@ class TaxomeshPagedRepositoryBase(Protocol):
         """
         ...
 
-
-@runtime_checkable
-class TaxomeshItemIdsRepositoryBase(Protocol):
-    """The optional member that orders the identifiers of the items placed in several categories.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``, with or without
-    ``TaxomeshPagedRepositoryBase``. ``DjangoRepository`` implements it.
-
-    The service checks the repository with ``isinstance`` once, when it builds its item collection.
-    It calls the member only for a page, ``limit`` or ``offset``, of the recursive item listing, and
-    for the count of that listing. The service walks the category graph and gives the member the
-    categories in walk order. For a page, it cuts the answer and reads the rows of that page. For a
-    count, it takes the length of the answer. On a backend without this extension, the service reads
-    the full listing.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards the member that way to ``TaxomeshItemIdsRepositoryBase.register``.
-    """
-
     def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]:
         """Return the identifiers of the items placed in these categories, each item once.
 
@@ -1084,25 +1075,6 @@ class TaxomeshItemIdsRepositoryBase(Protocol):
             TaxomeshRepositoryError: On storage failure.
         """
         ...
-
-
-@runtime_checkable
-class TaxomeshBatchRepositoryBase(Protocol):
-    """The optional members that store many links in one write.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``YamlRepository``, ``JsonRepository`` and
-    ``DjangoRepository`` implement it.
-
-    The service checks the repository with ``isinstance`` once, when it builds its collections. The
-    ``reorder`` and ``move`` members of ``svc.items`` and ``svc.categories`` then give a member below,
-    in one call inside their ``atomic()`` block, every link that they order. They make no call when
-    there is no link to store. On a backend without this extension, they store the links one at a
-    time, with ``save_item_parent_link`` or ``save_category_parent_link``.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards these members that way to ``TaxomeshBatchRepositoryBase.register``.
-    """
 
     def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
         """Store each placement as ``save_item_parent_link`` does, all in one write.
@@ -1133,25 +1105,6 @@ class TaxomeshBatchRepositoryBase(Protocol):
             TaxomeshRepositoryError: On storage failure. Nothing is written.
         """
         ...
-
-
-@runtime_checkable
-class TaxomeshLastLinkRepositoryBase(Protocol):
-    """The optional members that find the last item, or the last child, of a category in storage.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
-
-    The service checks the repository with ``isinstance`` once, when it builds its collections. It
-    calls a member below when a new link gets no position: in ``items.place_in`` and
-    ``categories.add_parent`` given no ``sort_index``, and in every write that puts a category at the
-    top level. On a backend without this extension, the service lists the links of the category
-    instead, and gives the same position.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards these members that way to
-    ``TaxomeshLastLinkRepositoryBase.register``.
-    """
 
     def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
         """Return the placement of this category with the largest ``sort_index``, or ``None``.
@@ -1188,28 +1141,6 @@ class TaxomeshLastLinkRepositoryBase(Protocol):
         """
         ...
 
-
-@runtime_checkable
-class TaxomeshCountRepositoryBase(Protocol):
-    """The optional members that count stored rows without a listing.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``YamlRepository``, ``JsonRepository`` and
-    ``DjangoRepository`` implement it.
-
-    The service checks the repository with ``isinstance`` once, when it builds its collections.
-    ``svc.items.count`` and ``svc.categories.count`` call a member below when they are given no
-    ``external_ids`` and the cache does not hold the listing. The recursive item count is the
-    exception: it uses ``TaxomeshItemIdsRepositoryBase``, or the listing. ``len()`` of a collection
-    always calls a member. On a backend without this extension, the service reads the rows and counts
-    them.
-
-    The service checks that each filter names a stored entity before the call.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards these members that way to ``TaxomeshCountRepositoryBase.register``.
-    """
-
     def count_items(
         self, *, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True
     ) -> int:
@@ -1237,7 +1168,7 @@ class TaxomeshCountRepositoryBase(Protocol):
 
         The count never includes the implicit root. It is the ``Category`` named ``__root__`` that
         holds no parent link: every other category holds one. Leave it out by both, not by the name
-        alone, as ``TaxomeshPagedRepositoryBase.list_categories_page`` says.
+        alone, as ``list_categories_page`` says.
 
         The service never passes both filters. A backend may raise ``ValueError`` for that call.
 
@@ -1265,22 +1196,6 @@ class TaxomeshCountRepositoryBase(Protocol):
             TaxomeshRepositoryError: On storage failure.
         """
         ...
-
-
-@runtime_checkable
-class TaxomeshCategoryNameRepositoryBase(Protocol):
-    """The optional member that finds the categories of one name in storage.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
-
-    ``TaxomeshService`` calls the member when it is built, to find the implicit root by its reserved
-    name. On a backend without this extension, it lists every category instead.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards this member that way to
-    ``TaxomeshCategoryNameRepositoryBase.register``.
-    """
 
     def list_categories_named(self, name: str) -> Sequence[Category]:
         """Return the stored categories with this name, enabled or not, ordered by ``category_id``.

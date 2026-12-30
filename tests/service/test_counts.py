@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from taxomesh import TaxomeshCountRepositoryBase, TaxomeshItemIdsRepositoryBase, TaxomeshService
+from taxomesh import TaxomeshService
 from tests.service.conftest import CountedService
 from tests.service.test_external_ids_listings import CATEGORY_KEY_SEQUENCES, KEY_SEQUENCES, _categories, _items
 from tests.service.test_list_pages import FORMS, Form, _store
@@ -113,7 +113,7 @@ class TestTheReadsOfACount:
         filters = form.filters(_store(svc))
         collection = svc.items if form.collection == "items" else svc.categories
         recursive = "category" in filters and "recursive" in filters
-        in_storage = isinstance(reads, TaxomeshItemIdsRepositoryBase if recursive else TaxomeshCountRepositoryBase)
+        in_storage = hasattr(reads, "list_placed_item_ids" if recursive else "count_items")
 
         counting_service.cold()
         collection.count(**untyped(filters))
@@ -159,7 +159,7 @@ class TestTheReadsOfACount:
         page = svc.items.list(category=top, recursive=True, limit=3)
 
         assert (counted, len(page)) == (len(svc.items.list(category=top, recursive=True)), 3)
-        assert reads.count_of("list_placed_item_ids") == int(isinstance(reads, TaxomeshItemIdsRepositoryBase))
+        assert reads.count_of("list_placed_item_ids") == int(hasattr(reads, "list_placed_item_ids"))
 
     def test_len_reads_storage_on_every_call(self, counting_service: CountedService) -> None:
         svc, reads = counting_service.service, counting_service.reads
@@ -171,4 +171,4 @@ class TestTheReadsOfACount:
         ):
             reads.reset()
             assert len({len(collection) for _ in range(2)}) == 1
-            assert reads.calls == [count if isinstance(reads, TaxomeshCountRepositoryBase) else listing] * 2
+            assert reads.calls == [count if hasattr(reads, "count_items") else listing] * 2

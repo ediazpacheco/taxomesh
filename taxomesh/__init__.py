@@ -6,12 +6,8 @@ file, the Django ORM or a backend of your own.
 
 You place items in categories, tag them, and relate them to other items. A category has its own sort
 index under each parent, and an item under each category. A storage backend of your own implements
-``TaxomeshRepositoryBase``. It may also implement ``TaxomeshPagedRepositoryBase`` to read a page in storage,
-``TaxomeshItemIdsRepositoryBase`` to order the items of a recursive page there,
-``TaxomeshBatchRepositoryBase`` to store many links in one write,
-``TaxomeshLastLinkRepositoryBase`` to find the last item or child of a category in storage,
-``TaxomeshCountRepositoryBase`` to count rows without listing them, and
-``TaxomeshCategoryNameRepositoryBase`` to find the categories of one name in storage.
+``TaxomeshRepositoryBase``. It may also implement any of the optional members that
+``TaxomeshOptionalRepositoryBase`` declares, such as a page read or a count in storage.
 """
 
 import logging
@@ -48,15 +44,7 @@ from taxomesh.exceptions import (
     TaxomeshValidationError,
     TaxomeshVersionConflictError,
 )
-from taxomesh.ports.repository import (
-    TaxomeshBatchRepositoryBase,
-    TaxomeshCategoryNameRepositoryBase,
-    TaxomeshCountRepositoryBase,
-    TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshPagedRepositoryBase,
-    TaxomeshRepositoryBase,
-)
+from taxomesh.ports.repository import TaxomeshOptionalRepositoryBase, TaxomeshRepositoryBase
 
 __version__ = version("taxomesh")
 
@@ -96,14 +84,9 @@ __all__ = [
     "RelatedItems",
     "TaxomeshInfo",
     "RepositoryInfo",
-    # Repository port, and its optional extensions
+    # Repository port, and its optional members
     "TaxomeshRepositoryBase",
-    "TaxomeshPagedRepositoryBase",
-    "TaxomeshItemIdsRepositoryBase",
-    "TaxomeshBatchRepositoryBase",
-    "TaxomeshCategoryNameRepositoryBase",
-    "TaxomeshCountRepositoryBase",
-    "TaxomeshLastLinkRepositoryBase",
+    "TaxomeshOptionalRepositoryBase",
     # Public types
     "ExternalId",
     "UnsetType",

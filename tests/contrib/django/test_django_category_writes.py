@@ -1,8 +1,8 @@
 """On Django, a category write costs the same whatever the store holds beside the rows that it touches.
 
-``DjangoRepository`` implements ``TaxomeshLastLinkRepositoryBase``, so a write finds the last position
-under a parent, or at the top level, without the other links. It implements
-``TaxomeshCategoryNameRepositoryBase``, so a service finds the implicit root without the other
+``DjangoRepository`` has the optional members that find the last link, so a write finds the last position
+under a parent, or at the top level, without the other links. It has
+the optional member ``list_categories_named``, so a service finds the implicit root without the other
 categories.
 """
 

@@ -11,14 +11,8 @@ import pytest
 
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.models import Category, Item
-from taxomesh.ports.repository import (
-    TaxomeshCountRepositoryBase,
-    TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshPagedRepositoryBase,
-    TaxomeshRepositoryBase,
-)
-from tests.service.conftest import CountingRepository, InMemoryRepository
+from taxomesh.ports.repository import TaxomeshRepositoryBase
+from tests.service.conftest import OPTIONAL_MEMBERS, CountingRepository, InMemoryRepository
 
 
 def test_in_memory_repository_has_no_taxomesh_base_in_mro() -> None:
@@ -73,15 +67,10 @@ def test_service_delegates_place_in_to_backend() -> None:
 
 
 def test_in_memory_repository_implements_only_the_1_0_port() -> None:
-    """The test double has every member of the port, and none of its optional extensions."""
+    """The test double has every member of the port, and none of its optional members."""
     repo = InMemoryRepository()
     assert isinstance(repo, TaxomeshRepositoryBase)
-    assert not isinstance(repo, TaxomeshPagedRepositoryBase)
-    assert not isinstance(repo, TaxomeshItemIdsRepositoryBase)
-    assert not isinstance(repo, TaxomeshLastLinkRepositoryBase)
-    assert not isinstance(repo, TaxomeshCountRepositoryBase)
-    assert not hasattr(repo, "list_items_page")
-    assert not hasattr(repo, "list_categories_page")
+    assert not [name for name in OPTIONAL_MEMBERS if hasattr(repo, name)]
 
 
 def test_a_backend_of_the_1_0_port_is_a_repository_to_mypy_and_to_the_service() -> None:
@@ -90,11 +79,16 @@ def test_a_backend_of_the_1_0_port_is_a_repository_to_mypy_and_to_the_service() 
     assert TaxomeshService(repository=repository).repository is repository
 
 
-def test_a_counter_registered_only_with_the_port_is_not_the_extension() -> None:
-    """A class that forwards with ``__getattr__`` is the extension only when it registers with it."""
-    counter = CountingRepository(InMemoryRepository())
-    assert isinstance(counter, TaxomeshRepositoryBase)
-    assert not isinstance(counter, TaxomeshPagedRepositoryBase)
+def test_a_counter_has_the_optional_members_of_the_backend_that_it_wraps() -> None:
+    """A class that forwards with ``__getattr__`` registers with the port, and with nothing else."""
+    counter = CountingRepository(PagedOnlyRepository())
+    svc = TaxomeshService(repository=counter)
+    svc.items.create("One")
+    counter.reset()
+
+    assert svc.items.list(limit=1) == svc.items.list()[:1]
+    assert counter.count_of("list_items_page") == 1
+    assert not hasattr(CountingRepository(InMemoryRepository()), "list_items_page")
 
 
 def test_a_service_over_a_backend_of_the_1_0_port_reads_every_page() -> None:
@@ -127,7 +121,7 @@ def test_a_service_over_a_backend_of_the_1_0_port_reads_every_page() -> None:
 
 
 class PagedOnlyRepository(InMemoryRepository):
-    """A backend with the page extension and without the identifier one, as a backend for 1.1 is."""
+    """A backend that reads pages and does not order identifiers, as a backend for 1.1 is."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -159,7 +153,7 @@ class PagedOnlyRepository(InMemoryRepository):
 
 
 class ItemIdsOnlyRepository(InMemoryRepository):
-    """A backend with the identifier extension and without the page one."""
+    """A backend that orders identifiers and does not read pages."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -191,12 +185,10 @@ def _nested(svc: TaxomeshService) -> tuple[Category, Category]:
     return parent, child
 
 
-def test_a_backend_with_only_the_page_extension_keeps_it_and_slices_the_recursive_listing() -> None:
+def test_a_backend_that_only_reads_pages_keeps_them_and_slices_the_recursive_listing() -> None:
     repo = PagedOnlyRepository()
     svc = TaxomeshService(repository=repo)
     parent, _ = _nested(svc)
-    assert isinstance(repo, TaxomeshPagedRepositoryBase)
-    assert not isinstance(repo, TaxomeshItemIdsRepositoryBase)
 
     assert svc.items.list(limit=2, offset=1) == svc.items.list()[1:3]
     assert repo.pages == 1
@@ -205,12 +197,10 @@ def test_a_backend_with_only_the_page_extension_keeps_it_and_slices_the_recursiv
     assert svc.items.list(category=parent, recursive=True, limit=2, offset=1) == full[1:3]
 
 
-def test_a_backend_with_only_the_identifier_extension_orders_the_recursive_page() -> None:
+def test_a_backend_that_only_orders_identifiers_orders_the_recursive_page() -> None:
     repo = ItemIdsOnlyRepository()
     svc = TaxomeshService(repository=repo)
     parent, child = _nested(svc)
-    assert isinstance(repo, TaxomeshItemIdsRepositoryBase)
-    assert not isinstance(repo, TaxomeshPagedRepositoryBase)
 
     full = svc.items.list(category=parent, recursive=True)
     assert repo.asked == []  # a listing with no page does not call the member

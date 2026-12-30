@@ -6,7 +6,7 @@ from collections.abc import Collection, Mapping, Sized
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, get_protocol_members
 from uuid import UUID
 
 import pytest
@@ -32,14 +32,7 @@ from taxomesh.domain.models import (
     ItemTagLink,
     Tag,
 )
-from taxomesh.ports.repository import (
-    TaxomeshCategoryNameRepositoryBase,
-    TaxomeshCountRepositoryBase,
-    TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshPagedRepositoryBase,
-    TaxomeshRepositoryBase,
-)
+from taxomesh.ports.repository import TaxomeshOptionalRepositoryBase, TaxomeshRepositoryBase
 
 
 class InMemoryRepository:
@@ -489,6 +482,9 @@ class InMemoryRepository:
 # that instead.
 DJANGO_PARAM: Final = pytest.param("django", marks=pytest.mark.django_db(transaction=True))
 
+# The names of the optional members of the port.
+OPTIONAL_MEMBERS: Final = frozenset(get_protocol_members(TaxomeshOptionalRepositoryBase))
+
 # The four backends a parametrized fixture runs over.
 BACKEND_PARAMS: Final = ("in_memory", "json", "yaml", DJANGO_PARAM)
 
@@ -541,14 +537,18 @@ class CountingRepository:
     pass while measuring nothing. Configuration introspection needs no exclusion: the
     ``config_summary`` property and ``describe()`` carry no read prefix.
 
-    The service checks a repository with ``isinstance``, which does not see the members that
-    ``__getattr__`` gives, so the class is registered with the port.
+    The service checks the port with ``isinstance``, which does not see the members that
+    ``__getattr__`` gives, so the class is registered with the port. The service finds each optional
+    member by its name, so the counter has the optional members of the backend that it wraps. A test
+    that needs a backend with fewer of them names the ones to hide.
     """
 
     _READ_PREFIXES = ("get_", "list_", "find_", "map_", "count_")
 
-    def __init__(self, wrapped: TaxomeshRepositoryBase) -> None:
+    def __init__(self, wrapped: TaxomeshRepositoryBase, *, hidden: Collection[str] = ()) -> None:
+        assert set(hidden) <= OPTIONAL_MEMBERS
         self._wrapped = wrapped
+        self._hidden = frozenset(hidden)
         self.calls: list[str] = []
         self.rows: Counter[str] = Counter()
 
@@ -576,6 +576,8 @@ class CountingRepository:
         # `calls` (set in __init__) cannot recurse. Writes and `atomic()` fall through
         # untouched — they are not reads. `getattr` evaluates a property here, so
         # `config_summary` arrives as a plain str and the non-callable guard returns it.
+        if name in self._hidden:
+            raise AttributeError(name)
         attr = getattr(self._wrapped, name)
         if not callable(attr) or not name.startswith(self._READ_PREFIXES):
             return attr
@@ -589,35 +591,6 @@ class CountingRepository:
             return result
 
         return proxy
-
-
-@TaxomeshCountRepositoryBase.register
-class RowCountingRepository(CountingRepository):
-    """Count the reads of a backend that implements the counts, as the file backends do."""
-
-
-# The optional extensions of the port that only Django implements. A counter claims all of them or none.
-READ_EXTENSIONS: Final = (
-    TaxomeshPagedRepositoryBase,
-    TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshCategoryNameRepositoryBase,
-)
-
-
-@TaxomeshCategoryNameRepositoryBase.register
-@TaxomeshLastLinkRepositoryBase.register
-@TaxomeshItemIdsRepositoryBase.register
-@TaxomeshPagedRepositoryBase.register
-class ExtendedCountingRepository(RowCountingRepository):
-    """Count the reads of a backend that implements the extensions of the port for reads, as Django does.
-
-    ``isinstance`` does not see the members that ``__getattr__`` gives. Without this class, a
-    counter that wraps such a backend would not be one, and the service would read every page, the
-    last link of a parent and the implicit root through its fallbacks. Only a counter that wraps a backend
-    with the extensions may claim them, since the service calls their members on any repository
-    that is one.
-    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -642,14 +615,5 @@ def counting_service(request: pytest.FixtureRequest, tmp_path: Path) -> CountedS
     Parametrized exactly like :func:`service`, so a read-count assertion written once is
     asserted on all four backends.
     """
-    repository = _build_repository(request, tmp_path)
-    implemented = {isinstance(repository, extension) for extension in READ_EXTENSIONS}
-    assert len(implemented) == 1  # the counter claims all the extensions or none
-    counter: CountingRepository
-    if implemented == {True}:
-        counter = ExtendedCountingRepository(repository)
-    elif isinstance(repository, TaxomeshCountRepositoryBase):
-        counter = RowCountingRepository(repository)
-    else:
-        counter = CountingRepository(repository)
+    counter = CountingRepository(_build_repository(request, tmp_path))
     return CountedService(service=TaxomeshService(repository=counter), reads=counter)

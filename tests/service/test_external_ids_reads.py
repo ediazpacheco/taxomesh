@@ -7,7 +7,7 @@ Each measurement starts cold, on every backend.
 
 from typing import Final
 
-from taxomesh import TaxomeshCountRepositoryBase, TaxomeshService
+from taxomesh import TaxomeshService
 from tests.service.conftest import CountedService
 
 # The external ids of the stored items, in the order of their creation.
@@ -123,7 +123,7 @@ class TestCountsWithoutKeysShareTheListing:
             getattr(svc.items, first)(category=holder)
             reads.reset()
             getattr(svc.items, second)(category=holder)
-            counted_in_storage = first == "count" and isinstance(reads, TaxomeshCountRepositoryBase)
+            counted_in_storage = first == "count" and hasattr(reads, "count_items")
             assert (reads.total == 0) is not counted_in_storage, (first, second)
 
     def test_categories(self, counting_service: CountedService) -> None:
@@ -136,7 +136,7 @@ class TestCountsWithoutKeysShareTheListing:
             getattr(svc.categories, first)(parent=parent)
             reads.reset()
             getattr(svc.categories, second)(parent=parent)
-            counted_in_storage = first == "count" and isinstance(reads, TaxomeshCountRepositoryBase)
+            counted_in_storage = first == "count" and hasattr(reads, "count_items")
             assert (reads.total == 0) is not counted_in_storage, (first, second)
 
 

@@ -1,6 +1,6 @@
 """A Django page of a listing that SQL can page reads one page of rows, and builds only those.
 
-``DjangoRepository`` implements ``TaxomeshPagedRepositoryBase``. So a page of six listings is one
+``DjangoRepository`` has the optional members that read a page. So a page of six listings is one
 query with the filters, ``enabled``, the order and the cut in SQL, after the check of each filter.
 The point of this module is that the cost does not grow with the listing: the same number of
 queries for 50 rows as for 1,000, and at most one page of rows built.
@@ -30,7 +30,6 @@ from taxomesh.application.service import TaxomeshService  # noqa: E402
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 from taxomesh.domain.models import Category, Item  # noqa: E402
 from taxomesh.domain.models.base import ModelBase  # noqa: E402
-from taxomesh.ports.repository import TaxomeshItemIdsRepositoryBase, TaxomeshPagedRepositoryBase  # noqa: E402
 
 if TYPE_CHECKING:
     from django.db.models import Model, QuerySet
@@ -158,9 +157,9 @@ def rows_built() -> Iterator[Counter[str]]:
         yield built
 
 
-def test_django_implements_the_extensions() -> None:
-    assert isinstance(DjangoRepository(), TaxomeshPagedRepositoryBase)
-    assert isinstance(DjangoRepository(), TaxomeshItemIdsRepositoryBase)
+def test_django_has_the_members_that_read_a_page() -> None:
+    for member in ("list_items_page", "list_categories_page", "list_placed_item_ids"):
+        assert callable(getattr(DjangoRepository(), member))
 
 
 @pytest.mark.django_db(transaction=True)

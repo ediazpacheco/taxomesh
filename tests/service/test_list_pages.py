@@ -27,7 +27,6 @@ from taxomesh import (
     TaxomeshTagNotFoundError,
     TaxomeshValidationError,
 )
-from taxomesh.ports.repository import TaxomeshItemIdsRepositoryBase, TaxomeshPagedRepositoryBase
 from taxomesh.utils.memoize import ReadCache
 from tests.service.conftest import CountedService
 
@@ -370,13 +369,13 @@ class TestUnpagedCalls:
         counting_service.reads.reset()
 
         assert listing(**filters, limit=2, offset=1) == first
-        if _has_extension(counting_service) and form.name in RECURSIVE_FORMS:
+        if _reads_pages(counting_service) and form.name in RECURSIVE_FORMS:
             assert counting_service.reads.calls == ["map_items_by_id"]  # the rows, never from the cache
         else:
             assert counting_service.reads.total == 0
 
 
-# The listings whose order comes from storage, with the reads of one page through the extension:
+# The listings whose order comes from storage, with the reads of one page in storage:
 # the page, after the check of each filter that the cache does not hold.
 SQL_FORMS: dict[str, int] = {
     "items": 1,
@@ -426,16 +425,15 @@ def _page_reads(counted: CountedService) -> int:
     return sum(counted.reads.count_of(name) for name in PAGE_READS)
 
 
-def _has_extension(counted: CountedService) -> bool:
-    """Whether the backend has the optional extensions of the port. The counter claims both or neither."""
-    assert isinstance(counted.reads, TaxomeshItemIdsRepositoryBase) is isinstance(
-        counted.reads, TaxomeshPagedRepositoryBase
-    )
-    return isinstance(counted.reads, TaxomeshPagedRepositoryBase)
+def _reads_pages(counted: CountedService) -> bool:
+    """Whether the backend reads a page in storage. A shipped backend has the three members or none."""
+    members = {hasattr(counted.reads, name) for name in PAGE_READS}
+    assert len(members) == 1
+    return members == {True}
 
 
 class TestReadPath:
-    """Which read each page makes: one page read through the extension, or the full listing."""
+    """Which read each page makes: one page read in storage, or the full listing."""
 
     @pytest.mark.parametrize(("name", "reads"), SQL_FORMS.items(), ids=list(SQL_FORMS))
     def test_a_page_of_a_listing_ordered_in_storage_reads_one_page(
@@ -448,7 +446,7 @@ class TestReadPath:
 
         _listing(svc, form)(**filters, limit=2, offset=1)
 
-        if _has_extension(counting_service):
+        if _reads_pages(counting_service):
             assert _page_reads(counting_service) == 1
             assert not [read for read in FULL_LISTING_READS if counting_service.reads.count_of(read)]
             assert counting_service.reads.total == reads, counting_service.reads.calls
@@ -467,7 +465,7 @@ class TestReadPath:
         page = _listing(svc, form)(**filters, limit=2, offset=1)
 
         assert len(page) == 2
-        if _has_extension(counting_service):
+        if _reads_pages(counting_service):
             assert counting_service.reads.calls == reads
             assert counting_service.reads.rows_of("map_items_by_id") == 2
         else:
@@ -481,7 +479,7 @@ class TestReadPath:
 
         assert svc.items.list(category=store.top, recursive=True, offset=10**6) == ()
 
-        if _has_extension(counting_service):
+        if _reads_pages(counting_service):
             assert counting_service.reads.count_of("map_items_by_id") == 0
 
     @pytest.mark.parametrize("name", [*SLICED_FORMS, *RECURSIVE_FORMS])
@@ -518,9 +516,9 @@ class TestReadPath:
 
         listing(**filters, limit=2, offset=2)
 
-        if _has_extension(counting_service) and form.name in RECURSIVE_FORMS:
+        if _reads_pages(counting_service) and form.name in RECURSIVE_FORMS:
             assert counting_service.reads.calls == ["map_items_by_id"]  # the identifiers are in the cache
-        elif _has_extension(counting_service) and form.name not in SLICED_FORMS:
+        elif _reads_pages(counting_service) and form.name not in SLICED_FORMS:
             assert _page_reads(counting_service) == 1  # each page is a read of its own
         else:
             assert counting_service.reads.total == 0  # the full listing is in the cache
@@ -588,7 +586,7 @@ class TestAnotherWriter:
 
     @pytest.mark.parametrize("change", ["delete", "disable"])
     def test_the_page_leaves_the_item_out(self, service: TaxomeshService, change: str) -> None:
-        if not isinstance(service.repository, TaxomeshItemIdsRepositoryBase):
+        if not hasattr(service.repository, "list_placed_item_ids"):
             pytest.skip("this backend serves the page from the cached listing")
         top = _store(service).top
         writer = TaxomeshService(service.repository)

@@ -22,7 +22,7 @@ Dependencies point inward: `adapters → application → domain`.
 | Module | Holds |
 |---|---|
 | `domain/` | The models (`Category`, `Item`, `Tag` and the four links), the read models (`graph.py`, `related.py`, `info.py`), cycle detection (`dag.py`), the per-path drawing walk (`paths.py`), the limits (`constants.py`), and the public types (`refs.py`, `types.py`) |
-| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and its optional extensions, `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase`, `TaxomeshLastLinkRepositoryBase`, `TaxomeshCountRepositoryBase` and `TaxomeshCategoryNameRepositoryBase` |
+| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and `TaxomeshOptionalRepositoryBase`, the members that a backend may have beside it |
 | `application/` | `TaxomeshService`, the three collections under `collections/`, and search |
 | `adapters/repositories/` | `YamlRepository`, `JsonRepository` and `DjangoRepository` |
 | `adapters/cli/` | The `taxomesh` command (Typer); the `cli` extra installs its dependencies |
@@ -56,31 +56,16 @@ backend gets no path argument and that `_config.py` writes no file path.
 - The port, `TaxomeshRepositoryBase`, is a `typing.Protocol`, so a backend inherits nothing. mypy
   checks that a backend has the members of the port. The service checks them with `isinstance` when
   it is built ([Write your own backend](repositories.md#write-your-own-backend)).
-- `TaxomeshPagedRepositoryBase` is an optional extension of the port, a second `Protocol`. A
-  backend that implements it reads one page of a listing in storage. The service reads a page
-  through it when the repository has it, and otherwise slices the full listing. So a backend of the
-  port alone gives the same pages ([Read a page in storage](repositories.md#read-a-page-in-storage)).
-- `TaxomeshItemIdsRepositoryBase` is another optional extension, with one member. It orders the
-  identifiers of the items placed in many categories, so that the service cuts a page of the
-  recursive item listing before it reads a row. The service still walks the category graph itself.
-  It is a `Protocol` of its own because `isinstance` needs every member of a `Protocol`: a member
-  added to `TaxomeshPagedRepositoryBase` would make the service slice the full listing for every page
-  of a backend that lacks the new member.
-- `TaxomeshBatchRepositoryBase` is another optional extension. A backend that implements it stores many
-  links in one write. `reorder` and `move` store the links that they order through it when the
-  repository has it, and otherwise one at a time
-  ([Store many links in one write](repositories.md#store-many-links-in-one-write)).
-- `TaxomeshLastLinkRepositoryBase` is another optional extension. A backend that implements it finds
-  the last item, or the last child, of a category in storage, so a new link with no position does not
-  list the category. On any other backend, the service lists it, and gives the same position
-  ([Find the last link in storage](repositories.md#find-the-last-link-in-storage)).
-- `TaxomeshCountRepositoryBase` is another optional extension. A backend that implements it counts
-  items, categories and tags in its own way: Django runs a `COUNT`, and a file backend counts what it
-  holds in memory. On any other backend, the service counts the rows that it lists
-  ([Count rows in storage](repositories.md#count-rows-in-storage)).
-- `TaxomeshCategoryNameRepositoryBase` is another optional extension, with one member. A service finds
-  the implicit root through it. On any other backend, it lists every category
-  ([Find a category by name](repositories.md#find-a-category-by-name)).
+- `TaxomeshOptionalRepositoryBase` is a second `Protocol`, with the 11 members that a backend may
+  have beside the port. With a member, the service does that work in storage: it reads a page, orders
+  the identifiers of a recursive item page, stores many links in one write, finds the last link of a
+  category, counts, or finds the implicit root by its name. Without the member, the service does the
+  same work through the port, and gives the same result
+  ([Optional members](repositories.md#optional-members)).
+- The service looks for each optional member by its name, once, when it is built. So a backend may
+  have any member without the others, and a new optional member changes nothing for a backend that
+  lacks it. The service does not ask `isinstance`, which needs every member of a `Protocol`, and the
+  protocol does not accept it. `tests/service/test_optional_members.py` asserts it.
 - A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, a listing
   is `list_*`, and a count is `count_*`. No name means one thing on the port and another on the service.
 - `save_category` and `save_item` return the stored row.
@@ -191,9 +176,8 @@ serializer raises that error, so `taxomesh.contrib.api.errors` defines it, besid
 - the seven models: `Category`, `Item`, `Tag` and the four links;
 - the read models: `TaxomeshGraph`, `CategoryNode`, `RelatedItems`, `TaxomeshInfo` and
   `RepositoryInfo`;
-- the storage port, `TaxomeshRepositoryBase`, and its optional extensions, `TaxomeshPagedRepositoryBase`,
-  `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase`, `TaxomeshLastLinkRepositoryBase`,
-  `TaxomeshCountRepositoryBase` and `TaxomeshCategoryNameRepositoryBase`;
+- the storage port, `TaxomeshRepositoryBase`, and the members that a backend may have beside it,
+  `TaxomeshOptionalRepositoryBase`;
 - the public types: `ExternalId`, `UnsetType`, `UNSET`, `CategoryRef`, `ItemRef`, `TagRef` and
   `Direction`.
 
@@ -411,10 +395,11 @@ absence of logic in a handler, or the imports of `contrib/api`.
 - **A new link with no position reads one link at most, when the backend can find the last one.**
   `items.place_in` and `add_parent` read the stored link of the pair or, when there is none, the last
   one of the category. A write that puts a category at the top level reads the last one there. On a
-  backend without `TaxomeshLastLinkRepositoryBase`, they read the links of the category.
+  backend without `find_last_item_parent_link` or `find_last_category_parent_link`, they read the
+  links of the category.
   `tests/service/test_place_last.py` and `tests/contrib/django/test_django_category_writes.py` assert it.
-- **A count lists no row when the backend can count.** `count` and `len()` use
-  `TaxomeshCountRepositoryBase`. The recursive item count reads the identifiers of the listing, as a
+- **A count lists no row when the backend can count.** `count` and `len()` use `count_items`,
+  `count_categories` and `count_tags`. The recursive item count reads the identifiers of the listing, as a
   recursive page does, because an item placed twice counts once. A `count` whose listing the cache
   holds reads nothing. `tests/service/test_counts.py` asserts it, and
   `tests/contrib/django/test_django_counts.py` asserts one query on Django at any size.
@@ -456,7 +441,7 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | The per-service cache | `tests/service/test_service_cache.py`, `tests/utils/test_memoize.py` |
 | A reorder, and an item move, read only the links they order | `tests/service/test_ordering_reads.py` |
 | Category listings prime the cache, item listings do not | `tests/service/test_memoize_priming.py` |
-| The port contract, and the contracts of its extensions | `tests/adapters/repositories/test_repository_contract.py` |
+| The port contract, and the contracts of the optional members | `tests/adapters/repositories/test_repository_contract.py` |
 | A reorder, and a move, store their links in one batch | `tests/service/test_batch_link_writes.py`, `tests/contrib/django/test_django_order_queries.py` |
 | A page is a slice of its listing | `tests/service/test_list_pages.py` |
 | A Django read of many rows builds no Django model object | `tests/contrib/django/test_django_row_reads.py` |
@@ -472,5 +457,6 @@ Tests enforce the rules listed here, so a change that breaks one of them fails t
 of the behavior behind the names run on every backend. They check the port's `None` on a miss, the
 answer of each `get*` member to an absent key, and what each `enabled` value selects. The port
 contract suite runs on the three adapters and the tests' `InMemoryRepository`, and so does each
-service test that uses the shared `service` fixture. Its part on each extension runs on the adapters
-that implement it: the three for batches of links, and `DjangoRepository` for the others.
+service test that uses the shared `service` fixture. Its part on each optional member runs on the
+adapters that have it: the three for batches of links and for counts, and `DjangoRepository` for the
+others.
