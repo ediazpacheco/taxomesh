@@ -33,6 +33,7 @@ from taxomesh.domain.models import (
     Tag,
 )
 from taxomesh.ports.repository import (
+    TaxomeshItemIdsRepositoryBase,
     TaxomeshLastPlacementRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
@@ -588,10 +589,19 @@ class CountingRepository:
         return proxy
 
 
+# The optional extensions of the port that serve a read. A counter claims all of them or none.
+READ_EXTENSIONS: Final = (
+    TaxomeshPagedRepositoryBase,
+    TaxomeshItemIdsRepositoryBase,
+    TaxomeshLastPlacementRepositoryBase,
+)
+
+
 @TaxomeshLastPlacementRepositoryBase.register
+@TaxomeshItemIdsRepositoryBase.register
 @TaxomeshPagedRepositoryBase.register
 class ExtendedCountingRepository(CountingRepository):
-    """Count the reads of a backend that implements both optional extensions of the port.
+    """Count the reads of a backend that implements the extensions of the port for reads, as Django does.
 
     ``isinstance`` does not see the members that ``__getattr__`` gives. Without this class, a
     counter that wraps such a backend would not be one, and the service would read every page, and
@@ -624,8 +634,7 @@ def counting_service(request: pytest.FixtureRequest, tmp_path: Path) -> CountedS
     asserted on all four backends.
     """
     repository = _build_repository(request, tmp_path)
-    extended = isinstance(repository, TaxomeshPagedRepositoryBase) and isinstance(
-        repository, TaxomeshLastPlacementRepositoryBase
-    )
-    counter = ExtendedCountingRepository(repository) if extended else CountingRepository(repository)
+    implemented = {isinstance(repository, extension) for extension in READ_EXTENSIONS}
+    assert len(implemented) == 1  # the counter claims all the extensions or none
+    counter = ExtendedCountingRepository(repository) if implemented == {True} else CountingRepository(repository)
     return CountedService(service=TaxomeshService(repository=counter), reads=counter)

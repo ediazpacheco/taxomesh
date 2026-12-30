@@ -4,8 +4,7 @@
 no position builds at most one stored placement, and an index serves the query that finds it.
 """
 
-from collections import Counter
-from typing import TYPE_CHECKING, Final
+from typing import Final
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -16,14 +15,11 @@ django = pytest.importorskip("django", reason="Django is not installed")
 from django.db import connection  # noqa: E402
 from django.test.utils import CaptureQueriesContext  # noqa: E402
 
-from taxomesh.adapters.repositories import django_repository  # noqa: E402
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
 from taxomesh.application.service import TaxomeshService  # noqa: E402
-from taxomesh.domain.models import Category, Item, ModelBase  # noqa: E402
+from taxomesh.domain.models import Category, Item  # noqa: E402
 from taxomesh.exceptions import TaxomeshRepositoryError  # noqa: E402
-
-if TYPE_CHECKING:
-    from django.db.models import Model
+from tests.contrib.django.test_django_page_queries import rows_built  # noqa: E402
 
 pytestmark = pytest.mark.django_db
 
@@ -42,14 +38,7 @@ def _shelf(svc: TaxomeshService, size: int) -> tuple[Category, Item]:
 
 def _cost(svc: TaxomeshService, item: Item, shelf: Category) -> tuple[int, int]:
     """Return the placements built and the queries made to place the item with no position."""
-    built: Counter[str] = Counter()
-    build = django_repository._row
-
-    def counting[R: ModelBase](row_type: type[R], orm_row: "Model") -> R:
-        built[row_type.__name__] += 1
-        return build(row_type, orm_row)
-
-    with patch.object(django_repository, "_row", counting), CaptureQueriesContext(connection) as queries:
+    with rows_built() as built, CaptureQueriesContext(connection) as queries:
         svc.items.place_in(item, shelf)
     return built["ItemParentLink"], len(queries.captured_queries)
 

@@ -14,12 +14,14 @@ Usage::
     svc = TaxomeshService(repository=DjangoRepository())
 """
 
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from itertools import batched, product
 from operator import attrgetter
 from typing import TYPE_CHECKING, Final, Literal
 from uuid import UUID
+
+from pydantic import TypeAdapter
 
 from taxomesh.adapters.repositories._relation_types import require_relation_types
 from taxomesh.adapters.repositories._version import version_conflict
@@ -119,6 +121,38 @@ def _unique_key_failure(
 def _row[R: ModelBase](row_type: type[R], orm_row: "Model") -> R:
     """Return the ``row_type`` row that ``orm_row`` holds: each field comes from the attribute of its name."""
     return row_type.model_validate(orm_row, from_attributes=True)
+
+
+class _RowReader[R: ModelBase]:
+    """Reads the rows of one type from a query on their ORM model, and builds no Django model object.
+
+    A model object for each stored row takes a large part of the time of a large read. So the query
+    returns the values of the row's fields, and pydantic validates all of its rows in one call. A
+    row that breaks a rule of its type raises ``ValidationError``, which names the row by its
+    position in the query.
+
+    Args:
+        row_type: The type of the rows. Each of its fields has the name of a field, or of a foreign
+            key's column, of the ORM model.
+        rows: The validator of a list of ``row_type``. mypy does not accept ``list[row_type]``, so
+            the caller builds it.
+    """
+
+    def __init__(self, row_type: type[R], rows: TypeAdapter[list[R]]) -> None:
+        self._fields = tuple(row_type.model_fields)
+        self._rows = rows
+
+    def read(self, *queries: "QuerySet[Model]") -> list[R]:
+        """Return the rows of the queries, one query after the other, each in its own order."""
+        return self._rows.validate_python([values for query in queries for values in query.values(*self._fields)])
+
+
+_CATEGORIES: Final = _RowReader(Category, TypeAdapter(list[Category]))
+_ITEMS: Final = _RowReader(Item, TypeAdapter(list[Item]))
+_TAGS: Final = _RowReader(Tag, TypeAdapter(list[Tag]))
+_PARENT_LINKS: Final = _RowReader(CategoryParentLink, TypeAdapter(list[CategoryParentLink]))
+_PLACEMENTS: Final = _RowReader(ItemParentLink, TypeAdapter(list[ItemParentLink]))
+_RELATIONS: Final = _RowReader(ItemRelationLink, TypeAdapter(list[ItemRelationLink]))
 
 
 def _page_slice(offset: int, limit: int | None) -> slice | None:
@@ -291,16 +325,47 @@ class DjangoRepository:
             deleted, _ = objects.filter(**lookup).delete()
         return int(deleted) > 0
 
-    def _matching[M: Model](
-        self, objects: "Manager[M]", lookup: str, values: Collection[object], enabled: bool | None = None
-    ) -> list[M]:
+    def _upsert_links[M: "Model"](
+        self,
+        objects: "Manager[M]",
+        ends: tuple[str, str],
+        links: Collection[CategoryParentLink] | Collection[ItemParentLink],
+    ) -> None:
+        """Insert each link, or update the ``sort_index`` of the stored link with the same two ``ends``.
+
+        PostgreSQL refuses a statement that names one link twice, so the method keeps the last link of
+        each pair of ends. MySQL takes no conflict target: there, any unique key of the table is one.
+        """
+        from django.db import connections  # noqa: PLC0415
+
+        targeted = connections[self._using].features.supports_update_conflicts_with_target
+        rows = {(getattr(link, ends[0]), getattr(link, ends[1])): link.sort_index for link in links}
+        with _storage_errors():
+            objects.bulk_create(
+                [
+                    objects.model(**dict(zip(ends, pair, strict=True)), sort_index=sort_index)
+                    for pair, sort_index in rows.items()
+                ],
+                update_conflicts=True,
+                unique_fields=ends if targeted else None,
+                update_fields=["sort_index"],
+            )
+
+    def _matching[M: Model, R: ModelBase](
+        self,
+        reader: _RowReader[R],
+        objects: "Manager[M]",
+        lookup: str,
+        values: Collection[object],
+        enabled: bool | None = None,
+    ) -> list[R]:
         """Return the stored rows that the lookup ``lookup``, such as ``item_id__in``, matches in ``values``.
 
         When ``enabled`` is not ``None``, the method returns only the rows with that ``enabled``
         value. It reads the values in as many queries as the database's limit on parameters needs.
         """
         with _storage_errors():
-            return [row for part in self._parts(objects, lookup, values, enabled) for row in part]
+            return reader.read(*self._parts(objects, lookup, values, enabled))
 
     def _parts[M: Model](
         self, objects: "Manager[M]", lookup: str, values: Collection[object], enabled: bool | None
@@ -502,7 +567,7 @@ class DjangoRepository:
             qs = self._categories.all()
             if enabled is not None:
                 qs = qs.filter(enabled=enabled)
-            return [_row(Category, row) for row in qs.order_by("name", "category_id")]
+            return _CATEGORIES.read(qs.order_by("name", "category_id"))
 
     def delete_category(self, category_id: UUID) -> bool:
         """Delete a category and every link that names it, in one transaction.
@@ -577,7 +642,7 @@ class DjangoRepository:
             qs = self._items.all()
             if enabled is not None:
                 qs = qs.filter(enabled=enabled)
-            return [_row(Item, row) for row in qs.order_by("name", "item_id")]
+            return _ITEMS.read(qs.order_by("name", "item_id"))
 
     def delete_item(self, item_id: UUID) -> bool:
         """Delete an item and every link that names it, in one transaction.
@@ -638,7 +703,7 @@ class DjangoRepository:
             stored.
         """
         with _storage_errors():
-            return [_row(Tag, row) for row in self._tags.all()]
+            return _TAGS.read(self._tags.all())
 
     def map_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
         """Return the tags whose ``tag_id`` is in ``tag_ids``.
@@ -656,7 +721,7 @@ class DjangoRepository:
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        return {row.tag_id: _row(Tag, row) for row in self._matching(self._tags, "tag_id__in", tag_ids)}
+        return {row.tag_id: row for row in self._matching(_TAGS, self._tags, "tag_id__in", tag_ids)}
 
     def delete_tag(self, tag_id: UUID) -> bool:
         """Delete a tag and every link that names it, in one transaction.
@@ -767,6 +832,21 @@ class DjangoRepository:
                 defaults={"sort_index": link.sort_index},
             )
 
+    def save_category_parent_links(self, links: Collection[CategoryParentLink]) -> None:
+        """Store each parent link as ``save_category_parent_link`` does, in one statement.
+
+        A batch with more parameters than the database takes in one query runs as several
+        statements, in one transaction. Django sends no ``pre_save`` or ``post_save`` signal for them.
+
+        Args:
+            links: The parent links to store. When it is empty, the repository runs no query. Of two with
+                the same ``(category_id, parent_category_id)``, it stores the last.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error. The repository writes nothing.
+        """
+        self._upsert_links(self._parent_links, ("category_id", "parent_category_id"), links)
+
     def list_category_parent_links(
         self,
         *,
@@ -798,7 +878,7 @@ class DjangoRepository:
         with _storage_errors():
             qs = self._parent_links.order_by(*order)
             batches = self._batches({"category_id__in": category_ids, "parent_category_id__in": parent_category_ids})
-            links = [_row(CategoryParentLink, row) for lookups in batches for row in qs.filter(**lookups)]
+            links = _PARENT_LINKS.read(*(qs.filter(**lookups) for lookups in batches))
         if len(batches) > 1:
             links.sort(key=attrgetter(*order))
         return links
@@ -825,6 +905,21 @@ class DjangoRepository:
                 category_id=link.category_id,
                 defaults={"sort_index": link.sort_index},
             )
+
+    def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
+        """Store each placement as ``save_item_parent_link`` does, in one statement.
+
+        A batch with more parameters than the database takes in one query runs as several
+        statements, in one transaction. Django sends no ``pre_save`` or ``post_save`` signal for them.
+
+        Args:
+            links: The placements to store. When it is empty, the repository runs no query. Of two with
+                the same ``(item_id, category_id)``, it stores the last.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error. The repository writes nothing.
+        """
+        self._upsert_links(self._placements, ("item_id", "category_id"), links)
 
     def list_item_parent_links(
         self,
@@ -853,7 +948,7 @@ class DjangoRepository:
         with _storage_errors():
             qs = self._placements.order_by(*order)
             batches = self._batches({"item_id__in": item_ids, "category_id__in": category_ids})
-            links = [_row(ItemParentLink, row) for lookups in batches for row in qs.filter(**lookups)]
+            links = _PLACEMENTS.read(*(qs.filter(**lookups) for lookups in batches))
         if len(batches) > 1:
             links.sort(key=attrgetter(*order))
         return links
@@ -948,8 +1043,8 @@ class DjangoRepository:
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        rows = self._matching(self._items, "item_id__in", item_ids, enabled)
-        return {row.item_id: _row(Item, row) for row in rows}
+        rows = self._matching(_ITEMS, self._items, "item_id__in", item_ids, enabled)
+        return {row.item_id: row for row in rows}
 
     def map_categories_by_id(
         self,
@@ -975,8 +1070,8 @@ class DjangoRepository:
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        rows = self._matching(self._categories, "category_id__in", category_ids, enabled)
-        return {row.category_id: _row(Category, row) for row in rows}
+        rows = self._matching(_CATEGORIES, self._categories, "category_id__in", category_ids, enabled)
+        return {row.category_id: row for row in rows}
 
     def map_items_by_external_id(
         self,
@@ -998,8 +1093,8 @@ class DjangoRepository:
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        rows = self._matching(self._items, "external_id__in", external_ids, enabled)
-        return {row.external_id: _row(Item, row) for row in rows if row.external_id is not None}
+        rows = self._matching(_ITEMS, self._items, "external_id__in", external_ids, enabled)
+        return {row.external_id: row for row in rows if row.external_id is not None}
 
     def map_item_ids_by_external_id(
         self,
@@ -1046,8 +1141,8 @@ class DjangoRepository:
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        rows = self._matching(self._categories, "external_id__in", external_ids, enabled)
-        return {row.external_id: _row(Category, row) for row in rows if row.external_id is not None}
+        rows = self._matching(_CATEGORIES, self._categories, "external_id__in", external_ids, enabled)
+        return {row.external_id: row for row in rows if row.external_id is not None}
 
     def map_category_ids_by_external_id(
         self,
@@ -1156,7 +1251,7 @@ class DjangoRepository:
             if relation_types:
                 qs = qs.filter(relation_type__in=list(relation_types))
             qs = qs.order_by("sort_index", "source_item_id", "target_item_id")
-            return [_row(ItemRelationLink, row) for row in qs]
+            return _RELATIONS.read(qs)
 
     def list_item_relation_links_batch(
         self,
@@ -1199,7 +1294,7 @@ class DjangoRepository:
             if types:
                 qs = qs.filter(relation_type__in=types)
             batches = self._batches({"ids": id_list}, fixed=len(types), uses=2 if direction == "both" else 1)
-            links = [_row(ItemRelationLink, row) for part in batches for row in qs.filter(matching(part["ids"]))]
+            links = _RELATIONS.read(*(qs.filter(matching(part["ids"])) for part in batches))
         if len(batches) > 1:
             # The parts are read apart, and "both" reads a relation between two parts in each of them.
             unique = {(link.source_item_id, link.target_item_id, link.relation_type): link for link in links}
@@ -1278,7 +1373,7 @@ class DjangoRepository:
                 items = items.filter(enabled=enabled)
             if tag_id is not None:
                 items = items.filter(tag_links__tag_id=tag_id)
-            return [_row(Item, row) for row in items.order_by("name", "item_id")[cut]]
+            return _ITEMS.read(items.order_by("name", "item_id")[cut])
 
     def list_categories_page(
         self,
@@ -1335,7 +1430,41 @@ class DjangoRepository:
             categories = self._categories.exclude(_implicit_root())
             if enabled is not None:
                 categories = categories.filter(enabled=enabled)
-            return [_row(Category, row) for row in categories.order_by("name", "category_id")[cut]]
+            return _CATEGORIES.read(categories.order_by("name", "category_id")[cut])
+
+    # ------------------------------------------------------------------
+    # Ordered item identifiers: TaxomeshItemIdsRepositoryBase
+    # ------------------------------------------------------------------
+
+    def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> list[UUID]:
+        """Return the identifiers of the items placed in these categories, each item once.
+
+        The filters and the order inside each category are part of the query, which reads two columns
+        and builds no row. The repository runs as many queries as the database's limit on parameters
+        needs. Python puts the categories in the order given.
+
+        Args:
+            category_ids: The identifiers of the categories, in order.
+            enabled: ``True`` (the default) keeps only the enabled items, ``False`` only the disabled
+                ones, and ``None`` all of them.
+
+        Returns:
+            The identifiers, in the order of ``category_ids``, then by ``(sort_index ASC, item_id
+            ASC)`` of the placements. An item takes the position of its first placement.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        placements = self._placements.order_by("category_id", "sort_index", "item_id")
+        if enabled is not None:
+            placements = placements.filter(item__enabled=enabled)
+        placed: dict[UUID, list[UUID]] = {}
+        with _storage_errors():
+            for lookups in self._batches({"category_id__in": category_ids}, fixed=int(enabled is not None)):
+                for category_id, item_id in placements.filter(**lookups).values_list("category_id", "item_id"):
+                    placed.setdefault(category_id, []).append(item_id)
+        # ``dict.fromkeys`` keeps the insertion order, so each item keeps its first placement.
+        return list(dict.fromkeys(item_id for cid in category_ids for item_id in placed.get(cid, ())))
 
     # ------------------------------------------------------------------
     # The last placement: TaxomeshLastPlacementRepositoryBase

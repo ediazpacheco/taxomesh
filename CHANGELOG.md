@@ -15,6 +15,14 @@ tagged or published.
 
 ### Added
 
+- `TaxomeshItemIdsRepositoryBase`, a second optional extension of the port, exported from `taxomesh`.
+  Its one member, `list_placed_item_ids`, returns the ordered identifiers of the items placed in a
+  list of categories. `DjangoRepository` implements it. A backend of another party needs no change:
+  without the member, its recursive pages are read as before.
+- `TaxomeshBatchRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
+  backend that implements it stores many placements or parent links in one write, through
+  `save_item_parent_links` and `save_category_parent_links`. The three shipped repositories implement
+  it. A backend that does not needs no change: the service stores its links one at a time, as before.
 - `TaxomeshLastPlacementRepositoryBase`, exported from `taxomesh`, is an optional extension of the
   port with one member, `find_last_item_parent_link`. A backend that implements it finds the last
   placement of a category in storage. `DjangoRepository` implements it. The port does not change, so a
@@ -22,6 +30,29 @@ tagged or published.
 
 ### Changed
 
+- On Django, a page of `svc.items.list(category=…, recursive=True)`, given `limit` or `offset`, builds
+  only the item rows of the page. Before, it built every item row of the subtree, then cut the page.
+  The rows and their order are the same. The service caches the ordered identifiers for `cache_ttl`
+  and reads the rows of the page on every call. So the same page read twice within `cache_ttl` makes
+  one query the second time, where it made none. A page can also hold fewer than `limit` rows before
+  the end of the listing, when another writer deletes or disables an item after the service read the
+  identifiers. The full listing and the count of a subtree are read as before.
+- On Django, the first `svc.graph()` and the first search of a service take less time, and so do the
+  other full listings and large batch lookups. `DjangoRepository` reads the values of the fields,
+  and no longer builds a Django model object for each stored row. With 100,000 items in 10,000
+  categories on SQLite, the first `svc.graph()` went from 5.7 to 3.1 seconds, and the first item
+  search from 3.0 to 2.4. The rows, their order and the number of queries stay the same, and there
+  is no migration. Two effects can be visible. These reads no longer send Django's `post_init`
+  signal. When a stored row breaks a rule of its model, such as a name that is too long, the text of
+  pydantic's `ValidationError` names the row by its position in the read.
+- `reorder` and `move`, on `svc.items` and `svc.categories`, store the links that they order in one
+  write. On Django, the number of queries no longer grows with the number of links, up to the
+  database's limit on parameters: a reorder of 200 items ran 805 queries, and runs 6. A YAML or JSON
+  repository writes its file once for the links, not once for each. So a reorder whose file write
+  fails leaves the old order. The results and the errors do not change.
+- On Django, `reorder` and `move` no longer send `pre_save` and `post_save` for the links that they
+  store. Code that listens to these signals of `ItemParentLinkModel` or `CategoryParentLinkModel` does
+  not see a reorder.
 - On Django, `svc.items.place_in` with no `sort_index` no longer reads every placement of the category
   to find the last one: it builds at most one stored placement, in a category of any size. The
   position is the same as before, and there is no migration. `YamlRepository`, `JsonRepository` and a

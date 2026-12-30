@@ -22,7 +22,7 @@ Dependencies point inward: `adapters → application → domain`.
 | Module | Holds |
 |---|---|
 | `domain/` | The models (`Category`, `Item`, `Tag` and the four links), the read models (`graph.py`, `related.py`, `info.py`), cycle detection (`dag.py`), the per-path drawing walk (`paths.py`), the limits (`constants.py`), and the public types (`refs.py`, `types.py`) |
-| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and its optional extensions, `TaxomeshPagedRepositoryBase` and `TaxomeshLastPlacementRepositoryBase` |
+| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and its optional extensions, `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase` and `TaxomeshLastPlacementRepositoryBase` |
 | `application/` | `TaxomeshService`, the three collections under `collections/`, and search |
 | `adapters/repositories/` | `YamlRepository`, `JsonRepository` and `DjangoRepository` |
 | `adapters/cli/` | The `taxomesh` command (Typer); the `cli` extra installs its dependencies |
@@ -60,12 +60,20 @@ backend gets no path argument and that `_config.py` writes no file path.
   backend that implements it reads one page of a listing in storage. The service reads a page
   through it when the repository has it, and otherwise slices the full listing. So a backend of the
   port alone gives the same pages ([Read a page in storage](repositories.md#read-a-page-in-storage)).
+- `TaxomeshItemIdsRepositoryBase` is another optional extension, with one member. It orders the
+  identifiers of the items placed in many categories, so that the service cuts a page of the
+  recursive item listing before it reads a row. The service still walks the category graph itself.
+  It is a `Protocol` of its own because `isinstance` needs every member of a `Protocol`: a member
+  added to `TaxomeshPagedRepositoryBase` would make the service slice the full listing for every page
+  of a backend that lacks the new member.
+- `TaxomeshBatchRepositoryBase` is another optional extension. A backend that implements it stores many
+  links in one write. `reorder` and `move` store the links that they order through it when the
+  repository has it, and otherwise one at a time
+  ([Store many links in one write](repositories.md#store-many-links-in-one-write)).
 - `TaxomeshLastPlacementRepositoryBase` is another optional extension, with one member. A backend
   that implements it finds the last placement of a category in storage, so `items.place_in` with no
   position does not list the category. On any other backend, the service lists it, and gives the same
   position ([Find the last placement in storage](repositories.md#find-the-last-placement-in-storage)).
-  It is a `Protocol` of its own, because a new member on `TaxomeshPagedRepositoryBase` would make a
-  backend that has only the two page members stop matching it.
 - A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, and a
   listing is `list_*`. No name means one thing on the port and another on the service.
 - `save_category` and `save_item` return the stored row.
@@ -176,8 +184,8 @@ serializer raises that error, so `taxomesh.contrib.api.errors` defines it, besid
 - the seven models: `Category`, `Item`, `Tag` and the four links;
 - the read models: `TaxomeshGraph`, `CategoryNode`, `RelatedItems`, `TaxomeshInfo` and
   `RepositoryInfo`;
-- the storage port, `TaxomeshRepositoryBase`, and its optional extensions,
-  `TaxomeshPagedRepositoryBase` and `TaxomeshLastPlacementRepositoryBase`;
+- the storage port, `TaxomeshRepositoryBase`, and its optional extensions, `TaxomeshPagedRepositoryBase`,
+  `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase` and `TaxomeshLastPlacementRepositoryBase`;
 - the public types: `ExternalId`, `UnsetType`, `UNSET`, `CategoryRef`, `ItemRef`, `TagRef` and
   `Direction`.
 
@@ -296,6 +304,10 @@ collections it builds. A `@memoize` method reaches its owner's cache at call tim
   expired entry is dropped when its member stores the next one.
 - A write through a service clears that service's entries, and no other service's. Each search
   corpus is held for the same lifetime.
+- An item page cut from cached identifiers is not cached itself: its entry would outlive theirs, and
+  the page would be older than `cache_ttl`. So the rows of an item page given `external_ids`, and of
+  a recursive page on Django, come from storage on every call. `tests/service/test_list_pages.py`
+  asserts it for the recursive page.
 - There is no module-level cache registry. Nothing outside the objects that hold a cache keeps an
   entry alive.
 - A read may be stale within `cache_ttl`. A write is not, since it reads what it changes from
@@ -395,6 +407,12 @@ absence of logic in a handler, or the imports of `contrib/api`.
   sort_index)`, so a category under several parents has a position under each one. A new link with
   no position goes after the last link of its parent, as `list.append` does. So a store lists links
   in the order they were made. `tests/service/test_default_order.py` asserts it.
+- **A Django read of many rows builds no Django model object.** Such an object for each stored row
+  takes a large part of the time of a large read. So the listings, the batch lookups and the pages
+  by name read the values of the fields, and pydantic validates them as rows. A lookup of one row,
+  and a page of one category's items, of one parent's children or of one item's categories, build
+  the objects of the rows that they return. `tests/contrib/django/test_django_row_reads.py` asserts
+  that the reads of many rows build none.
 - **An index that serves an ordered listing ends in the identifier that the order ends in.** So a
   page that such an index serves, with tied sort indexes or names, reads its rows in the order of
   the index, and the database does not sort them. `tests/contrib/django/test_django_ordering_indexes.py`
@@ -424,7 +442,9 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | A reorder, and an item move, read only the links they order | `tests/service/test_ordering_reads.py` |
 | Category listings prime the cache, item listings do not | `tests/service/test_memoize_priming.py` |
 | The port contract, and the contracts of its extensions | `tests/adapters/repositories/test_repository_contract.py` |
+| A reorder, and a move, store their links in one batch | `tests/service/test_batch_link_writes.py`, `tests/contrib/django/test_django_order_queries.py` |
 | A page is a slice of its listing | `tests/service/test_list_pages.py` |
+| A Django read of many rows builds no Django model object | `tests/contrib/django/test_django_row_reads.py` |
 | A Django page builds only its rows | `tests/contrib/django/test_django_page_queries.py` |
 | A placement with no position gives the same position on every backend, and on Django costs the same in a category of any size | `tests/service/test_place_last.py`, `tests/contrib/django/test_django_place_last.py` |
 | An index that serves an ordered listing ends in its identifier | `tests/contrib/django/test_django_ordering_indexes.py` |
@@ -437,5 +457,5 @@ Tests enforce the rules listed here, so a change that breaks one of them fails t
 of the behavior behind the names run on every backend. They check the port's `None` on a miss, the
 answer of each `get*` member to an absent key, and what each `enabled` value selects. The port
 contract suite runs on the three adapters and the tests' `InMemoryRepository`, and so does each
-service test that uses the shared `service` fixture. Its parts on the extensions run on
-`DjangoRepository`, the one adapter that implements them.
+service test that uses the shared `service` fixture. Its part on each extension runs on the adapters
+that implement it: the three for batches of links, and `DjangoRepository` for the others.

@@ -125,6 +125,13 @@ def _upsert[L](links: list[L], link: L, key: Callable[[L], object]) -> None:
     links.append(link)
 
 
+def _upsert_all[L](links: list[L], new: Collection[L], key: Callable[[L], object]) -> None:
+    """Put each of ``new`` where ``_upsert`` would, in one walk of ``links``. Of two with one key, the last stays."""
+    waiting = {key(link): link for link in new}
+    links[:] = [waiting.pop(key(link), link) for link in links]
+    links.extend(waiting.values())
+
+
 def _discard[L](links: list[L], key: Callable[[L], object], wanted: object) -> bool:
     """Remove each link whose key is ``wanted``, and return whether one was there.
 
@@ -839,6 +846,22 @@ class FileRepositoryBase(ABC):
         _upsert(self._category_parent_links, link, _parent_link_key)
         self._flush()
 
+    @_writing
+    def save_category_parent_links(self, links: Collection[CategoryParentLink]) -> None:
+        """Store each parent link as ``save_category_parent_link`` does, and write the file once.
+
+        Args:
+            links: The parent links to store. When it is empty, the repository writes nothing. Of two with
+                the same ``(category_id, parent_category_id)``, it stores the last.
+
+        Raises:
+            TaxomeshRepositoryError: If another writer changed the file since this repository read
+                it, or the file cannot be written. The repository writes nothing.
+        """
+        if links:
+            _upsert_all(self._category_parent_links, links, _parent_link_key)
+            self._flush()
+
     @_reading
     def list_category_parent_links(
         self,
@@ -892,6 +915,22 @@ class FileRepositoryBase(ABC):
         """
         _upsert(self._item_parent_links, link, _placement_key)
         self._flush()
+
+    @_writing
+    def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
+        """Store each placement as ``save_item_parent_link`` does, and write the file once.
+
+        Args:
+            links: The placements to store. When it is empty, the repository writes nothing. Of two with
+                the same ``(item_id, category_id)``, it stores the last.
+
+        Raises:
+            TaxomeshRepositoryError: If another writer changed the file since this repository read
+                it, or the file cannot be written. The repository writes nothing.
+        """
+        if links:
+            _upsert_all(self._item_parent_links, links, _placement_key)
+            self._flush()
 
     @_reading
     def list_item_parent_links(

@@ -1,10 +1,9 @@
 """Render the public API surface as stable, diffable text.
 
 The rendered text is committed as ``public_surface.txt``, the ledger of every public signature of
-``TaxomeshService``, ``TaxomeshRepositoryBase``, its optional extensions ``TaxomeshPagedRepositoryBase``
-and ``TaxomeshLastPlacementRepositoryBase``, and the three collections. A change nobody intended
-(a parameter quietly becoming keyword-only, a return type widening, a method disappearing in a
-merge) fails the build until the ledger is edited on purpose.
+``TaxomeshService``, ``TaxomeshRepositoryBase``, its optional extensions and the three collections. A
+change nobody intended (a parameter quietly becoming keyword-only, a return type widening, a method
+disappearing in a merge) fails the build until the ledger is edited on purpose.
 
 Two rendering details matter:
 
@@ -28,6 +27,8 @@ from taxomesh.application.collections.items import ItemCollection
 from taxomesh.application.collections.tags import TagCollection
 from taxomesh.application.service import TaxomeshService
 from taxomesh.ports.repository import (
+    TaxomeshBatchRepositoryBase,
+    TaxomeshItemIdsRepositoryBase,
     TaxomeshLastPlacementRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
@@ -40,6 +41,8 @@ SUBJECTS: list[type] = [
     TaxomeshService,
     TaxomeshRepositoryBase,
     TaxomeshPagedRepositoryBase,
+    TaxomeshItemIdsRepositoryBase,
+    TaxomeshBatchRepositoryBase,
     TaxomeshLastPlacementRepositoryBase,
     CategoryCollection,
     ItemCollection,

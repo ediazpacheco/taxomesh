@@ -5,11 +5,14 @@ requiring inheritance from TaxomeshRepositoryBase.
 """
 
 from collections.abc import Callable, Sequence
+from uuid import UUID
 
 import pytest
 
 from taxomesh.application.service import TaxomeshService
+from taxomesh.domain.models import Category, Item
 from taxomesh.ports.repository import (
+    TaxomeshItemIdsRepositoryBase,
     TaxomeshLastPlacementRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
@@ -73,6 +76,7 @@ def test_in_memory_repository_implements_only_the_1_0_port() -> None:
     repo = InMemoryRepository()
     assert isinstance(repo, TaxomeshRepositoryBase)
     assert not isinstance(repo, TaxomeshPagedRepositoryBase)
+    assert not isinstance(repo, TaxomeshItemIdsRepositoryBase)
     assert not isinstance(repo, TaxomeshLastPlacementRepositoryBase)
     assert not hasattr(repo, "list_items_page")
     assert not hasattr(repo, "list_categories_page")
@@ -118,6 +122,98 @@ def test_a_service_over_a_backend_of_the_1_0_port_reads_every_page() -> None:
         assert listing(limit=2, offset=1) == full[1:3]
         assert listing(offset=1) == full[1:]
         assert listing(offset=len(full)) == ()
+
+
+class PagedOnlyRepository(InMemoryRepository):
+    """A backend with the page extension and without the identifier one, as a backend for 1.1 is."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.pages = 0
+
+    def list_items_page(
+        self,
+        *,
+        category_id: UUID | None = None,
+        tag_id: UUID | None = None,
+        enabled: bool | None = True,
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> Sequence[Item]:
+        assert category_id is None and tag_id is None  # the one form that the test below reads
+        self.pages += 1
+        return self.list_items(enabled=enabled)[slice(offset, None if limit is None else offset + limit)]
+
+    def list_categories_page(
+        self,
+        *,
+        parent_category_id: UUID | None = None,
+        item_id: UUID | None = None,
+        enabled: bool | None = True,
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> Sequence[Category]:
+        raise NotImplementedError
+
+
+class ItemIdsOnlyRepository(InMemoryRepository):
+    """A backend with the identifier extension and without the page one."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.asked: list[list[UUID]] = []
+
+    def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]:
+        self.asked.append(list(category_ids))
+        placed = [
+            link.item_id
+            for category_id in category_ids
+            for link in sorted(
+                self.list_item_parent_links(category_ids=[category_id]), key=lambda lnk: (lnk.sort_index, lnk.item_id)
+            )
+        ]
+        kept = self.map_items_by_id(set(placed), enabled=enabled)
+        return [item_id for item_id in dict.fromkeys(placed) if item_id in kept]
+
+
+def _nested(svc: TaxomeshService) -> tuple[Category, Category]:
+    """Store five items in a category and its child, one of them in both, and return the two categories."""
+    parent = svc.categories.create("Parent")
+    child = svc.categories.create("Child")
+    svc.categories.add_parent(child, parent)
+    items = [svc.items.create(f"Item {n}") for n in range(5)]
+    for item in items[:3]:
+        svc.items.place_in(item, child)
+    for item in items[2:]:
+        svc.items.place_in(item, parent)
+    return parent, child
+
+
+def test_a_backend_with_only_the_page_extension_keeps_it_and_slices_the_recursive_listing() -> None:
+    repo = PagedOnlyRepository()
+    svc = TaxomeshService(repository=repo)
+    parent, _ = _nested(svc)
+    assert isinstance(repo, TaxomeshPagedRepositoryBase)
+    assert not isinstance(repo, TaxomeshItemIdsRepositoryBase)
+
+    assert svc.items.list(limit=2, offset=1) == svc.items.list()[1:3]
+    assert repo.pages == 1
+    full = svc.items.list(category=parent, recursive=True)
+    assert len(full) == 5
+    assert svc.items.list(category=parent, recursive=True, limit=2, offset=1) == full[1:3]
+
+
+def test_a_backend_with_only_the_identifier_extension_orders_the_recursive_page() -> None:
+    repo = ItemIdsOnlyRepository()
+    svc = TaxomeshService(repository=repo)
+    parent, child = _nested(svc)
+    assert isinstance(repo, TaxomeshItemIdsRepositoryBase)
+    assert not isinstance(repo, TaxomeshPagedRepositoryBase)
+
+    full = svc.items.list(category=parent, recursive=True)
+    assert repo.asked == []  # a listing with no page does not call the member
+    assert svc.items.list(category=parent, recursive=True, limit=2, offset=2) == full[2:4]
+    assert repo.asked == [[parent.category_id, child.category_id]]
 
 
 @pytest.mark.parametrize("member", ["map_item_ids_by_external_id", "map_category_ids_by_external_id"])

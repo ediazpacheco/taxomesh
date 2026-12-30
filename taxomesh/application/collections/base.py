@@ -19,7 +19,7 @@ from taxomesh.exceptions import (
     TaxomeshNotFoundError,
     TaxomeshValidationError,
 )
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase
+from taxomesh.ports.repository import TaxomeshBatchRepositoryBase, TaxomeshPagedRepositoryBase
 from taxomesh.utils.memoize import ReadCache
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -480,14 +480,18 @@ class EntityCollectionBase[T, K](ABC):
                 a write through this collection clears.
 
         The collection also keeps the repository as ``_paged`` when it implements
-        ``TaxomeshPagedRepositoryBase``, and ``None`` otherwise. It checks once, here, so a
-        listing does not check at each call.
+        ``TaxomeshPagedRepositoryBase``, and as ``_batch`` when it implements
+        ``TaxomeshBatchRepositoryBase``. Each is ``None`` otherwise. The collection checks once,
+        here, so a listing or a write does not check at each call.
         """
         self._service = service
         self._repo = service.repository
         self._cache = cache
         self._paged: TaxomeshPagedRepositoryBase | None = (
             self._repo if isinstance(self._repo, TaxomeshPagedRepositoryBase) else None
+        )
+        self._batch: TaxomeshBatchRepositoryBase | None = (
+            self._repo if isinstance(self._repo, TaxomeshBatchRepositoryBase) else None
         )
 
     def __repr__(self) -> str:
