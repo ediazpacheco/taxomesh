@@ -11,6 +11,19 @@ The full entries of that series are in
 The changes of 1.0.0 were first dated as 0.2.0 in this file, on 2026-10-12; that version was never
 tagged or published.
 
+## [Unreleased]
+
+### Changed
+
+- On Django, the first `svc.graph()` and the first search of a service take less time, and so do
+  the other full listings and large batch lookups. `DjangoRepository` reads the values of the fields, and no longer
+  builds a Django model object for each stored row. With 100,000 items in 10,000 categories on
+  SQLite, the first `svc.graph()` went from 5.7 to 3.1 seconds, and the first item search from 3.0
+  to 2.4. The rows, their order and the number of queries stay the same, and there is no migration.
+  Two effects can be visible. These reads no longer send Django's `post_init` signal. When a stored
+  row breaks a rule of its model, such as a name that is too long, the text of pydantic's
+  `ValidationError` names the row by its position in the read.
+
 ## [1.2.0] — 2026-12-13
 
 1.2.0 lists items and categories in the caller's order of external ids, counts their listings, and

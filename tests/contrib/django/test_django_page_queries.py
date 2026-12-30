@@ -5,8 +5,8 @@ query with the filters, ``enabled``, the order and the cut in SQL, after the che
 The point of this module is that the cost does not grow with the listing: the same number of
 queries for 50 rows as for 1,000, and at most one page of rows built.
 
-The rows are counted where the adapter builds them, in ``_row``. Every measurement is cold: the
-service's cache is cleared before it.
+The rows are counted where the adapter builds them, in ``_row`` and in ``_RowReader.read``. Every
+measurement is cold: the service's cache is cleared before it.
 """
 
 from collections import Counter
@@ -33,7 +33,7 @@ from taxomesh.domain.models.base import ModelBase  # noqa: E402
 from taxomesh.ports.repository import TaxomeshPagedRepositoryBase  # noqa: E402
 
 if TYPE_CHECKING:
-    from django.db.models import Model
+    from django.db.models import Model, QuerySet
 
 pytestmark = pytest.mark.django_db
 
@@ -144,7 +144,17 @@ def rows_built() -> Iterator[Counter[str]]:
         built[row_type.__name__] += 1
         return build(row_type, orm_row)
 
-    with patch.object(django_repository, "_row", counting):
+    read = django_repository._RowReader.read
+
+    def counting_read[R: ModelBase](reader: django_repository._RowReader[R], *queries: "QuerySet[Model]") -> list[R]:
+        rows = read(reader, *queries)
+        built.update(type(row).__name__ for row in rows)
+        return rows
+
+    with (
+        patch.object(django_repository, "_row", counting),
+        patch.object(django_repository._RowReader, "read", counting_read),
+    ):
         yield built
 
 
