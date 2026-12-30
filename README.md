@@ -153,7 +153,7 @@ LetrasTango reads relations in batches to find works by the same creators and to
 to its search index. Fuzzy search supplies candidates for search and autocomplete;
 LetrasTango applies its own ranking.
 Category placements supply curated sections, such as the home page's essential artists.
-The site's artist-graph visualization is also implemented by LetrasTango.
+LetrasTango draws its [artist graph](https://letrastango.com/grafo/) from those relations. The page is its own code, not a part of taxomesh.
 
 ## Documentation
 
