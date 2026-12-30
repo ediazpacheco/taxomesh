@@ -61,7 +61,8 @@ tagged or published.
   position, and neither do `remove_parent` and `delete`. `add_parent` with no `sort_index` no longer
   reads the links of every child. The positions are the same.
 - `reorder`, on `svc.items` and `svc.categories`, reads only the links that it orders. Before, it
-  read every link of the category or parent.
+  read every link of the category or parent. On Django, a reorder that gives every row of a large
+  category takes about a tenth longer than before: 1.2 seconds, not 1.1, for 25,000 items on SQLite.
 - `svc.categories.delete` stores in one write the links of the children that it leaves at the top
   level, on a repository that implements `TaxomeshBatchRepositoryBase`. On Django, it no longer sends
   `pre_save` and `post_save` for them.
