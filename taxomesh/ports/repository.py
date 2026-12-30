@@ -2,8 +2,8 @@
 
 ``TaxomeshRepositoryBase`` is a ``typing.Protocol``. A class that has every member below, with
 compatible signatures, is a repository. It does not need to inherit from the port. The type checker
-mypy checks that a class has the members of the port. ``TaxomeshService`` checks, with
-``isinstance``, that the repository it is given has them.
+mypy checks that a class has the members of the port. ``TaxomeshService`` looks for each member by
+its name when it is built, and refuses a repository that lacks one.
 
 ``TaxomeshOptionalRepositoryBase`` is a second ``Protocol``, which declares the optional members of
 the port. A backend implements any of them beside the port, one by one. The service looks for each
@@ -34,9 +34,10 @@ class TaxomeshRepositoryBase(Protocol):
     The names and the signatures below are the contract. Implement them in any class, with no
     inheritance. Give an instance to ``TaxomeshService`` when you build the service.
 
-    Given an object that lacks one of them, the service raises ``TypeError``. The service checks
-    with ``isinstance``, which does not see a member that ``__getattr__`` gives. So pass a class
-    that forwards the port that way to ``TaxomeshRepositoryBase.register``.
+    Given an object that lacks one of them, the service raises ``TypeError``, and the message names
+    each member that the object lacks. The service looks for each member by its name: a callable
+    attribute for a method, and an attribute for ``in_transaction`` and ``config_summary``. So a
+    member that ``__getattr__`` gives counts, and no class needs ``register``.
 
     A store holds the implicit root: a ``Category`` row named ``__root__``. Its identifier can be
     any ``UUID``, because the service finds the row by its name. When the service is built over a
@@ -935,9 +936,9 @@ class TaxomeshOptionalRepositoryBase(Protocol):
     counts: their store is in memory, so the others would save them nothing.
 
     ``TaxomeshService`` looks for each member once, when it is built. A repository has a member when
-    it has a callable attribute of that name, so a member that ``__getattr__`` gives counts, and no
-    class needs ``register`` for it. The service then calls a member that the repository has, and
-    reads or writes through the port when it lacks it, with the same result:
+    it has a callable attribute of that name, so a member that ``__getattr__`` gives counts. The
+    service then calls a member that the repository has, and reads or writes through the port when
+    it lacks it, with the same result:
 
     - ``list_items_page`` and ``list_categories_page`` read one page, ``limit`` or ``offset``, of a
       listing whose order comes from storage. Without one, the service reads the full listing and

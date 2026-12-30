@@ -48,6 +48,12 @@ tagged or published.
   class that gives a member through `__getattr__` no longer calls `register` for it, and a wrapper
   that forwards every attribute now gets the optional members of the repository that it wraps called.
   A backend that had some members of an extension and not all of them gets those members called.
+- The service looks for each member of `TaxomeshRepositoryBase` by its name when it is built, and no
+  longer asks `isinstance`. For a repository that lacks some members, the `TypeError` names them:
+  `repository must implement TaxomeshRepositoryBase: MyRepository lacks list_tags, save_tag`. A class
+  that gives the members of the port through `__getattr__` is accepted with no call to
+  `TaxomeshRepositoryBase.register`. A class passed to `register` that lacks a member is now refused
+  when the service is built. Before, it was accepted, and failed at the first call of that member.
 - On Django, a page of `svc.items.list(category=…, recursive=True)`, given `limit` or `offset`, builds
   only the item rows of the page. Before, it built every item row of the subtree, then cut the page.
   The rows and their order are the same. The service caches the ordered identifiers for `cache_ttl`

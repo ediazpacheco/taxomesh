@@ -18,6 +18,7 @@ from taxomesh.application.collections.categories import CategoryCollection
 from taxomesh.application.collections.items import ItemCollection
 from taxomesh.application.collections.tags import TagCollection
 from taxomesh.application.optional_members import OptionalMembers
+from taxomesh.application.required_members import MEMBERS, missing_members
 from taxomesh.application.search import SearchCorpus
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.dag import collect_subtree
@@ -104,12 +105,11 @@ class TaxomeshService:
                 search corpus. ``0`` caches nothing, so every read reaches storage.
 
         Raises:
-            TypeError: If the caller gives a ``repository`` that is not a
-                ``TaxomeshRepositoryBase``, or if ``cache_ttl`` is not a number. A path is not a
-                ``TaxomeshRepositoryBase``, and neither is an object that lacks a member of the
-                port. The service checks the repository with ``isinstance``. That check does not
-                see a member that ``__getattr__`` gives. Pass a class that forwards the port that
-                way to ``TaxomeshRepositoryBase.register``.
+            TypeError: If the caller gives a ``repository`` that lacks a member of
+                ``TaxomeshRepositoryBase``, or if ``cache_ttl`` is not a number. The service looks
+                for each member of the port by its name, so a member that ``__getattr__`` gives
+                counts. The message names the members that the object lacks. For an object that
+                has none of them, such as a path, it names only the type of the object.
             TaxomeshValidationError: If ``cache_ttl`` is negative or NaN. The service checks it
                 before it reads the config file or storage.
             TaxomeshConfigError: If the config file exists but cannot be read or parsed, or names a
@@ -117,8 +117,11 @@ class TaxomeshService:
             TaxomeshRepositoryError: If the service builds the repository and the build fails, or
                 if the write that stores the implicit root fails.
         """
-        if repository is not None and not isinstance(repository, TaxomeshRepositoryBase):
-            raise TypeError(f"repository must implement TaxomeshRepositoryBase, not {type(repository).__name__}")
+        if repository is not None and (missing := missing_members(repository)):
+            name = type(repository).__name__
+            if missing == MEMBERS:
+                raise TypeError(f"repository must implement TaxomeshRepositoryBase, not {name}")
+            raise TypeError(f"repository must implement TaxomeshRepositoryBase: {name} lacks {', '.join(missing)}")
         if not isinstance(cache_ttl, (int, float)):
             raise TypeError(f"cache_ttl must be a number of seconds, not {type(cache_ttl).__name__}")
         # Written as a negation so that NaN, which compares false with everything, is refused too.

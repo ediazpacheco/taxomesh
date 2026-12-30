@@ -3,7 +3,7 @@
 A repository has an optional member when it has a callable attribute of that name. The service looks
 once, when it is built, and uses each member that it finds where a repository without it uses the
 fallback. So a backend may have any of the 11 members and lack the others, and a class that gives its
-members through ``__getattr__`` needs no ``register`` for them.
+members through ``__getattr__`` has them.
 
 ``DjangoRepository`` has the 11 members. ``OnlyRepository`` wraps it and forwards the port and the
 optional members that a test names, so each test runs a repository with exactly those.
@@ -31,11 +31,10 @@ FILE_MEMBERS: Final = frozenset(
 )
 
 
-@TaxomeshRepositoryBase.register
 class OnlyRepository:
     """Forward the port, and only the named optional members, of a repository that has all of them.
 
-    The class is registered with the port alone. It records each call of an optional member.
+    It records each call of an optional member.
     """
 
     def __init__(self, wrapped: TaxomeshRepositoryBase, *members: str) -> None:

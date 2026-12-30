@@ -932,7 +932,7 @@ class TestOneServicesCache:
         del members["list_tags"]
         partial = type("PartialRepository", (), members)
 
-        with pytest.raises(TypeError, match="not PartialRepository$"):
+        with pytest.raises(TypeError, match=": PartialRepository lacks list_tags$"):
             TaxomeshService(untyped(partial()))
 
     def test_a_lifetime_of_true_is_one_second(self, repository: TaxomeshRepositoryBase) -> None:

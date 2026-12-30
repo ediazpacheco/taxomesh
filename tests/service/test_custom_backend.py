@@ -80,7 +80,7 @@ def test_a_backend_of_the_1_0_port_is_a_repository_to_mypy_and_to_the_service() 
 
 
 def test_a_counter_has_the_optional_members_of_the_backend_that_it_wraps() -> None:
-    """A class that forwards with ``__getattr__`` registers with the port, and with nothing else."""
+    """A class that forwards with ``__getattr__`` has the members of what it wraps, and nothing to declare."""
     counter = CountingRepository(PagedOnlyRepository())
     svc = TaxomeshService(repository=counter)
     svc.items.create("One")
@@ -212,6 +212,8 @@ def test_a_backend_that_only_orders_identifiers_orders_the_recursive_page() -> N
 def test_a_backend_that_lacks_an_identifier_map_is_refused(member: str) -> None:
     """The two identifier maps are required members of the port, so a backend without one is refused."""
     lacking = type("Lacking", (), {k: v for k, v in vars(InMemoryRepository).items() if k != member})
-    with pytest.raises(TypeError, match=r"^repository must implement TaxomeshRepositoryBase, not Lacking$"):
+    with pytest.raises(
+        TypeError, match=rf"^repository must implement TaxomeshRepositoryBase: Lacking lacks {member}$"
+    ):
         TaxomeshService(repository=lacking())
     assert callable(getattr(InMemoryRepository(), member))

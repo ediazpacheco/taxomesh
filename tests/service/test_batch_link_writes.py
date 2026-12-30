@@ -23,7 +23,6 @@ from tests.service.conftest import BACKEND_PARAMS, _build_repository
 SIZE = 4
 
 
-@TaxomeshRepositoryBase.register
 class LinkWriteRecorder:
     """Forward a repository, and count the calls that store links.
 

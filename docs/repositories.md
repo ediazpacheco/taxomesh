@@ -47,9 +47,9 @@ database, behind a remote API or in memory, if it keeps the contract below. The 
 backend inherits nothing.
 
 The docstring of each of the 40 members of the port states its contract. It gives the arguments,
-what the member returns, and, for a lookup or a delete, what absence looks like. The service raises `TypeError` for a
-repository that lacks a member. It checks with `isinstance`, which misses a member that
-`__getattr__` gives: pass such a class to `TaxomeshRepositoryBase.register`.
+what the member returns, and, for a lookup or a delete, what absence looks like. The service looks
+for each member by its name when it is built, so a member that `__getattr__` gives counts. For a
+repository that lacks one, it raises `TypeError`, and the message names the missing members.
 
 | Group | Members |
 |---|---|
@@ -111,9 +111,9 @@ time, or lists and counts, and gives the same result.
 | `list_categories_named` | The implicit root, when a service is built | Django |
 
 The service looks for each member by its name, once, when it is built. A callable attribute of that
-name is the member, so a class that gives it through `__getattr__` needs no `register`. The docstring
-of each member states its contract. `TaxomeshOptionalRepositoryBase` is a `typing.Protocol` that a
-type checker reads: `isinstance` does not accept it.
+name is the member, as for the members of the port. The docstring of each member states its
+contract. `TaxomeshOptionalRepositoryBase` is a `typing.Protocol` that a type checker reads:
+`isinstance` does not accept it.
 
 ### Read a page in storage
 

@@ -54,18 +54,20 @@ backend gets no path argument and that `_config.py` writes no file path.
 **The port.** It reports absence, and the service raises:
 
 - The port, `TaxomeshRepositoryBase`, is a `typing.Protocol`, so a backend inherits nothing. mypy
-  checks that a backend has the members of the port. The service checks them with `isinstance` when
-  it is built ([Write your own backend](repositories.md#write-your-own-backend)).
+  checks that a backend has the members of the port. The service looks for each of them by its name
+  when it is built, and its `TypeError` names the ones that a repository lacks
+  ([Write your own backend](repositories.md#write-your-own-backend)).
+  `tests/service/test_required_members.py` asserts it.
 - `TaxomeshOptionalRepositoryBase` is a second `Protocol`, with the 11 members that a backend may
   have beside the port. With a member, the service does that work in storage: it reads a page, orders
   the identifiers of a recursive item page, stores many links in one write, finds the last link of a
   category, counts, or finds the implicit root by its name. Without the member, the service does the
   same work through the port, and gives the same result
   ([Optional members](repositories.md#optional-members)).
-- The service looks for each optional member by its name, once, when it is built. So a backend may
-  have any member without the others, and a new optional member changes nothing for a backend that
-  lacks it. The service does not ask `isinstance`, which needs every member of a `Protocol`, and the
-  protocol does not accept it. `tests/service/test_optional_members.py` asserts it.
+- The service looks for each optional member by its name too, once, when it is built. So a backend
+  may have any member without the others, and a new optional member changes nothing for a backend
+  that lacks it. The service never asks `isinstance`: it does not see a member that `__getattr__`
+  gives, and it needs every member of a `Protocol`. `tests/service/test_optional_members.py` asserts it.
 - A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, a listing
   is `list_*`, and a count is `count_*`. No name means one thing on the port and another on the service.
 - `save_category` and `save_item` return the stored row.

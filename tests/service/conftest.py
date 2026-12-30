@@ -520,7 +520,6 @@ def service(request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshService:
     return TaxomeshService(repository=_build_repository(request, tmp_path))
 
 
-@TaxomeshRepositoryBase.register
 class CountingRepository:
     """Wrap any backend and count the repository reads a service call issues.
 
@@ -537,10 +536,9 @@ class CountingRepository:
     pass while measuring nothing. Configuration introspection needs no exclusion: the
     ``config_summary`` property and ``describe()`` carry no read prefix.
 
-    The service checks the port with ``isinstance``, which does not see the members that
-    ``__getattr__`` gives, so the class is registered with the port. The service finds each optional
-    member by its name, so the counter has the optional members of the backend that it wraps. A test
-    that needs a backend with fewer of them names the ones to hide.
+    The service finds each member of the port by its name, so the counter has the members of the
+    backend that it wraps, the optional ones too. A test that needs a backend with fewer optional
+    members names the ones to hide.
     """
 
     _READ_PREFIXES = ("get_", "list_", "find_", "map_", "count_")

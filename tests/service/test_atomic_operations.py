@@ -39,7 +39,6 @@ from tests.service.conftest import InMemoryRepository
 # ---------------------------------------------------------------------------
 
 
-@TaxomeshRepositoryBase.register
 class FailingRepository:
     """Wrap a real backend and raise on the Nth call to a targeted write method.
 
@@ -49,9 +48,6 @@ class FailingRepository:
     the supplied exception **instance** (the port's ``TaxomeshRepositoryError``
     or another ``TaxomeshError`` subclass), allowing a failure to occur *after* an earlier
     write has already been performed — exercising Django savepoint nesting.
-
-    The service checks a repository with ``isinstance``, which does not see the members that
-    ``__getattr__`` gives, so the class is registered with the port.
 
     The class forwards no batch write (``save_item_parent_links``, ``save_category_parent_links``),
     so the service stores the links of a ``reorder`` or a ``move`` one at a time, and a failure can
