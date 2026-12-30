@@ -73,12 +73,17 @@ _OWNERS: dict[str, tuple[str, str, dict[str, str]]] = {
         {},
     ),
     "TaxomeshPagedRepositoryBase": (
-        "TaxomeshPagedRepositoryBase: the optional extension of the port, for a backend that reads a page in storage",
+        "TaxomeshPagedRepositoryBase: an optional extension of the port, for a backend that reads a page in storage",
         "",
         {},
     ),
     "TaxomeshItemIdsRepositoryBase": (
-        "TaxomeshItemIdsRepositoryBase: the other optional extension, for a backend that orders item identifiers",
+        "TaxomeshItemIdsRepositoryBase: an optional extension of the port, for a backend that orders item identifiers",
+        "",
+        {},
+    ),
+    "TaxomeshBatchRepositoryBase": (
+        "TaxomeshBatchRepositoryBase: an optional extension of the port, for a backend that writes links in batches",
         "",
         {},
     ),
@@ -279,4 +284,5 @@ def render_llms_reference() -> str:
     lines += _render_owner("TaxomeshRepositoryBase")
     lines += _render_owner("TaxomeshPagedRepositoryBase")
     lines += _render_owner("TaxomeshItemIdsRepositoryBase")
+    lines += _render_owner("TaxomeshBatchRepositoryBase")
     return "\n".join(lines)

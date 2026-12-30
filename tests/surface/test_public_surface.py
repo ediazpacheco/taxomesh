@@ -129,7 +129,7 @@ class TestIntrospectionThroughAService:
             (ItemCollection, service.items),
             (TagCollection, service.tags),
         ]
-        assert [subject for subject, _ in pairs] == SUBJECTS[4:]
+        assert [subject for subject, _ in pairs] == SUBJECTS[-3:]
         return pairs
 
     def test_every_signature_is_the_ledgers_without_self(self, tmp_path: Path) -> None:
@@ -162,12 +162,12 @@ class TestSurfaceEnumeration:
     """The enumerator sees what it claims to see."""
 
     def test_covers_every_subject(self) -> None:
-        """The service, the port, its two optional extensions and the three collections are all enumerated.
+        """The service, the port, its optional extensions and the three collections are all enumerated.
 
         Widened from "both subjects" when the collections joined ``SUBJECTS``, and again when the
-        port's two optional extensions did. A new public surface that the ledger does not watch is the
+        port's optional extensions did. A new public surface that the ledger does not watch is the
         one thing this file exists to prevent, so the set is stated exhaustively rather than as a
-        minimum: adding an eighth subject must fail here and be an explicit decision.
+        minimum: adding another subject must fail here and be an explicit decision.
         """
         names = {subject.__name__ for subject in SUBJECTS}
 
@@ -176,6 +176,7 @@ class TestSurfaceEnumeration:
             "TaxomeshRepositoryBase",
             "TaxomeshPagedRepositoryBase",
             "TaxomeshItemIdsRepositoryBase",
+            "TaxomeshBatchRepositoryBase",
             "CategoryCollection",
             "ItemCollection",
             "TagCollection",
@@ -196,7 +197,7 @@ class TestSurfaceEnumeration:
         so its absence from both is asserted.
         """
         port_line = render_member(SUBJECTS[1], "find_category")
-        collection_line = render_member(SUBJECTS[4], "get")
+        collection_line = render_member(CategoryCollection, "get")
 
         assert port_line.endswith("-> taxomesh.domain.models.category.Category | None")
         assert "get_category" not in public_names(SUBJECTS[0])

@@ -104,9 +104,7 @@ MULTI_WRITES: Final[tuple[str, ...]] = (
     "categories.add_parent",
     "categories.remove_parent",
     "categories.move",
-    "categories.reorder",
     "items.move",
-    "items.reorder",
 )
 
 # The writes that run inside ``atomic()``: a failure after their first file write leaves that one on disk.

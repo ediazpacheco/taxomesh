@@ -994,10 +994,22 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             existing_siblings.insert(insert_pos, new_link)
 
             self._repo.delete_item_parent_link(item_id, from_category_id)
-            for i, lnk in enumerate(existing_siblings):
-                self._repo.save_item_parent_link(lnk.model_copy(update={"sort_index": i}))
+            self._save_placements(
+                [lnk.model_copy(update={"sort_index": i}) for i, lnk in enumerate(existing_siblings)]
+            )
 
         return new_link
+
+    def _save_placements(self, links: Sequence[ItemParentLink]) -> None:
+        """Store these placements: in one write when the repository takes a batch, one at a time otherwise.
+
+        The caller calls it inside its block. With no link, the method does not call the repository.
+        """
+        if self._batch is None:
+            for link in links:
+                self._repo.save_item_parent_link(link)
+        elif links:
+            self._batch.save_item_parent_links(links)
 
     def _position_before(
         self, before_id: UUID, item_id: UUID, category_id: UUID, siblings: Sequence[ItemParentLink]
@@ -1055,9 +1067,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             for uid in item_ids:
                 if uid not in existing:
                     raise TaxomeshValidationError(f"Item {uid} is not placed in category {category_id}")
-            for sort_index, uid in enumerate(item_ids):
-                link = existing[uid].model_copy(update={"sort_index": sort_index})
-                self._repo.save_item_parent_link(link)
+            self._save_placements(
+                [existing[uid].model_copy(update={"sort_index": i}) for i, uid in enumerate(item_ids)]
+            )
 
     def tag(self, item: ItemRef, tag: TagRef) -> ItemTagLink:
         """Tag an item. Idempotent.

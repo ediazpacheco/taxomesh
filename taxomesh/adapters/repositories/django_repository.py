@@ -325,6 +325,32 @@ class DjangoRepository:
             deleted, _ = objects.filter(**lookup).delete()
         return int(deleted) > 0
 
+    def _upsert_links[M: "Model"](
+        self,
+        objects: "Manager[M]",
+        ends: tuple[str, str],
+        links: Collection[CategoryParentLink] | Collection[ItemParentLink],
+    ) -> None:
+        """Insert each link, or update the ``sort_index`` of the stored link with the same two ``ends``.
+
+        PostgreSQL refuses a statement that names one link twice, so the method keeps the last link of
+        each pair of ends. MySQL takes no conflict target: there, any unique key of the table is one.
+        """
+        from django.db import connections  # noqa: PLC0415
+
+        targeted = connections[self._using].features.supports_update_conflicts_with_target
+        rows = {(getattr(link, ends[0]), getattr(link, ends[1])): link.sort_index for link in links}
+        with _storage_errors():
+            objects.bulk_create(
+                [
+                    objects.model(**dict(zip(ends, pair, strict=True)), sort_index=sort_index)
+                    for pair, sort_index in rows.items()
+                ],
+                update_conflicts=True,
+                unique_fields=ends if targeted else None,
+                update_fields=["sort_index"],
+            )
+
     def _matching[M: Model, R: ModelBase](
         self,
         reader: _RowReader[R],
@@ -806,6 +832,21 @@ class DjangoRepository:
                 defaults={"sort_index": link.sort_index},
             )
 
+    def save_category_parent_links(self, links: Collection[CategoryParentLink]) -> None:
+        """Store each parent link as ``save_category_parent_link`` does, in one statement.
+
+        A batch with more parameters than the database takes in one query runs as several
+        statements, in one transaction. Django sends no ``pre_save`` or ``post_save`` signal for them.
+
+        Args:
+            links: The parent links to store. When it is empty, the repository runs no query. Of two with
+                the same ``(category_id, parent_category_id)``, it stores the last.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error. The repository writes nothing.
+        """
+        self._upsert_links(self._parent_links, ("category_id", "parent_category_id"), links)
+
     def list_category_parent_links(
         self,
         *,
@@ -864,6 +905,21 @@ class DjangoRepository:
                 category_id=link.category_id,
                 defaults={"sort_index": link.sort_index},
             )
+
+    def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
+        """Store each placement as ``save_item_parent_link`` does, in one statement.
+
+        A batch with more parameters than the database takes in one query runs as several
+        statements, in one transaction. Django sends no ``pre_save`` or ``post_save`` signal for them.
+
+        Args:
+            links: The placements to store. When it is empty, the repository runs no query. Of two with
+                the same ``(item_id, category_id)``, it stores the last.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error. The repository writes nothing.
+        """
+        self._upsert_links(self._placements, ("item_id", "category_id"), links)
 
     def list_item_parent_links(
         self,

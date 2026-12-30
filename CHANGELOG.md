@@ -19,6 +19,10 @@ tagged or published.
   Its one member, `list_placed_item_ids`, returns the ordered identifiers of the items placed in a
   list of categories. `DjangoRepository` implements it. A backend of another party needs no change:
   without the member, its recursive pages are read as before.
+- `TaxomeshBatchRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
+  backend that implements it stores many placements or parent links in one write, through
+  `save_item_parent_links` and `save_category_parent_links`. The three shipped repositories implement
+  it. A backend that does not needs no change: the service stores its links one at a time, as before.
 
 ### Changed
 
@@ -37,6 +41,14 @@ tagged or published.
   is no migration. Two effects can be visible. These reads no longer send Django's `post_init`
   signal. When a stored row breaks a rule of its model, such as a name that is too long, the text of
   pydantic's `ValidationError` names the row by its position in the read.
+- `reorder` and `move`, on `svc.items` and `svc.categories`, store the links that they order in one
+  write. On Django, the number of queries no longer grows with the number of links, up to the
+  database's limit on parameters: a reorder of 200 items ran 805 queries, and runs 6. A YAML or JSON
+  repository writes its file once for the links, not once for each. So a reorder whose file write
+  fails leaves the old order. The results and the errors do not change.
+- On Django, `reorder` and `move` no longer send `pre_save` and `post_save` for the links that they
+  store. Code that listens to these signals of `ItemParentLinkModel` or `CategoryParentLinkModel` does
+  not see a reorder.
 
 ## [1.2.0] — 2026-12-13
 
