@@ -41,8 +41,9 @@ only when it is given no repository.
 entry point. Apart from a repository, which chooses the storage, it is the only class that a caller
 builds to use the Python API. Given no repository, the service takes its storage from
 `taxomesh.toml` ([Configuration](configuration.md)), or by default from a YAML file at the YAML
-adapter's default path. The members for categories, items and tags are on `svc.categories`,
-`svc.items` and `svc.tags`, and the graph snapshot is `svc.graph()`.
+adapter's default path. A `config_path` that names no file raises `TaxomeshConfigError`: only the
+`taxomesh.toml` of the working directory may be absent. The members for categories, items and tags
+are on `svc.categories`, `svc.items` and `svc.tags`, and the graph snapshot is `svc.graph()`.
 
 **An adapter keeps its own defaults.** Only `yaml_repository.py` and `json_repository.py` define a
 default file path (`DEFAULT_YAML_PATH`, `DEFAULT_JSON_PATH`). When `taxomesh.toml` names a file
@@ -166,9 +167,8 @@ an example.
 
 Every error class of the library inherits `TaxomeshError`, so one `except` clause catches every
 failure that a member reports. No member hides a failure: a failure that the caller is not told
-about is a defect. Two cases are documented instead of raised. `list_related` and `get_many_related`
-skip a relation whose other end is not stored, with a `WARNING`. A `config_path` that names no file
-gives the default store ([Configuration](configuration.md)).
+about is a defect. One case is documented instead of raised: `list_related` and `get_many_related`
+skip a relation whose other end is not stored, with a `WARNING`.
 
 For an argument of the wrong type, a member raises `TypeError`, as `int(None)` does. `TypeError` is
 not a `TaxomeshError`: it is a mistake to fix, not a failure to handle. For a model field,
@@ -405,6 +405,9 @@ absence of logic in a handler, or the imports of `contrib/api`.
   written, and no adapter repeats the check. The check needs the ancestors of the parent that a
   category joins, so `add_parent` and `categories.move` read them, one level in each read. Past ten
   levels, one read of every parent link takes the rest, so a deep graph does not make many reads.
+- **An order holds each entity once.** `reorder` raises `TaxomeshValidationError` for an entity that
+  its list names twice, as a row or as an identifier, before it reads storage.
+  `tests/service/test_reorder_refusals.py` asserts it.
 - **A move or a reorder reads only the links it orders.** `reorder` reads the links of the rows that
   it is given. `move` reads the links of the category or parent that it joins, because it stores each
   of them again. `tests/service/test_ordering_reads.py` asserts it, and the ancestors above.
@@ -438,7 +441,8 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | Rule | Test |
 |---|---|
 | The layers, and the `Base` suffix | `tests/test_architecture.py` |
-| An adapter keeps its own defaults | `tests/service/test_service_config.py` |
+| An adapter keeps its own defaults, and a named config file must exist | `tests/service/test_service_config.py` |
+| A reorder refuses an entity given twice | `tests/service/test_reorder_refusals.py` |
 | Member names, and no collection is a `Mapping` | `tests/surface/test_api_law.py` |
 | The signatures of the service, its three collections and the port, keyword-only filters included | `tests/surface/public_surface.txt`, a ledger edited only on purpose, which `tests/surface/test_public_surface.py` checks |
 | The `enabled` defaults | `tests/service/test_enabled_defaults.py` |

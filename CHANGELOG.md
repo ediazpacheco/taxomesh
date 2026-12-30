@@ -37,6 +37,17 @@ tagged or published.
 
 ### Changed
 
+- **Breaking.** `svc.items.reorder` and `svc.categories.reorder` raise `TaxomeshValidationError` for a
+  list that names an entity twice, as a row or as its identifier, and store nothing. Before, they
+  stored the last position of the repeated entity, with no error. Pass each entity once.
+- **Breaking.** `TaxomeshService(config_path=…)` raises `TaxomeshConfigError` when the path names no
+  file. Before, it used a YAML store at `data/taxomesh.yaml`, and created it, so a misspelled path gave
+  an empty store. The `taxomesh` command does the same for `--config`, for a subcommand and for
+  `--show-config`, and exits with status 1. With no `config_path` and no `--config`, nothing changes:
+  the `taxomesh.toml` of the working directory need not exist. To get the default store, omit the
+  argument.
+- `svc.tags.list()` returns the tags by name, then by identifier, as `svc.tags.list(item=…)` does.
+  Before, its order was not promised.
 - On Django, a page of `svc.items.list(category=…, recursive=True)`, given `limit` or `offset`, builds
   only the item rows of the page. Before, it built every item row of the subtree, then cut the page.
   The rows and their order are the same. The service caches the ordered identifiers for `cache_ttl`

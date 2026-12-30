@@ -432,7 +432,7 @@ for wrong, error in ((dict(parent=missing), TaxomeshCategoryNotFoundError), (dic
   first write, so a refused move changes nothing.
 - `reorder` gives the categories passed positions 0, 1, 2… in that order. Pass every child: one left
   out keeps its position, which another may then share. A category that is not a child of that
-  parent raises `TaxomeshValidationError`.
+  parent raises `TaxomeshValidationError`, and so does a category that the list names twice.
 
 ```python
 from taxomesh import TaxomeshCyclicDependencyError
@@ -619,7 +619,7 @@ assert svc.items.list_relations(kob, direction="both") == ()
 | `update(tag, *, name, metadata)` | `Tag` | Stores a new row with the fields given; neither takes `None` |
 | `delete(key, /)` | `None` | Deletes it, and its links to items |
 | `get_many(tags, /, *, strict=False)` | `Mapping[UUID, Tag]` | The tags found, in one read |
-| `list(*, item=None)` | `Sequence[Tag]` | Every tag, in no promised order; or an item's tags, by name, then identifier |
+| `list(*, item=None)` | `Sequence[Tag]` | Every tag, or an item's tags; by name, then identifier |
 
 ```python
 featured = svc.tags.create(name="featured", metadata={"colour": "gold"})

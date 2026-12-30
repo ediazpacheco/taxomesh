@@ -91,13 +91,12 @@ class TaxomeshService:
         Args:
             repository: The repository to use. When the caller gives one, the service reads no
                 config file and ignores ``config_path``.
-            config_path: The ``taxomesh.toml`` to read when the caller gives no repository. When it
-                is ``None``, the service reads ``taxomesh.toml`` in the working directory. When the
-                file does not exist or has no ``[repository]`` section, the repository is a
-                ``YamlRepository`` at its default path. That is so for a file that ``config_path``
-                names and for the file in the working directory. The ``YamlRepository`` creates its
-                file and the directory of that file when they are absent. A misspelled name
-                therefore gives that store, and no error.
+            config_path: The ``taxomesh.toml`` to read when the caller gives no repository. The
+                file that it names must exist. When it is ``None``, the service reads
+                ``taxomesh.toml`` in the working directory, which need not exist. When that file
+                does not exist, or a file has no ``[repository]`` section, the repository is a
+                ``YamlRepository`` at its default path. The ``YamlRepository`` creates its file and
+                the directory of that file when they are absent.
             cache_ttl: How many seconds the service serves a read from memory. That covers a lookup,
                 a batch lookup, a listing, the rows that the service builds a graph from, and each
                 search corpus. ``0`` caches nothing, so every read reaches storage.
@@ -111,7 +110,8 @@ class TaxomeshService:
                 way to ``TaxomeshRepositoryBase.register``.
             TaxomeshValidationError: If ``cache_ttl`` is negative or NaN. The service checks it
                 before it reads the config file or storage.
-            TaxomeshConfigError: If the config file exists but cannot be read or parsed, or names a
+            TaxomeshConfigError: If the caller gives no repository and a ``config_path`` that names
+                no file. Also if the config file exists but cannot be read or parsed, or names a
                 repository type that taxomesh does not support.
             TaxomeshRepositoryError: If the service builds the repository and the build fails, or
                 if the write that stores the implicit root fails.

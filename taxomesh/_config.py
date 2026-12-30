@@ -58,6 +58,23 @@ def _read(path: Path) -> dict[str, Any]:
 
 
 # Any: a TOML document's values are whatever the file holds, as tomllib types them.
+def _document(config_path: Path | str | None) -> tuple[Path, dict[str, Any]]:
+    """Return the config file to read and its parsed document.
+
+    A file that the caller names must exist. With no ``config_path``, the file is ``taxomesh.toml``
+    in the working directory, which need not exist: the document is then empty.
+
+    Raises:
+        TaxomeshConfigError: If ``config_path`` names a file that does not exist, or if the file
+            exists but cannot be read or parsed.
+    """
+    path = config_file(config_path)
+    if config_path is not None and not path.exists():
+        raise TaxomeshConfigError(f"Config file {path} does not exist")
+    return path, _read(path)
+
+
+# Any: a TOML document's values are whatever the file holds, as tomllib types them.
 def _table(document: Mapping[str, Any], name: str, path: Path) -> Mapping[str, Any]:
     """Return the document's table of this name, empty when it has none.
 
@@ -122,21 +139,20 @@ def resolve_repository(config_path: Path | str | None) -> tuple[TaxomeshReposito
     """Build the repository that the config file names, and return it with the name that the file declares.
 
     Args:
-        config_path: The config file to read. When it is ``None``, the function reads
-            ``taxomesh.toml`` in the working directory, which need not exist.
+        config_path: The config file to read, which must exist. When it is ``None``, the function
+            reads ``taxomesh.toml`` in the working directory, which need not exist.
 
     Returns:
         The repository, and the file's ``[taxomesh] name``, or ``None`` when it declares none.
-        Without a file, or without a ``[repository]`` section, the repository is a YAML file at
-        its default path.
+        With no ``config_path`` and no file, or without a ``[repository]`` section, the repository
+        is a YAML file at its default path.
 
     Raises:
-        TaxomeshConfigError: If the file cannot be read or parsed, or names a repository type that
-            taxomesh does not support.
+        TaxomeshConfigError: If ``config_path`` names a file that does not exist. Also if the file
+            cannot be read or parsed, or names a repository type that taxomesh does not support.
         TaxomeshRepositoryError: If the build of the repository fails.
     """
-    path = config_file(config_path)
-    document = _read(path)
+    path, document = _document(config_path)
     section, repo_type = _repository_section(document, path)
     return _BUILDERS[repo_type](section), _name(document, path)
 
@@ -149,19 +165,19 @@ def effective_config(config_path: Path | str | None) -> tuple[str, str, str | No
     alias.
 
     Args:
-        config_path: The config file to read. When it is ``None``, the function reads
-            ``taxomesh.toml`` in the working directory, which need not exist.
+        config_path: The config file to read, which must exist. When it is ``None``, the function
+            reads ``taxomesh.toml`` in the working directory, which need not exist.
 
     Returns:
         ``(repository type, path or alias, name)``, as the file states them or as they default. The
         name is the file's ``[taxomesh] name``, or ``None`` when it declares none.
 
     Raises:
-        TaxomeshConfigError: If the file cannot be read or parsed, or names a repository type that
-            taxomesh does not support. Also if the file holds a name that is not text.
+        TaxomeshConfigError: If ``config_path`` names a file that does not exist. Also if the file
+            cannot be read or parsed, names a repository type that taxomesh does not support, or
+            holds a name that is not text.
     """
-    path = config_file(config_path)
-    document = _read(path)
+    path, document = _document(config_path)
     section, repo_type = _repository_section(document, path)
     name = _name(document, path)
     if repo_type == DJANGO_REPO_TYPE:

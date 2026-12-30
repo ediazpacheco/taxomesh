@@ -101,43 +101,73 @@ class TestDumpConfig:
 
 
 class TestShowConfigDefaults:
-    def test_show_config_no_config_file_contains_yaml_defaults(self, tmp_path: Path) -> None:
+    """With no ``--config`` and no ``taxomesh.toml`` in the working directory, the defaults are in effect."""
+
+    @pytest.fixture(autouse=True)
+    def _empty_working_directory(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir(tmp_path)
+
+    def test_show_config_no_config_file_contains_yaml_defaults(self) -> None:
         """With no config file, --show-config must output yaml defaults."""
-        missing = tmp_path / "no_such.toml"
-        result = runner.invoke(app, ["--config", str(missing), "--show-config"])
+        result = runner.invoke(app, ["--show-config"])
         assert 'type = "yaml"' in result.stdout
         assert 'path = "data/taxomesh.yaml"' in result.stdout
 
-    def test_show_config_exit_code_zero(self, tmp_path: Path) -> None:
+    def test_show_config_exit_code_zero(self) -> None:
         """--show-config with no config file must exit 0."""
-        missing = tmp_path / "no_such.toml"
-        result = runner.invoke(app, ["--config", str(missing), "--show-config"])
+        result = runner.invoke(app, ["--show-config"])
         assert result.exit_code == 0
 
-    def test_show_config_stdout_is_valid_toml(self, tmp_path: Path) -> None:
+    def test_show_config_stdout_is_valid_toml(self) -> None:
         """--show-config output must be parseable by tomllib."""
-        missing = tmp_path / "no_such.toml"
-        result = runner.invoke(app, ["--config", str(missing), "--show-config"])
+        result = runner.invoke(app, ["--show-config"])
         assert result.exit_code == 0
         tomllib.loads(result.stdout)  # must not raise
 
-    def test_show_config_no_stderr_on_success(self, tmp_path: Path) -> None:
+    def test_show_config_no_stderr_on_success(self) -> None:
         """--show-config on success must produce no stderr output."""
-        missing = tmp_path / "no_such.toml"
-        result = runner.invoke(app, ["--config", str(missing), "--show-config"])
+        result = runner.invoke(app, ["--show-config"])
         assert result.exit_code == 0
         assert result.stderr == ""
 
     def test_show_config_exits_before_subcommand(self, tmp_path: Path) -> None:
         """--show-config must exit before executing a subcommand."""
-        missing = tmp_path / "no_such.toml"
-        result = runner.invoke(app, ["--config", str(missing), "--show-config", "category", "list"])
+        result = runner.invoke(app, ["--show-config", "category", "list"])
         assert result.exit_code == 0
         # Output should be TOML only — no category listing markers
         assert "--- Categories ---" not in result.stdout
         assert "--- Total:" not in result.stdout
         # Must still be valid TOML
         tomllib.loads(result.stdout)
+        assert list(tmp_path.iterdir()) == []  # and it builds no store
+
+
+class TestNamedConfigFileMustExist:
+    """``--config`` names a file that must exist, for a subcommand and for ``--show-config``."""
+
+    def test_a_subcommand_reports_the_file_and_exits_1(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir(tmp_path)
+        missing = tmp_path / "no_such.toml"
+        result = runner.invoke(app, ["--config", str(missing), "category", "list"])
+        assert result.exit_code == 1
+        assert f"Config file {missing} does not exist" in result.stderr
+        assert list(tmp_path.iterdir()) == []
+
+    def test_show_config_reports_the_file_and_exits_1(self, tmp_path: Path) -> None:
+        missing = tmp_path / "no_such.toml"
+        result = runner.invoke(app, ["--config", str(missing), "--show-config"])
+        assert result.exit_code == 1
+        assert f"Config file {missing} does not exist" in result.stderr
+        assert result.stdout == ""
+
+    def test_with_no_config_option_a_command_needs_no_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        result = runner.invoke(app, ["--verbose", "category", "list"])
+        assert result.exit_code == 0
+        assert f"{tmp_path / 'taxomesh.toml'} [not found]" in result.output
+        assert (tmp_path / "data" / "taxomesh.yaml").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -276,8 +306,7 @@ class TestShowConfigEndToEnd:
         store there.
         """
         monkeypatch.chdir(tmp_path)
-        missing = tmp_path / "no_such.toml"
-        dump_result = runner.invoke(app, ["--config", str(missing), "--show-config"])
+        dump_result = runner.invoke(app, ["--show-config"])
         assert dump_result.exit_code == 0
 
         config_file = tmp_path / "taxomesh.toml"

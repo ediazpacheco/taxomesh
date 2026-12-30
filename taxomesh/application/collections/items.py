@@ -21,6 +21,7 @@ from taxomesh.application.collections.base import (
     _require_collection,
     _require_enabled,
     _require_limit,
+    _require_no_repeat,
     _require_page,
     _require_plain_json,
     _require_sequence,
@@ -1099,7 +1100,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
 
         Raises:
             TaxomeshCategoryNotFoundError: If the category is not stored, or is the implicit root.
-            TaxomeshValidationError: If an item is not placed in that category.
+            TaxomeshValidationError: If ``items`` names an item twice, as the item or as its
+                identifier. The method checks that before it reads storage. Also if an item is not
+                placed in that category.
             TaxomeshRepositoryError: If storage fails while writing the order.
             TypeError: If ``category`` is neither a ``Category`` nor a ``UUID``, or an item neither
                 an ``Item`` nor a ``UUID``. Also if ``items`` is not a sequence: a set, a mapping or
@@ -1108,6 +1111,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         category_id = category_id_of(category)
         _require_sequence("items", items)
         item_ids = [item_id_of(item) for item in items]
+        _require_no_repeat("Item", item_ids)
         with self._atomic():
             self._service.categories._require_stored(category_id)
             stored = self._repo.list_item_parent_links(item_ids=set(item_ids), category_ids=[category_id])

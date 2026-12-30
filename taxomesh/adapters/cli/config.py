@@ -127,17 +127,22 @@ class BuildResult:
     config_file_exists: bool
 
 
-def _set_up_django(config_file_path: Path) -> None:
+def _set_up_django(config_path: Path | None) -> None:
     """Set Django up when the file names the Django repository and ``DJANGO_SETTINGS_MODULE`` is set.
 
     The command is the entry point of its process, so it sets Django up. The library's service
     never does.
 
+    Args:
+        config_path: The config file that the caller named, or ``None`` for ``taxomesh.toml`` in the
+            working directory.
+
     Raises:
-        TaxomeshConfigError: If the config file cannot be read or parsed.
+        TaxomeshConfigError: If ``config_path`` names a file that does not exist, or if the config
+            file cannot be read or parsed.
         TaxomeshRepositoryError: If Django, or its settings module, cannot be imported.
     """
-    repo_type, _, _ = effective_config(config_file_path)
+    repo_type, _, _ = effective_config(config_path)
     if repo_type != DJANGO_REPO_TYPE or not os.environ.get("DJANGO_SETTINGS_MODULE"):
         return
     try:
@@ -155,17 +160,20 @@ def build(config_path: Path | None = None) -> BuildResult:
     this function prints the message to stderr and exits with status 1.
 
     Args:
-        config_path: The path of the config file. When ``None``, ``taxomesh.toml`` in the working
-            directory.
+        config_path: The path of the config file, which must exist. When ``None``,
+            ``taxomesh.toml`` in the working directory, which need not exist.
 
     Returns:
         The service, the absolute path of the config file, and whether that file exists.
     """
     resolved = config_file(config_path).resolve()
     config_file_exists = resolved.exists()
+    # The service gets the path only when the caller named one. A named file must exist, and the
+    # file of the working directory need not.
+    named = None if config_path is None else resolved
     try:
-        _set_up_django(resolved)
-        svc = TaxomeshService(config_path=resolved)
+        _set_up_django(named)
+        svc = TaxomeshService(config_path=named)
     except (TaxomeshConfigError, TaxomeshRepositoryError) as exc:
         print(f"{exc}", file=sys.stderr)
         sys.exit(1)

@@ -20,6 +20,7 @@ from taxomesh.application.collections.base import (
     _require_collection,
     _require_enabled,
     _require_limit,
+    _require_no_repeat,
     _require_page,
     _require_plain_json,
     _require_sequence,
@@ -1202,8 +1203,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         Raises:
             TaxomeshCategoryNotFoundError: If the parent is not stored, or is the implicit root.
-            TaxomeshValidationError: If a category is not a child of that parent, or, for ``None``,
-                not at the top level.
+            TaxomeshValidationError: If ``categories`` names a category twice, as the category or as
+                its identifier. The method checks that before it reads storage. Also if a category is
+                not a child of that parent, or, for ``None``, not at the top level.
             TaxomeshRepositoryError: If storage fails while writing the order.
             TypeError: If the parent or a category is neither a ``Category`` nor a ``UUID``. Also
                 if ``categories`` is not a sequence, such as a set, a mapping or an iterator.
@@ -1211,6 +1213,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         parent_id = None if parent is None else category_id_of(parent)
         _require_sequence("categories", categories)
         category_ids = [category_id_of(category) for category in categories]
+        _require_no_repeat("Category", category_ids)
         scope = self._root_id if parent_id is None else parent_id
         with self._atomic():
             if parent_id is not None:

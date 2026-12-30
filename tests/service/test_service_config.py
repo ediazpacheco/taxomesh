@@ -8,6 +8,7 @@ import pytest
 
 from taxomesh import TaxomeshService, _config
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
+from taxomesh.adapters.repositories.yaml_repository import YamlRepository
 from taxomesh.exceptions import TaxomeshConfigError
 
 
@@ -154,12 +155,30 @@ def test_a_wrong_typed_value_names_its_key_and_type(tmp_path: Path, text: str, k
         TaxomeshService(config_path=cfg)
 
 
-def test_nonexistent_config_path_falls_back_to_yaml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """When config_path points to a non-existent file, falls back to YamlRepository."""
+def test_a_named_config_file_that_does_not_exist_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A ``config_path`` that names no file raises, names the path, and creates no store."""
     monkeypatch.chdir(tmp_path)
     nonexistent = tmp_path / "does-not-exist.toml"
-    TaxomeshService(config_path=nonexistent)
+    with pytest.raises(TaxomeshConfigError, match=r"^Config file .*does-not-exist\.toml does not exist$"):
+        TaxomeshService(config_path=nonexistent)
+    with pytest.raises(TaxomeshConfigError, match=r"^Config file typo\.toml does not exist$"):
+        TaxomeshService(config_path="typo.toml")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_no_config_path_needs_no_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no ``config_path``, the ``taxomesh.toml`` of the working directory need not exist."""
+    monkeypatch.chdir(tmp_path)
+    svc = TaxomeshService()
+    assert svc.info.repository.backend == "YamlRepository"
     assert (tmp_path / "data" / "taxomesh.yaml").exists()
+
+
+def test_a_repository_wins_over_a_config_path_that_names_no_file(tmp_path: Path) -> None:
+    """The service ignores ``config_path`` when it is given a repository, so it does not check the path."""
+    repo = YamlRepository(tmp_path / "store.yaml")
+    svc = TaxomeshService(repo, config_path=tmp_path / "does-not-exist.toml")
+    assert svc.repository is repo
 
 
 def test_repository_property_returns_active_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
