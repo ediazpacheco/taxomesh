@@ -5,7 +5,7 @@ compatible signatures, is a repository. It does not need to inherit from the por
 mypy checks that a class has the members of the port. ``TaxomeshService`` checks, with
 ``isinstance``, that the repository it is given has them.
 
-Four more ``Protocol`` classes are optional extensions of the port. A backend implements any of them
+Five more ``Protocol`` classes are optional extensions of the port. A backend implements any of them
 beside the port. The port requires none, and none requires another:
 
 - ``TaxomeshPagedRepositoryBase``, when the backend can read one page of a listing in storage.
@@ -13,6 +13,7 @@ beside the port. The port requires none, and none requires another:
   categories.
 - ``TaxomeshBatchRepositoryBase``, when it can store many links in one write.
 - ``TaxomeshLastPlacementRepositoryBase``, when it can find the last placement of a category in storage.
+- ``TaxomeshCountRepositoryBase``, when it can count rows without listing them.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -1052,10 +1053,11 @@ class TaxomeshItemIdsRepositoryBase(Protocol):
     ``TaxomeshPagedRepositoryBase``. ``DjangoRepository`` implements it.
 
     The service checks the repository with ``isinstance`` once, when it builds its item collection.
-    It calls the member only for a page, ``limit`` or ``offset``, of the recursive item listing. The
-    service walks the category graph, gives the member the categories in walk order, cuts the page
-    from the answer, and reads the rows of that page. On a backend without this extension, the
-    service reads the full listing and slices it.
+    It calls the member only for a page, ``limit`` or ``offset``, of the recursive item listing, and
+    for the count of that listing. The service walks the category graph and gives the member the
+    categories in walk order. For a page, it cuts the answer and reads the rows of that page. For a
+    count, it takes the length of the answer. On a backend without this extension, the service reads
+    the full listing.
 
     The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
     So pass a class that forwards the member that way to ``TaxomeshItemIdsRepositoryBase.register``.
@@ -1161,6 +1163,84 @@ class TaxomeshLastPlacementRepositoryBase(Protocol):
 
         Returns:
             The last placement, or ``None`` when the category holds no item or is not stored.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+
+@runtime_checkable
+class TaxomeshCountRepositoryBase(Protocol):
+    """The optional members that count stored rows without a listing.
+
+    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
+    require it, and no member of the port changes for it. ``YamlRepository``, ``JsonRepository`` and
+    ``DjangoRepository`` implement it.
+
+    The service checks the repository with ``isinstance`` once, when it builds its collections.
+    ``svc.items.count`` and ``svc.categories.count`` call a member below when they are given no
+    ``external_ids`` and the cache does not hold the listing. The recursive item count is the
+    exception: it uses ``TaxomeshItemIdsRepositoryBase``, or the listing. ``len()`` of a collection
+    always calls a member. On a backend without this extension, the service reads the rows and counts
+    them.
+
+    The service checks that each filter names a stored entity before the call.
+
+    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
+    So pass a class that forwards these members that way to ``TaxomeshCountRepositoryBase.register``.
+    """
+
+    def count_items(
+        self, *, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True
+    ) -> int:
+        """Return the number of stored items that the filters and ``enabled`` keep, each item once.
+
+        Args:
+            category_id: When given, only the items placed in this category.
+            tag_id: When given, only the items that have this tag. With ``category_id`` too, an item
+                must match both.
+            enabled: ``True`` (the default) counts only the enabled items, ``False`` only the
+                disabled ones, and ``None`` all of them.
+
+        Returns:
+            The number of items, ``0`` when none match or a filter names no stored entity.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+    def count_categories(
+        self, *, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True
+    ) -> int:
+        """Return the number of stored categories that the filter and ``enabled`` keep, each category once.
+
+        The count never includes the implicit root. It is the ``Category`` named ``__root__`` that
+        holds no parent link: every other category holds one. Leave it out by both, not by the name
+        alone, as ``TaxomeshPagedRepositoryBase.list_categories_page`` says.
+
+        The service never passes both filters. A backend may raise ``ValueError`` for that call.
+
+        Args:
+            parent_category_id: When given, only the children of this parent.
+            item_id: When given, only the categories that this item is placed in.
+            enabled: ``True`` (the default) counts only the enabled categories, ``False`` only the
+                disabled ones, and ``None`` all of them.
+
+        Returns:
+            The number of categories, ``0`` when none match or the filter names no stored entity.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+    def count_tags(self) -> int:
+        """Return the number of stored tags.
+
+        Returns:
+            The number of tags, ``0`` when no tag is stored.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.

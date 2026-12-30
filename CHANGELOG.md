@@ -27,6 +27,10 @@ tagged or published.
   port with one member, `find_last_item_parent_link`. A backend that implements it finds the last
   placement of a category in storage. `DjangoRepository` implements it. The port does not change, so a
   backend written for 1.2.0 keeps working.
+- `TaxomeshCountRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
+  backend that implements it counts items, categories and tags without listing them, through
+  `count_items`, `count_categories` and `count_tags`. The three shipped repositories implement it. A
+  backend that does not needs no change: the service lists the rows and counts them, as before.
 
 ### Changed
 
@@ -36,7 +40,14 @@ tagged or published.
   and reads the rows of the page on every call. So the same page read twice within `cache_ttl` makes
   one query the second time, where it made none. A page can also hold fewer than `limit` rows before
   the end of the listing, when another writer deletes or disables an item after the service read the
-  identifiers. The full listing and the count of a subtree are read as before.
+  identifiers. The full listing is read as before.
+- `svc.items.count` and `svc.categories.count` without `external_ids`, and `len()` of a collection,
+  list no row on the three shipped repositories. On Django, each is one `COUNT` query after the
+  lookup of its filters. `svc.items.count(category=…, recursive=True)` reads the ordered identifiers,
+  as a page of that listing does. The numbers are the same. Two effects can be visible. A count no
+  longer fills the cache for a later `list` with the same filters, which then reads storage. Within
+  `cache_ttl`, a count and a listing that were read at different moments can differ when another
+  writer changes the store between them.
 - On Django, the first `svc.graph()` and the first search of a service take less time, and so do the
   other full listings and large batch lookups. `DjangoRepository` reads the values of the fields,
   and no longer builds a Django model object for each stored row. With 100,000 items in 10,000

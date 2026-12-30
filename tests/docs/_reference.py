@@ -93,6 +93,11 @@ _OWNERS: dict[str, tuple[str, str, dict[str, str]]] = {
         "",
         {},
     ),
+    "TaxomeshCountRepositoryBase": (
+        "TaxomeshCountRepositoryBase: an optional extension of the port, for a backend that counts without a listing",
+        "",
+        {},
+    ),
 }
 
 # The read models a caller holds without constructing, rendered member by member.
@@ -292,4 +297,5 @@ def render_llms_reference() -> str:
     lines += _render_owner("TaxomeshItemIdsRepositoryBase")
     lines += _render_owner("TaxomeshBatchRepositoryBase")
     lines += _render_owner("TaxomeshLastPlacementRepositoryBase")
+    lines += _render_owner("TaxomeshCountRepositoryBase")
     return "\n".join(lines)

@@ -19,7 +19,11 @@ from taxomesh.exceptions import (
     TaxomeshNotFoundError,
     TaxomeshValidationError,
 )
-from taxomesh.ports.repository import TaxomeshBatchRepositoryBase, TaxomeshPagedRepositoryBase
+from taxomesh.ports.repository import (
+    TaxomeshBatchRepositoryBase,
+    TaxomeshCountRepositoryBase,
+    TaxomeshPagedRepositoryBase,
+)
 from taxomesh.utils.memoize import ReadCache
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -480,9 +484,10 @@ class EntityCollectionBase[T, K](ABC):
                 a write through this collection clears.
 
         The collection also keeps the repository as ``_paged`` when it implements
-        ``TaxomeshPagedRepositoryBase``, and as ``_batch`` when it implements
-        ``TaxomeshBatchRepositoryBase``. Each is ``None`` otherwise. The collection checks once,
-        here, so a listing or a write does not check at each call.
+        ``TaxomeshPagedRepositoryBase``, as ``_batch`` when it implements
+        ``TaxomeshBatchRepositoryBase``, and as ``_counts`` when it implements
+        ``TaxomeshCountRepositoryBase``. Each is ``None`` otherwise. The collection checks once,
+        here, so a listing, a write or a count does not check at each call.
         """
         self._service = service
         self._repo = service.repository
@@ -492,6 +497,9 @@ class EntityCollectionBase[T, K](ABC):
         )
         self._batch: TaxomeshBatchRepositoryBase | None = (
             self._repo if isinstance(self._repo, TaxomeshBatchRepositoryBase) else None
+        )
+        self._counts: TaxomeshCountRepositoryBase | None = (
+            self._repo if isinstance(self._repo, TaxomeshCountRepositoryBase) else None
         )
 
     def __repr__(self) -> str:
@@ -524,6 +532,10 @@ class EntityCollectionBase[T, K](ABC):
     @abstractmethod
     def _all(self) -> Sequence[T]:
         """Return every stored row, unfiltered."""
+
+    @abstractmethod
+    def _count_all(self, counts: TaxomeshCountRepositoryBase, /) -> int:
+        """Return how many rows :meth:`_all` returns, counted by storage."""
 
     @abstractmethod
     def _find(self, key_id: UUID, /) -> T | None:
@@ -733,14 +745,15 @@ class EntityCollectionBase[T, K](ABC):
         """Return how many rows are stored, counting the same rows that ``in`` finds.
 
         Note:
-            **This reads every stored row.** The port has no count method, so the only correct
-            implementation reads every row and counts them. Use ``len(coll.list(...))`` only when
-            you need the rows too. A truth test, ``if coll:``, calls this method as well.
+            Every call reads storage, never the cache. A repository that implements
+            ``TaxomeshCountRepositoryBase``, as each of the three that taxomesh ships does, counts
+            the rows itself. On any other repository, this method reads every stored row and counts
+            them. A truth test, ``if coll:``, calls this method as well.
 
         Returns:
             The number of stored rows, unfiltered by enabled state.
         """
-        return len(self._all())
+        return len(self._all()) if self._counts is None else self._count_all(self._counts)
 
     def __delitem__(self, key: K, /) -> None:
         """Delete the row this names: the same operation as :meth:`delete`.
