@@ -1302,6 +1302,70 @@ class FileRepositoryBase(ABC):
         return next((c for c in self._categories.values() if c.slug == slug), None)
 
     # ------------------------------------------------------------------
+    # The counts: TaxomeshCountRepositoryBase
+    # ------------------------------------------------------------------
+
+    @_reading
+    def count_items(
+        self, *, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True
+    ) -> int:
+        """Return the number of stored items that the filters and ``enabled`` keep.
+
+        Args:
+            category_id: When given, only the items placed in this category.
+            tag_id: When given, only the items that have this tag.
+            enabled: ``True`` (the default) counts only the enabled items, ``False`` only the
+                disabled ones, and ``None`` all of them.
+
+        Returns:
+            The number of items.
+        """
+        item_ids = set(self._items)
+        if category_id is not None:
+            item_ids &= {lnk.item_id for lnk in self._item_parent_links if lnk.category_id == category_id}
+        if tag_id is not None:
+            item_ids &= {lnk.item_id for lnk in self._item_tag_links if lnk.tag_id == tag_id}
+        return sum(enabled is None or self._items[item_id].enabled == enabled for item_id in item_ids)
+
+    @_reading
+    def count_categories(
+        self, *, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True
+    ) -> int:
+        """Return the number of stored categories that the filter and ``enabled`` keep, without the implicit root.
+
+        Args:
+            parent_category_id: When given, only the children of this parent.
+            item_id: When given, only the categories that this item is placed in.
+            enabled: ``True`` (the default) counts only the enabled categories, ``False`` only the
+                disabled ones, and ``None`` all of them.
+
+        Returns:
+            The number of categories.
+
+        Raises:
+            ValueError: If both ``parent_category_id`` and ``item_id`` are given.
+        """
+        if parent_category_id is not None and item_id is not None:
+            raise ValueError("Pass parent_category_id or item_id, not both")
+        category_ids = set(self._categories)
+        if parent_category_id is not None:
+            category_ids &= {
+                lnk.category_id for lnk in self._category_parent_links if lnk.parent_category_id == parent_category_id
+            }
+        elif item_id is not None:
+            category_ids &= {lnk.category_id for lnk in self._item_parent_links if lnk.item_id == item_id}
+        # The implicit root is the category with the reserved name that holds no parent link.
+        named_as_root = {cid for cid in category_ids if self._categories[cid].name == ROOT_CATEGORY_NAME}
+        if named_as_root:
+            category_ids -= named_as_root - {lnk.category_id for lnk in self._category_parent_links}
+        return sum(enabled is None or self._categories[cid].enabled == enabled for cid in category_ids)
+
+    @_reading
+    def count_tags(self) -> int:
+        """Return the number of stored tags."""
+        return len(self._tags)
+
+    # ------------------------------------------------------------------
     # Configuration introspection
     # ------------------------------------------------------------------
 

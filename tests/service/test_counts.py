@@ -10,7 +10,8 @@ from uuid import uuid4
 
 import pytest
 
-from taxomesh import TaxomeshService
+from taxomesh import TaxomeshCountRepositoryBase, TaxomeshItemIdsRepositoryBase, TaxomeshService
+from tests.service.conftest import CountedService
 from tests.service.test_external_ids_listings import CATEGORY_KEY_SEQUENCES, KEY_SEQUENCES, _categories, _items
 from tests.service.test_list_pages import FORMS, Form, _store
 
@@ -101,3 +102,73 @@ class TestCountRaisesWhatListRaises:
             service.items.count(**untyped(page))
         with pytest.raises(TypeError, match="unexpected keyword argument"):
             service.categories.count(**untyped(page))
+
+
+class TestTheReadsOfACount:
+    """A count reads the listing only on a backend that does not count, and never twice what the cache holds."""
+
+    @pytest.mark.parametrize("form", FORMS, ids=lambda form: form.name)
+    def test_a_backend_that_counts_lists_no_row(self, counting_service: CountedService, form: Form) -> None:
+        svc, reads = counting_service.service, counting_service.reads
+        filters = form.filters(_store(svc))
+        collection = svc.items if form.collection == "items" else svc.categories
+        recursive = "category" in filters and "recursive" in filters
+        in_storage = isinstance(reads, TaxomeshItemIdsRepositoryBase if recursive else TaxomeshCountRepositoryBase)
+
+        counting_service.cold()
+        collection.count(**untyped(filters))
+
+        listed = [name for name in reads.calls if name in {"list_items", "list_categories", "map_items_by_id"}]
+        assert (not listed) or not in_storage, reads.calls
+        counted = reads.count_of(f"count_{form.collection}") + reads.count_of("list_placed_item_ids")
+        assert counted == int(in_storage)
+
+    @pytest.mark.parametrize("form", FORMS, ids=lambda form: form.name)
+    def test_the_count_of_a_held_listing_reads_nothing(self, counting_service: CountedService, form: Form) -> None:
+        svc = counting_service.service
+        filters = form.filters(_store(svc))
+        collection = svc.items if form.collection == "items" else svc.categories
+        listed = collection.list(**untyped(filters))
+
+        counting_service.reads.reset()
+        assert collection.count(**untyped(filters)) == len(listed)
+        assert counting_service.reads.total == 0
+
+    @pytest.mark.parametrize("form", FORMS, ids=lambda form: form.name)
+    def test_a_count_is_cached_until_a_write(self, counting_service: CountedService, form: Form) -> None:
+        svc = counting_service.service
+        filters = form.filters(_store(svc))
+        collection = svc.items if form.collection == "items" else svc.categories
+        counting_service.cold()
+        first = collection.count(**untyped(filters))
+        counting_service.reads.reset()
+        assert collection.count(**untyped(filters)) == first
+        assert counting_service.reads.total == 0
+
+        svc.items.create("A write clears the cache")
+        counting_service.reads.reset()
+        assert collection.count(**untyped(filters)) == len(collection.list(**untyped(filters)))
+        assert counting_service.reads.total > 0
+
+    def test_a_recursive_count_and_a_recursive_page_share_a_read(self, counting_service: CountedService) -> None:
+        svc, reads = counting_service.service, counting_service.reads
+        top = _store(svc).top
+        counting_service.cold()
+
+        counted = svc.items.count(category=top, recursive=True)
+        page = svc.items.list(category=top, recursive=True, limit=3)
+
+        assert (counted, len(page)) == (len(svc.items.list(category=top, recursive=True)), 3)
+        assert reads.count_of("list_placed_item_ids") == int(isinstance(reads, TaxomeshItemIdsRepositoryBase))
+
+    def test_len_reads_storage_on_every_call(self, counting_service: CountedService) -> None:
+        svc, reads = counting_service.service, counting_service.reads
+        _store(svc)
+        for collection, count, listing in (
+            (svc.items, "count_items", "list_items"),
+            (svc.categories, "count_categories", "list_categories"),
+            (svc.tags, "count_tags", "list_tags"),
+        ):
+            reads.reset()
+            assert len({len(collection) for _ in range(2)}) == 1
+            assert reads.calls == [count if isinstance(reads, TaxomeshCountRepositoryBase) else listing] * 2

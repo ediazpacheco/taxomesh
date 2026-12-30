@@ -33,6 +33,7 @@ from taxomesh.domain.models import (
     Tag,
 )
 from taxomesh.ports.repository import (
+    TaxomeshCountRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
     TaxomeshLastPlacementRepositoryBase,
     TaxomeshPagedRepositoryBase,
@@ -533,8 +534,8 @@ class CountingRepository:
     and overrides a fixed list of eight methods, so it counts nothing on the file or Django
     backends.
 
-    A read is any callable whose name starts with ``get_``, ``list_``, ``find_`` or ``map_``.
-    The port's single-row lookups are ``find_*`` and its keyed batch reads ``map_*``: without
+    A read is any callable whose name starts with ``get_``, ``list_``, ``find_``, ``map_`` or
+    ``count_``. The port's single-row lookups are ``find_*`` and its keyed batch reads ``map_*``: without
     those prefixes the proxy would count none of them, and every read-count assertion would
     pass while measuring nothing. Configuration introspection needs no exclusion: the
     ``config_summary`` property and ``describe()`` carry no read prefix.
@@ -543,7 +544,7 @@ class CountingRepository:
     ``__getattr__`` gives, so the class is registered with the port.
     """
 
-    _READ_PREFIXES = ("get_", "list_", "find_", "map_")
+    _READ_PREFIXES = ("get_", "list_", "find_", "map_", "count_")
 
     def __init__(self, wrapped: TaxomeshRepositoryBase) -> None:
         self._wrapped = wrapped
@@ -589,7 +590,12 @@ class CountingRepository:
         return proxy
 
 
-# The optional extensions of the port that serve a read. A counter claims all of them or none.
+@TaxomeshCountRepositoryBase.register
+class RowCountingRepository(CountingRepository):
+    """Count the reads of a backend that implements the counts, as the file backends do."""
+
+
+# The optional extensions of the port that only Django implements. A counter claims all of them or none.
 READ_EXTENSIONS: Final = (
     TaxomeshPagedRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
@@ -600,7 +606,7 @@ READ_EXTENSIONS: Final = (
 @TaxomeshLastPlacementRepositoryBase.register
 @TaxomeshItemIdsRepositoryBase.register
 @TaxomeshPagedRepositoryBase.register
-class ExtendedCountingRepository(CountingRepository):
+class ExtendedCountingRepository(RowCountingRepository):
     """Count the reads of a backend that implements the extensions of the port for reads, as Django does.
 
     ``isinstance`` does not see the members that ``__getattr__`` gives. Without this class, a
@@ -636,5 +642,11 @@ def counting_service(request: pytest.FixtureRequest, tmp_path: Path) -> CountedS
     repository = _build_repository(request, tmp_path)
     implemented = {isinstance(repository, extension) for extension in READ_EXTENSIONS}
     assert len(implemented) == 1  # the counter claims all the extensions or none
-    counter = ExtendedCountingRepository(repository) if implemented == {True} else CountingRepository(repository)
+    counter: CountingRepository
+    if implemented == {True}:
+        counter = ExtendedCountingRepository(repository)
+    elif isinstance(repository, TaxomeshCountRepositoryBase):
+        counter = RowCountingRepository(repository)
+    else:
+        counter = CountingRepository(repository)
     return CountedService(service=TaxomeshService(repository=counter), reads=counter)

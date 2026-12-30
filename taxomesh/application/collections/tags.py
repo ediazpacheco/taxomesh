@@ -18,6 +18,7 @@ from taxomesh.domain.models import Tag
 from taxomesh.domain.refs import ItemRef, TagRef, item_id_of, tag_id_of
 from taxomesh.domain.types import UNSET, UnsetType
 from taxomesh.exceptions import TaxomeshNotFoundError, TaxomeshTagNotFoundError
+from taxomesh.ports.repository import TaxomeshCountRepositoryBase
 from taxomesh.utils.memoize import memoize
 
 
@@ -63,6 +64,9 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
     def _all(self) -> Sequence[Tag]:
         """Return every stored tag: the rows that ``len`` counts."""
         return tuple(self._repo.list_tags())
+
+    def _count_all(self, counts: TaxomeshCountRepositoryBase, /) -> int:
+        return counts.count_tags()
 
     def _find(self, tag_id: UUID, /) -> Tag | None:
         return self._repo.find_tag(tag_id)

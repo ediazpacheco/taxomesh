@@ -164,6 +164,15 @@ def _page_slice(offset: int, limit: int | None) -> slice | None:
     return slice(offset, offset + limit)
 
 
+def _count(rows: "QuerySet[Model]", enabled: bool | None, *, of: str = "") -> int:
+    """Return how many of these rows the ``enabled`` filter keeps, in one ``COUNT`` query.
+
+    ``of`` is the path from a link to the row that has the enabled state, ending in ``__``. It is
+    empty when the queryset holds those rows themselves.
+    """
+    return rows.count() if enabled is None else rows.filter(**{f"{of}enabled": enabled}).count()
+
+
 def _rows_of_links[M: "Model", R: ModelBase](
     links: "QuerySet[M]", end: str, row_type: type[R], *, enabled: bool | None, cut: slice
 ) -> list[R]:
@@ -1485,6 +1494,83 @@ class DjangoRepository:
         with _storage_errors():
             last = self._placements.filter(category_id=category_id).order_by("-sort_index").first()
         return None if last is None else _row(ItemParentLink, last)
+
+    # ------------------------------------------------------------------
+    # The counts: TaxomeshCountRepositoryBase
+    # ------------------------------------------------------------------
+
+    def count_items(
+        self, *, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True
+    ) -> int:
+        """Return the number of stored items that the filters and ``enabled`` keep, in one ``COUNT`` query.
+
+        Args:
+            category_id: When given, only the items placed in this category.
+            tag_id: When given, only the items that have this tag.
+            enabled: ``True`` (the default) counts only the enabled items, ``False`` only the
+                disabled ones, and ``None`` all of them.
+
+        Returns:
+            The number of items.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        # A placement and a tag link are each stored once for a pair, so no join repeats an item.
+        with _storage_errors():
+            if category_id is not None:
+                placements = self._placements.filter(category_id=category_id)
+                if tag_id is not None:
+                    placements = placements.filter(item__tag_links__tag_id=tag_id)
+                return _count(placements, enabled, of="item__")
+            return _count(
+                self._items.all() if tag_id is None else self._items.filter(tag_links__tag_id=tag_id), enabled
+            )
+
+    def count_categories(
+        self, *, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True
+    ) -> int:
+        """Return the number of stored categories that the filter and ``enabled`` keep, in one ``COUNT`` query.
+
+        The query leaves out the implicit root, as :meth:`list_categories_page` does.
+
+        Args:
+            parent_category_id: When given, only the children of this parent.
+            item_id: When given, only the categories that this item is placed in.
+            enabled: ``True`` (the default) counts only the enabled categories, ``False`` only the
+                disabled ones, and ``None`` all of them.
+
+        Returns:
+            The number of categories.
+
+        Raises:
+            ValueError: If both ``parent_category_id`` and ``item_id`` are given.
+            TaxomeshRepositoryError: On a database error.
+        """
+        from taxomesh.contrib.django.models import _implicit_root  # noqa: PLC0415
+
+        if parent_category_id is not None and item_id is not None:
+            raise ValueError("Pass parent_category_id or item_id, not both")
+        with _storage_errors():
+            if parent_category_id is not None:
+                children = self._parent_links.filter(parent_category_id=parent_category_id)
+                return _count(children, enabled, of="category__")
+            if item_id is not None:
+                placements = self._placements.filter(item_id=item_id).exclude(_implicit_root("category__"))
+                return _count(placements, enabled, of="category__")
+            return _count(self._categories.exclude(_implicit_root()), enabled)
+
+    def count_tags(self) -> int:
+        """Return the number of stored tags, in one ``COUNT`` query.
+
+        Returns:
+            The number of tags.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        with _storage_errors():
+            return self._tags.count()
 
     # ------------------------------------------------------------------
     # Members for Django only, outside the port

@@ -8,7 +8,7 @@ Python 3.13+. `pip install taxomesh`; the extras `taxomesh[cli]` (the `taxomesh`
 - Construct one `TaxomeshService` and work through `svc.categories`, `svc.items`, `svc.tags` and `svc.graph()`. With no argument, it takes its storage from the `taxomesh.toml` in the working directory, or by default from `data/taxomesh.yaml`.
 - To choose the storage, pass `TaxomeshService(repository=...)` a `YamlRepository(path="data/taxomesh.yaml")`, a `JsonRepository(path="data/taxomesh.json")` (`path` is a `str` or a `Path`) or a `DjangoRepository(using="default")`.
 - On an absent key, subscript raises and anything named `get*` does not, unless it is given `strict=True`. `coll[key]` returns the row or raises `Taxomesh<X>NotFoundError`, a `KeyError`; `coll.get(key, default=None, /)` returns the default. `key in coll`, `len(coll)` and `del coll[key]` complete the forms. A `TaxomeshGraph` has them too, without `del`.
-- Collections and the graph do not iterate: `coll.list(...)` lists the rows, and `graph.walk()` visits the nodes. `len(coll)` reads every row.
+- Collections and the graph do not iterate: `coll.list(...)` lists the rows, and `graph.walk()` visits the nodes. `len(coll)` counts every stored row, disabled ones included.
 - `list*` returns a tuple, `get_many*` a new dict keyed by identifier or by stored external id, and `get_by_slug` and `get_by_external_id` the row or `None`. A batch lookup, and `relation_types`, takes one value or a collection of them.
 - A parameter naming a category, item or tag takes the row or its `UUID` (`CategoryRef`, `ItemRef`, `TagRef`). Anything else, a row of another kind included, raises `TypeError`.
 - `items.list` and `categories.list` take `limit` (`None` or an `int` ≥ 1) and `offset` (an `int` ≥ 0), keyword-only. A page is the listing sliced, `full[offset:offset + limit]`, after the filters and the order. A page past the end is `()`.
@@ -160,6 +160,10 @@ save_category_parent_links(links: Collection[CategoryParentLink]) -> None
 save_item_parent_links(links: Collection[ItemParentLink]) -> None
 ## TaxomeshLastPlacementRepositoryBase: an optional extension of the port, for a backend that finds the last placement in storage
 find_last_item_parent_link(category_id: UUID) -> ItemParentLink | None
+## TaxomeshCountRepositoryBase: an optional extension of the port, for a backend that counts without a listing
+count_categories(*, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True) -> int
+count_items(*, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True) -> int
+count_tags() -> int
 <!-- END GENERATED -->
 
 ## Docs

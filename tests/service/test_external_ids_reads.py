@@ -7,7 +7,7 @@ Each measurement starts cold, on every backend.
 
 from typing import Final
 
-from taxomesh import TaxomeshService
+from taxomesh import TaxomeshCountRepositoryBase, TaxomeshService
 from tests.service.conftest import CountedService
 
 # The external ids of the stored items, in the order of their creation.
@@ -107,7 +107,11 @@ class TestItemReads:
 
 
 class TestCountsWithoutKeysShareTheListing:
-    """A count without ``external_ids`` and the listing of the same arguments read storage once between them."""
+    """A count without ``external_ids`` takes the listing of the same arguments that the cache holds.
+
+    The other way round, a backend that counts in storage gives a number and no row, so the listing
+    reads the rows. On any other backend the count read the listing, which the cache then serves.
+    """
 
     def test_items(self, counting_service: CountedService) -> None:
         svc, reads = counting_service.service, counting_service.reads
@@ -119,7 +123,8 @@ class TestCountsWithoutKeysShareTheListing:
             getattr(svc.items, first)(category=holder)
             reads.reset()
             getattr(svc.items, second)(category=holder)
-            assert reads.total == 0, (first, second)
+            counted_in_storage = first == "count" and isinstance(reads, TaxomeshCountRepositoryBase)
+            assert (reads.total == 0) is not counted_in_storage, (first, second)
 
     def test_categories(self, counting_service: CountedService) -> None:
         svc, reads = counting_service.service, counting_service.reads
@@ -131,7 +136,8 @@ class TestCountsWithoutKeysShareTheListing:
             getattr(svc.categories, first)(parent=parent)
             reads.reset()
             getattr(svc.categories, second)(parent=parent)
-            assert reads.total == 0, (first, second)
+            counted_in_storage = first == "count" and isinstance(reads, TaxomeshCountRepositoryBase)
+            assert (reads.total == 0) is not counted_in_storage, (first, second)
 
 
 def _store_categories(svc: TaxomeshService) -> None:

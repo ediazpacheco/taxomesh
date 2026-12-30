@@ -161,4 +161,21 @@ On a backend without it, YAML and JSON included, the service lists the placement
 gives the same position. A class that gives the member through `__getattr__` passes itself to
 `TaxomeshLastPlacementRepositoryBase.register`.
 
+## Count rows in storage
+
+Without a filter by external id, `svc.items.count` and `svc.categories.count` need a number and no
+row. A backend that can count implements `TaxomeshCountRepositoryBase` beside the port. The port does
+not require it, and the three shipped repositories implement it, each in its own way: Django runs one
+`COUNT` query, and a file backend counts what it holds in memory. The docstring of each of its three
+members, `count_items`, `count_categories` and `count_tags`, states the contract:
+
+- A count is the number of rows that the listing with the same filters returns. `count_categories`
+  never counts the implicit root.
+- The service checks that a filter names a stored entity before the call.
+- `len()` of a collection calls a member with `enabled=None`. The recursive item count calls none: it
+  uses `TaxomeshItemIdsRepositoryBase` when the backend has it, and the listing when it does not.
+
+On a backend without it, the service lists the rows and counts them, with the same result. A class
+that gives the members through `__getattr__` passes itself to `TaxomeshCountRepositoryBase.register`.
+
 ← [Back to README](../README.md)

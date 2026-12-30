@@ -30,6 +30,7 @@ from taxomesh.domain.models import (
 from taxomesh.exceptions import TaxomeshExternalIdConflictError
 from taxomesh.ports.repository import (
     TaxomeshBatchRepositoryBase,
+    TaxomeshCountRepositoryBase,
     TaxomeshItemIdsRepositoryBase,
     TaxomeshLastPlacementRepositoryBase,
     TaxomeshPagedRepositoryBase,
@@ -1054,33 +1055,38 @@ class TestPagedListings:
     def paged_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
         """A repository that implements the extension, with ties, disabled rows and the implicit root."""
         repo: TaxomeshRepositoryBase = _build_repository(request, tmp_path)
-        repo.save_category(Category(category_id=self.ROOT, name=ROOT_CATEGORY_NAME))
+        self.fill(repo)
+        return repo
+
+    @classmethod
+    def fill(cls, repo: TaxomeshRepositoryBase) -> None:
+        """Store the rows that these tests, and those of the counts, read."""
+        repo.save_category(Category(category_id=cls.ROOT, name=ROOT_CATEGORY_NAME))
         for n, name in ((1, "Parent"), (2, "Same"), (3, "Same"), (4, "Off"), (5, "apple"), (6, "Banana")):
             repo.save_category(_category(n, name=name, enabled=n != 4))
         for n, name in ((101, "Same"), (102, "Same"), (103, "kiwi"), (104, "Off"), (105, "Apple"), (106, "fig")):
             repo.save_item(_item(n, name=name, enabled=n != 104))
         for child, sort_index in ((2, 0), (3, 0), (4, 1), (6, 2)):
             repo.save_category_parent_link(
-                CategoryParentLink(category_id=_uuid(child), parent_category_id=self.PARENT, sort_index=sort_index)
+                CategoryParentLink(category_id=_uuid(child), parent_category_id=cls.PARENT, sort_index=sort_index)
             )
         # A category with the root's name that holds a parent link is not the root, as a name that a
         # case-insensitive collation matches is not: it takes its place in every page.
-        repo.save_category(Category(category_id=self.NAMESAKE, name=ROOT_CATEGORY_NAME))
+        repo.save_category(Category(category_id=cls.NAMESAKE, name=ROOT_CATEGORY_NAME))
         repo.save_category_parent_link(
-            CategoryParentLink(category_id=self.NAMESAKE, parent_category_id=self.PARENT, sort_index=0)
+            CategoryParentLink(category_id=cls.NAMESAKE, parent_category_id=cls.PARENT, sort_index=0)
         )
         for item, sort_index in ((101, 1), (102, 0), (103, 0), (104, 2), (105, 3)):
             repo.save_item_parent_link(
-                ItemParentLink(item_id=_uuid(item), category_id=self.CATEGORY, sort_index=sort_index)
+                ItemParentLink(item_id=_uuid(item), category_id=cls.CATEGORY, sort_index=sort_index)
             )
         for category, sort_index in ((3, 0), (5, 0), (4, 1), (900, 0), (901, 2)):
             repo.save_item_parent_link(
-                ItemParentLink(item_id=self.ITEM, category_id=_uuid(category), sort_index=sort_index)
+                ItemParentLink(item_id=cls.ITEM, category_id=_uuid(category), sort_index=sort_index)
             )
-        repo.save_tag(Tag(tag_id=self.TAG, name="hot"))
+        repo.save_tag(Tag(tag_id=cls.TAG, name="hot"))
         for item in (101, 103, 104, 106):
-            repo.add_item_tag_link(_uuid(item), self.TAG)
-        return repo
+            repo.add_item_tag_link(_uuid(item), cls.TAG)
 
     def _item_forms(self) -> list[tuple[UUID | None, UUID | None]]:
         """Each form of ``list_items_page``, as ``(category_id, tag_id)``."""
@@ -1407,3 +1413,77 @@ class TestLastPlacement:
 
         assert last is not None
         assert last.sort_index == 8
+
+
+# ---------------------------------------------------------------------------
+# The optional extension: TaxomeshCountRepositoryBase
+# ---------------------------------------------------------------------------
+
+
+def test_the_backends_that_implement_the_counts(repo: TaxomeshRepositoryBase) -> None:
+    """The three shipped backends implement it, and the in-memory test double does not."""
+    assert isinstance(repo, TaxomeshCountRepositoryBase) is (type(repo).__name__ != "InMemoryRepository")
+
+
+class TestCounts:
+    """Each count is the number of rows that the 1.0 port's own reads give, without the implicit root."""
+
+    STORE = TestPagedListings
+    ABSENT = _uuid(999)
+
+    @pytest.fixture(params=[param for param in BACKEND_PARAMS if param != "in_memory"])
+    def stored(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
+        """A repository with ties, disabled rows, the implicit root and a category that shares its name."""
+        repo: TaxomeshRepositoryBase = _build_repository(request, tmp_path)
+        self.STORE.fill(repo)
+        return repo
+
+    @pytest.mark.parametrize("enabled", [True, False, None])
+    @pytest.mark.parametrize("category_id", [None, STORE.CATEGORY, ABSENT])
+    @pytest.mark.parametrize("tag_id", [None, STORE.TAG, ABSENT])
+    def test_items(
+        self, stored: TaxomeshRepositoryBase, category_id: UUID | None, tag_id: UUID | None, enabled: bool | None
+    ) -> None:
+        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        counted = stored.count_items(category_id=category_id, tag_id=tag_id, enabled=enabled)
+        assert type(counted) is int
+        assert counted == len(_items_reference(stored, category_id=category_id, tag_id=tag_id, enabled=enabled))
+
+    @pytest.mark.parametrize("enabled", [True, False, None])
+    @pytest.mark.parametrize(
+        ("parent_id", "item_id"),
+        [(None, None), (STORE.PARENT, None), (None, STORE.ITEM), (ABSENT, None), (None, ABSENT)],
+    )
+    def test_categories(
+        self, stored: TaxomeshRepositoryBase, parent_id: UUID | None, item_id: UUID | None, enabled: bool | None
+    ) -> None:
+        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        counted = stored.count_categories(parent_category_id=parent_id, item_id=item_id, enabled=enabled)
+        assert type(counted) is int
+        assert counted == len(
+            _categories_reference(stored, parent_category_id=parent_id, item_id=item_id, enabled=enabled)
+        )
+
+    def test_both_filters_of_the_categories_are_refused(self, stored: TaxomeshRepositoryBase) -> None:
+        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        with pytest.raises(ValueError, match="not both"):
+            stored.count_categories(parent_category_id=self.STORE.PARENT, item_id=self.STORE.ITEM)
+
+    def test_the_defaults_keep_the_enabled_rows(self, stored: TaxomeshRepositoryBase) -> None:
+        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        assert stored.count_items() == stored.count_items(enabled=True) == 5
+        assert stored.count_categories() == stored.count_categories(enabled=True) == 6
+
+    def test_tags(self, stored: TaxomeshRepositoryBase) -> None:
+        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        assert stored.count_tags() == 1
+        stored.save_tag(Tag(tag_id=_uuid(501), name="cold"))
+        assert stored.count_tags() == 2
+        stored.delete_tag(_uuid(501))
+        assert stored.count_tags() == 1
+
+    def test_a_store_with_no_item(self, stored: TaxomeshRepositoryBase) -> None:
+        for item in stored.list_items(enabled=None):
+            stored.delete_item(item.item_id)
+        assert isinstance(stored, TaxomeshCountRepositoryBase)
+        assert stored.count_items(enabled=None) == stored.count_items(category_id=self.STORE.CATEGORY) == 0

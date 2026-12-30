@@ -77,8 +77,8 @@ A `list*` member or `search` returns a `Sequence`: a tuple. A `get_many*` member
 `get_by_external_id` return the row or `None`.
 
 A collection does not iterate ([why](design.md#the-law-subscript-raises-get-never-does)): `iter()`
-and `reversed()` raise `TypeError`, and `coll.list(...)` lists the rows. `len()` is the one form that
-reads every row, and `if coll:` calls it too. For categories and items, it counts the disabled rows,
+and `reversed()` raise `TypeError`, and `coll.list(...)` lists the rows. `len()` reads storage on
+every call, and `if coll:` calls it too. For categories and items, it counts the disabled rows,
 so it is not `len(coll.list())`.
 
 ```python
@@ -287,8 +287,10 @@ is left out. A repeated key keeps its first place, and `None` adds nothing.
 - The service reads the identifiers of the keys in one storage read, and in one more, at most, the rows of the
   page. So the cost grows with the number of keys, not with the size of the page.
 - `count` takes the arguments of `list` except `limit` and `offset`, and returns `len(list(...))` while no other
-  writer changes the store within `cache_ttl` ([Several writers](#several-writers)). With `external_ids`, it builds
-  no row. Without it, it reads the listing, as `list` does: on Django, every row of it.
+  writer changes the store within `cache_ttl` ([Several writers](#several-writers)). The cache keeps the count,
+  and a listing that the cache holds answers it. Otherwise the repository counts: on Django, one `COUNT` query,
+  or, with `recursive`, a read of the identifiers of the listing. A backend that does not
+  [count rows in storage](repositories.md#count-rows-in-storage) lists them instead.
 - `strict=True` raises the not-found error for a key that the member was given and does not return: no row holds
   it, or `enabled` leaves the row out. `list`, `count`, `get_many` and `get_many_by_external_id` take it. A call
   that is given no keys, such as `list(category=…)`, ignores it.
@@ -771,7 +773,8 @@ that another writer deletes between the two reads. `list_related` and `get_many_
 row instead, with a `WARNING`. A recursive page on Django leaves it out. So does a listing given
 `external_ids`, which raises instead given `strict=True`. A `count` given `external_ids` reads only
 the identifiers, which the cache holds within `cache_ttl`. So after another writer changes or deletes
-a row, the count can include a key that `list` leaves out, or raises for. A YAML or JSON file has one
+a row, the count can include a key that `list` leaves out, or raises for. Any other `count` and the
+listing of the same filters can also be cached at different moments, and then differ. A YAML or JSON file has one
 writer: [File backends](repositories.md#file-backends) says why.
 
 ---

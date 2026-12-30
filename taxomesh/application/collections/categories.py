@@ -46,6 +46,7 @@ from taxomesh.exceptions import (
     TaxomeshRootCategoryError,
     TaxomeshValidationError,
 )
+from taxomesh.ports.repository import TaxomeshCountRepositoryBase
 from taxomesh.utils.memoize import Miss, ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -166,6 +167,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         ``False``.
         """
         return tuple(row for row in self._repo.list_categories(enabled=None) if not self._is_root(row.category_id))
+
+    def _count_all(self, counts: TaxomeshCountRepositoryBase, /) -> int:
+        return counts.count_categories(enabled=None)
 
     def get_many(
         self,
@@ -501,9 +505,12 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         With ``external_ids``, the method reads the identifiers of the keys in one storage read, and
         builds no row. :meth:`list` with the same keys and ``enabled`` shares that read. So within
         ``cache_ttl``, after another writer changes or deletes a row, the count can include a key
-        that :meth:`list` leaves out. Without ``external_ids``, the method reads the listing that
-        :meth:`list` reads, through the same cache entry, and primes its rows as :meth:`list` does.
-        On Django, that builds every row of the listing.
+        that :meth:`list` leaves out.
+
+        Without ``external_ids``, the method counts the listing when the cache holds it. Otherwise a
+        repository that implements ``TaxomeshCountRepositoryBase``, as each of the three that
+        taxomesh ships does, counts the rows, and the cache keeps the number. On any other
+        repository, the method reads the listing.
 
         Args:
             parent: As in :meth:`list`.
@@ -537,7 +544,26 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         keys, parent_id, item_id = self._checked_filters(parent, item, external_ids)
         if keys is not None:
             return self._count_of_keys(keys, enabled, strict)
+        held = self._listing.cached(parent_id, item_id, enabled)
+        if not isinstance(held, Miss):
+            return len(held)
+        if self._counts is not None:
+            return self._stored_count(parent_id, item_id, enabled)
         return len(self._listing(parent_id, item_id, enabled))
+
+    @memoize
+    def _stored_count(self, parent_id: UUID | None, item_id: UUID | None, enabled: bool | None, /) -> int:
+        """The cached count through the extension of the port, after the check of the filter.
+
+        :meth:`count` calls this method only when the repository implements the extension.
+        """
+        counts = self._counts
+        assert counts is not None  # count() checked it
+        if item_id is not None:
+            self._service.items[item_id]
+        elif parent_id is not None:
+            self[parent_id]
+        return counts.count_categories(parent_category_id=parent_id, item_id=item_id, enabled=enabled)
 
     @staticmethod
     def _checked_filters(

@@ -50,8 +50,12 @@ from taxomesh.domain.types import (
     normalise_relation_type,
 )
 from taxomesh.exceptions import TaxomeshItemNotFoundError, TaxomeshNotFoundError, TaxomeshValidationError
-from taxomesh.ports.repository import TaxomeshItemIdsRepositoryBase, TaxomeshLastPlacementRepositoryBase
-from taxomesh.utils.memoize import ReadCache, memoize
+from taxomesh.ports.repository import (
+    TaxomeshCountRepositoryBase,
+    TaxomeshItemIdsRepositoryBase,
+    TaxomeshLastPlacementRepositoryBase,
+)
+from taxomesh.utils.memoize import Miss, ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
     from taxomesh.application.service import TaxomeshService
@@ -142,6 +146,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     def _all(self) -> Sequence[Item]:
         """Return every stored item, with no filter: the rows that ``len`` counts."""
         return tuple(self._repo.list_items(enabled=None))
+
+    def _count_all(self, counts: TaxomeshCountRepositoryBase, /) -> int:
+        return counts.count_items(enabled=None)
 
     def get_many(
         self,
@@ -445,9 +452,14 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         With ``external_ids``, the method reads the identifiers of the keys in one storage read, and
         builds no row. :meth:`list` with the same keys and ``enabled`` shares that read. So within
         ``cache_ttl``, after another writer changes or deletes a row, the count can include a key
-        that :meth:`list` leaves out. Without ``external_ids``, the method reads the listing that
-        :meth:`list` reads, through the same cache entry. On Django, that builds every row of the
-        listing.
+        that :meth:`list` leaves out.
+
+        Without ``external_ids``, the method counts the listing when the cache holds it. Otherwise a
+        repository that implements ``TaxomeshCountRepositoryBase``, as each of the three that
+        taxomesh ships does, counts the rows, and the cache keeps the number. For a recursive count,
+        a repository that implements ``TaxomeshItemIdsRepositoryBase``, such as ``DjangoRepository``,
+        reads the identifiers of the listing, as a page of it does. On any other repository, the
+        method reads the listing.
 
         Args:
             category: As in :meth:`list`.
@@ -483,7 +495,29 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         keys, category_id, tag_id = self._checked_filters(category, recursive, tag, external_ids)
         if keys is not None:
             return self._count_of_keys(keys, enabled, strict)
+        held = self._listing.cached(category_id, recursive, tag_id, enabled)
+        if not isinstance(held, Miss):
+            return len(held)
+        if recursive and category_id is not None:
+            if self._item_ids is not None:
+                return len(self._recursive_ids(category_id, tag_id, enabled))
+        elif self._counts is not None:
+            return self._stored_count(category_id, tag_id, enabled)
         return len(self._listing(category_id, recursive, tag_id, enabled))
+
+    @memoize
+    def _stored_count(self, category_id: UUID | None, tag_id: UUID | None, enabled: bool | None, /) -> int:
+        """The cached count through the extension of the port, after the check of each filter.
+
+        :meth:`count` calls this method only when the repository implements the extension.
+        """
+        counts = self._counts
+        assert counts is not None  # count() checked it
+        if category_id is not None:
+            self._service.categories[category_id]
+        if tag_id is not None:
+            self._service.tags[tag_id]
+        return counts.count_items(category_id=category_id, tag_id=tag_id, enabled=enabled)
 
     @staticmethod
     def _checked_filters(

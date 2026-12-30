@@ -22,7 +22,7 @@ Dependencies point inward: `adapters → application → domain`.
 | Module | Holds |
 |---|---|
 | `domain/` | The models (`Category`, `Item`, `Tag` and the four links), the read models (`graph.py`, `related.py`, `info.py`), cycle detection (`dag.py`), the per-path drawing walk (`paths.py`), the limits (`constants.py`), and the public types (`refs.py`, `types.py`) |
-| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and its optional extensions, `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase` and `TaxomeshLastPlacementRepositoryBase` |
+| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and its optional extensions, `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase`, `TaxomeshLastPlacementRepositoryBase` and `TaxomeshCountRepositoryBase` |
 | `application/` | `TaxomeshService`, the three collections under `collections/`, and search |
 | `adapters/repositories/` | `YamlRepository`, `JsonRepository` and `DjangoRepository` |
 | `adapters/cli/` | The `taxomesh` command (Typer); the `cli` extra installs its dependencies |
@@ -74,8 +74,12 @@ backend gets no path argument and that `_config.py` writes no file path.
   that implements it finds the last placement of a category in storage, so `items.place_in` with no
   position does not list the category. On any other backend, the service lists it, and gives the same
   position ([Find the last placement in storage](repositories.md#find-the-last-placement-in-storage)).
-- A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, and a
-  listing is `list_*`. No name means one thing on the port and another on the service.
+- `TaxomeshCountRepositoryBase` is another optional extension. A backend that implements it counts
+  items, categories and tags in its own way: Django runs a `COUNT`, and a file backend counts what it
+  holds in memory. On any other backend, the service counts the rows that it lists
+  ([Count rows in storage](repositories.md#count-rows-in-storage)).
+- A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, a listing
+  is `list_*`, and a count is `count_*`. No name means one thing on the port and another on the service.
 - `save_category` and `save_item` return the stored row.
 - `atomic()` groups writes that belong together. On Django they roll back together. A file backend
   writes each one to disk on its own.
@@ -152,8 +156,8 @@ an example.
 - A collection does not iterate, and is not a `collections.abc.Mapping`, which builds `keys()`,
   `values()` and `==` on iteration. Iterating would read every row in a loop that hides that cost. It
   would also have to choose a meaning for `enabled` without telling the caller. So `iter()` and
-  `reversed()` raise `TypeError`, and `list()` lists the rows instead. `len()` is the one form that
-  reads every row, and a truth test calls it too.
+  `reversed()` raise `TypeError`, and `list()` lists the rows instead. `len()` counts in storage, and a
+  truth test calls it too.
 
 ## Errors
 
@@ -185,7 +189,8 @@ serializer raises that error, so `taxomesh.contrib.api.errors` defines it, besid
 - the read models: `TaxomeshGraph`, `CategoryNode`, `RelatedItems`, `TaxomeshInfo` and
   `RepositoryInfo`;
 - the storage port, `TaxomeshRepositoryBase`, and its optional extensions, `TaxomeshPagedRepositoryBase`,
-  `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase` and `TaxomeshLastPlacementRepositoryBase`;
+  `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase`, `TaxomeshLastPlacementRepositoryBase`
+  and `TaxomeshCountRepositoryBase`;
 - the public types: `ExternalId`, `UnsetType`, `UNSET`, `CategoryRef`, `ItemRef`, `TagRef` and
   `Direction`.
 
@@ -403,6 +408,11 @@ absence of logic in a handler, or the imports of `contrib/api`.
   `items.place_in` reads the item's own placement in the category or, when it has none, the last one.
   On a backend without `TaxomeshLastPlacementRepositoryBase`, it reads the placements of the category.
   `tests/service/test_place_last.py` asserts both.
+- **A count lists no row when the backend can count.** `count` and `len()` use
+  `TaxomeshCountRepositoryBase`. The recursive item count reads the identifiers of the listing, as a
+  recursive page does, because an item placed twice counts once. A `count` whose listing the cache
+  holds reads nothing. `tests/service/test_counts.py` asserts it, and
+  `tests/contrib/django/test_django_counts.py` asserts one query on Django at any size.
 - **A parent link carries its own order.** A parent link is `(category_id, parent_category_id,
   sort_index)`, so a category under several parents has a position under each one. A new link with
   no position goes after the last link of its parent, as `list.append` does. So a store lists links
