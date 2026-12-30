@@ -396,6 +396,12 @@ absence of logic in a handler, or the imports of `contrib/api`.
   sort_index)`, so a category under several parents has a position under each one. A new link with
   no position goes after the last link of its parent, as `list.append` does. So a store lists links
   in the order they were made. `tests/service/test_default_order.py` asserts it.
+- **A Django read of many rows builds no Django model object.** Such an object for each stored row
+  takes a large part of the time of a large read. So the listings, the batch lookups and the pages
+  by name read the values of the fields, and pydantic validates them as rows. A lookup of one row,
+  and a page of one category's items, of one parent's children or of one item's categories, build
+  the objects of the rows that they return. `tests/contrib/django/test_django_row_reads.py` asserts
+  that the reads of many rows build none.
 - **An index that serves an ordered listing ends in the identifier that the order ends in.** So a
   page that such an index serves, with tied sort indexes or names, reads its rows in the order of
   the index, and the database does not sort them. `tests/contrib/django/test_django_ordering_indexes.py`
@@ -426,6 +432,7 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | Category listings prime the cache, item listings do not | `tests/service/test_memoize_priming.py` |
 | The port contract, and the contracts of its extensions | `tests/adapters/repositories/test_repository_contract.py` |
 | A page is a slice of its listing | `tests/service/test_list_pages.py` |
+| A Django read of many rows builds no Django model object | `tests/contrib/django/test_django_row_reads.py` |
 | A Django page builds only its rows | `tests/contrib/django/test_django_page_queries.py` |
 | An index that serves an ordered listing ends in its identifier | `tests/contrib/django/test_django_ordering_indexes.py` |
 | `strict` raises for a key that the answer leaves out | `tests/service/test_strict.py`, `tests/surface/test_api_law.py` |

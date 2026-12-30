@@ -29,6 +29,14 @@ tagged or published.
   one query the second time, where it made none. A page can also hold fewer than `limit` rows before
   the end of the listing, when another writer deletes or disables an item after the service read the
   identifiers. The full listing and the count of a subtree are read as before.
+- On Django, the first `svc.graph()` and the first search of a service take less time, and so do the
+  other full listings and large batch lookups. `DjangoRepository` reads the values of the fields,
+  and no longer builds a Django model object for each stored row. With 100,000 items in 10,000
+  categories on SQLite, the first `svc.graph()` went from 5.7 to 3.1 seconds, and the first item
+  search from 3.0 to 2.4. The rows, their order and the number of queries stay the same, and there
+  is no migration. Two effects can be visible. These reads no longer send Django's `post_init`
+  signal. When a stored row breaks a rule of its model, such as a name that is too long, the text of
+  pydantic's `ValidationError` names the row by its position in the read.
 
 ## [1.2.0] — 2026-12-13
 
