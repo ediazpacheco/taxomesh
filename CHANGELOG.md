@@ -11,6 +11,22 @@ The full entries of that series are in
 The changes of 1.0.0 were first dated as 0.2.0 in this file, on 2026-10-12; that version was never
 tagged or published.
 
+## [Unreleased]
+
+### Added
+
+- `TaxomeshLastPlacementRepositoryBase`, exported from `taxomesh`, is an optional extension of the
+  port with one member, `find_last_item_parent_link`. A backend that implements it finds the last
+  placement of a category in storage. `DjangoRepository` implements it. The port does not change, so a
+  backend written for 1.2.0 keeps working.
+
+### Changed
+
+- On Django, `svc.items.place_in` with no `sort_index` no longer reads every placement of the category
+  to find the last one: it builds at most one stored placement, in a category of any size. The
+  position is the same as before, and there is no migration. `YamlRepository`, `JsonRepository` and a
+  backend without the extension read the placements of the category, as before.
+
 ## [1.2.0] — 2026-12-13
 
 1.2.0 lists items and categories in the caller's order of external ids, counts their listings, and

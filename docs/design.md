@@ -22,7 +22,7 @@ Dependencies point inward: `adapters → application → domain`.
 | Module | Holds |
 |---|---|
 | `domain/` | The models (`Category`, `Item`, `Tag` and the four links), the read models (`graph.py`, `related.py`, `info.py`), cycle detection (`dag.py`), the per-path drawing walk (`paths.py`), the limits (`constants.py`), and the public types (`refs.py`, `types.py`) |
-| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and `TaxomeshPagedRepositoryBase`, its optional extension |
+| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and its optional extensions, `TaxomeshPagedRepositoryBase` and `TaxomeshLastPlacementRepositoryBase` |
 | `application/` | `TaxomeshService`, the three collections under `collections/`, and search |
 | `adapters/repositories/` | `YamlRepository`, `JsonRepository` and `DjangoRepository` |
 | `adapters/cli/` | The `taxomesh` command (Typer); the `cli` extra installs its dependencies |
@@ -60,6 +60,12 @@ backend gets no path argument and that `_config.py` writes no file path.
   backend that implements it reads one page of a listing in storage. The service reads a page
   through it when the repository has it, and otherwise slices the full listing. So a backend of the
   port alone gives the same pages ([Read a page in storage](repositories.md#read-a-page-in-storage)).
+- `TaxomeshLastPlacementRepositoryBase` is another optional extension, with one member. A backend
+  that implements it finds the last placement of a category in storage, so `items.place_in` with no
+  position does not list the category. On any other backend, the service lists it, and gives the same
+  position ([Find the last placement in storage](repositories.md#find-the-last-placement-in-storage)).
+  It is a `Protocol` of its own, because a new member on `TaxomeshPagedRepositoryBase` would make a
+  backend that has only the two page members stop matching it.
 - A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, and a
   listing is `list_*`. No name means one thing on the port and another on the service.
 - `save_category` and `save_item` return the stored row.
@@ -170,7 +176,8 @@ serializer raises that error, so `taxomesh.contrib.api.errors` defines it, besid
 - the seven models: `Category`, `Item`, `Tag` and the four links;
 - the read models: `TaxomeshGraph`, `CategoryNode`, `RelatedItems`, `TaxomeshInfo` and
   `RepositoryInfo`;
-- the storage port, `TaxomeshRepositoryBase`, and its optional extension, `TaxomeshPagedRepositoryBase`;
+- the storage port, `TaxomeshRepositoryBase`, and its optional extensions,
+  `TaxomeshPagedRepositoryBase` and `TaxomeshLastPlacementRepositoryBase`;
 - the public types: `ExternalId`, `UnsetType`, `UNSET`, `CategoryRef`, `ItemRef`, `TagRef` and
   `Direction`.
 
@@ -379,8 +386,11 @@ absence of logic in a handler, or the imports of `contrib/api`.
   `add_parent` and `categories.move` read every parent link, in one read.
 - **A reorder, and an item move, read only the links they order.** `items.move` and
   `items.reorder` read the placements of one category, and `categories.reorder` the parent links of
-  one parent or of the top level, as `items.place_in` does. `tests/service/test_ordering_reads.py`
-  asserts it.
+  one parent or of the top level. `tests/service/test_ordering_reads.py` asserts it.
+- **A placement with no position reads one link at most, when the backend can find the last one.**
+  `items.place_in` reads the item's own placement in the category or, when it has none, the last one.
+  On a backend without `TaxomeshLastPlacementRepositoryBase`, it reads the placements of the category.
+  `tests/service/test_place_last.py` asserts both.
 - **A parent link carries its own order.** A parent link is `(category_id, parent_category_id,
   sort_index)`, so a category under several parents has a position under each one. A new link with
   no position goes after the last link of its parent, as `list.append` does. So a store lists links
@@ -413,9 +423,10 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | The per-service cache | `tests/service/test_service_cache.py`, `tests/utils/test_memoize.py` |
 | A reorder, and an item move, read only the links they order | `tests/service/test_ordering_reads.py` |
 | Category listings prime the cache, item listings do not | `tests/service/test_memoize_priming.py` |
-| The port contract, and the contract of its extension | `tests/adapters/repositories/test_repository_contract.py` |
+| The port contract, and the contracts of its extensions | `tests/adapters/repositories/test_repository_contract.py` |
 | A page is a slice of its listing | `tests/service/test_list_pages.py` |
 | A Django page builds only its rows | `tests/contrib/django/test_django_page_queries.py` |
+| A placement with no position gives the same position on every backend, and on Django costs the same in a category of any size | `tests/service/test_place_last.py`, `tests/contrib/django/test_django_place_last.py` |
 | An index that serves an ordered listing ends in its identifier | `tests/contrib/django/test_django_ordering_indexes.py` |
 | `strict` raises for a key that the answer leaves out | `tests/service/test_strict.py`, `tests/surface/test_api_law.py` |
 | Cascades on delete | `tests/service/test_delete_cascade.py` |
@@ -426,5 +437,5 @@ Tests enforce the rules listed here, so a change that breaks one of them fails t
 of the behavior behind the names run on every backend. They check the port's `None` on a miss, the
 answer of each `get*` member to an absent key, and what each `enabled` value selects. The port
 contract suite runs on the three adapters and the tests' `InMemoryRepository`, and so does each
-service test that uses the shared `service` fixture. Its part on the extension runs on
-`DjangoRepository`, the one adapter that implements it.
+service test that uses the shared `service` fixture. Its parts on the extensions run on
+`DjangoRepository`, the one adapter that implements them.

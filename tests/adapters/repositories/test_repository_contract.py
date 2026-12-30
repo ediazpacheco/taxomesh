@@ -28,7 +28,11 @@ from taxomesh.domain.models import (
     Tag,
 )
 from taxomesh.exceptions import TaxomeshExternalIdConflictError
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import (
+    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshPagedRepositoryBase,
+    TaxomeshRepositoryBase,
+)
 from tests.service.conftest import BACKEND_PARAMS, DJANGO_PARAM, _build_repository
 
 
@@ -1182,3 +1186,81 @@ class TestPagedListings:
         assert list(pages.list_items_page(category_id=self.CATEGORY, tag_id=absent)) == []
         assert list(pages.list_categories_page(parent_category_id=absent)) == []
         assert list(pages.list_categories_page(item_id=absent)) == []
+
+
+# ---------------------------------------------------------------------------
+# The optional extension: TaxomeshLastPlacementRepositoryBase
+# ---------------------------------------------------------------------------
+
+# The backends that implement the extension, as ``PAGED_BACKEND_PARAMS`` is for the pages.
+LAST_PLACEMENT_BACKEND_PARAMS = (DJANGO_PARAM,)
+
+
+def test_the_backends_that_implement_the_last_placement(repo: TaxomeshRepositoryBase) -> None:
+    assert isinstance(repo, TaxomeshLastPlacementRepositoryBase) is (type(repo).__name__ == "DjangoRepository")
+
+
+class TestLastPlacement:
+    """``find_last_item_parent_link`` returns the placement of one category with the largest sort index."""
+
+    CATEGORY = _uuid(1)
+    OTHER = _uuid(2)
+
+    @pytest.fixture(params=LAST_PLACEMENT_BACKEND_PARAMS)
+    def last_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
+        """A repository that implements the extension, with two categories and four items, none placed."""
+        repo = _build_repository(request, tmp_path)
+        for n in (1, 2):
+            repo.save_category(_category(n))
+        for n in range(101, 105):
+            repo.save_item(_item(n))
+        return repo
+
+    def _last(self, repo: TaxomeshRepositoryBase, category_id: UUID) -> ItemParentLink | None:
+        assert isinstance(repo, TaxomeshLastPlacementRepositoryBase)
+        return repo.find_last_item_parent_link(category_id)
+
+    def _place(self, repo: TaxomeshRepositoryBase, category_id: UUID, *sort_indexes: int) -> None:
+        """Place items 101, 102, … in the category, each at the next of these positions."""
+        for n, sort_index in enumerate(sort_indexes, start=101):
+            repo.save_item_parent_link(
+                ItemParentLink(item_id=_uuid(n), category_id=category_id, sort_index=sort_index)
+            )
+
+    def test_the_largest_sort_index_is_last(self, last_repo: TaxomeshRepositoryBase) -> None:
+        self._place(last_repo, self.CATEGORY, 3, 40, -2)
+
+        last = self._last(last_repo, self.CATEGORY)
+
+        assert last == ItemParentLink(item_id=_uuid(102), category_id=self.CATEGORY, sort_index=40)
+
+    def test_of_a_tie_any_placement_is_last(self, last_repo: TaxomeshRepositoryBase) -> None:
+        self._place(last_repo, self.CATEGORY, 5, 5, 0)
+
+        last = self._last(last_repo, self.CATEGORY)
+
+        assert last is not None
+        assert last.sort_index == 5
+        assert last.item_id in {_uuid(101), _uuid(102)}
+
+    def test_another_category_does_not_count(self, last_repo: TaxomeshRepositoryBase) -> None:
+        self._place(last_repo, self.OTHER, 90, 91)
+        self._place(last_repo, self.CATEGORY, -7)
+
+        last = self._last(last_repo, self.CATEGORY)
+
+        assert last == ItemParentLink(item_id=_uuid(101), category_id=self.CATEGORY, sort_index=-7)
+
+    def test_with_no_placement_there_is_none(self, last_repo: TaxomeshRepositoryBase) -> None:
+        self._place(last_repo, self.OTHER, 1)
+
+        assert self._last(last_repo, self.CATEGORY) is None
+        assert self._last(last_repo, _uuid(999)) is None
+
+    def test_it_sees_the_writes_of_its_block(self, last_repo: TaxomeshRepositoryBase) -> None:
+        with last_repo.atomic():
+            self._place(last_repo, self.CATEGORY, 8)
+            last = self._last(last_repo, self.CATEGORY)
+
+        assert last is not None
+        assert last.sort_index == 8

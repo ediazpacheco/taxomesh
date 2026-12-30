@@ -5,9 +5,12 @@ compatible signatures, is a repository. It does not need to inherit from the por
 mypy checks that a class has the members of the port. ``TaxomeshService`` checks, with
 ``isinstance``, that the repository it is given has them.
 
-``TaxomeshPagedRepositoryBase`` is an optional extension of the port, a second ``Protocol``. A
-backend implements it, beside the port, when it can read one page of a listing in storage. The port
-does not require it.
+Two more ``Protocol`` classes are optional extensions of the port. A backend implements one of them,
+or both, beside the port, and the port requires neither:
+
+- ``TaxomeshPagedRepositoryBase``, when the backend can read one page of a listing in storage.
+- ``TaxomeshLastPlacementRepositoryBase``, when the backend can find the last placement of a category
+  in storage.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -1031,6 +1034,42 @@ class TaxomeshPagedRepositoryBase(Protocol):
         Returns:
             The categories of the page, in order. Empty when the page starts at or after the end, or
             when the filter names no stored entity.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+
+@runtime_checkable
+class TaxomeshLastPlacementRepositoryBase(Protocol):
+    """The optional member that finds the last placement of a category in storage.
+
+    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
+    require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
+
+    The service checks the repository with ``isinstance`` once, when it builds its collections. It
+    calls the member below only when ``items.place_in`` is given no ``sort_index``, for an item that
+    has no placement in the category. On a backend without this extension, the service lists the
+    placements of the category instead, and gives the same position.
+
+    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
+    So pass a class that forwards this member that way to
+    ``TaxomeshLastPlacementRepositoryBase.register``.
+    """
+
+    def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
+        """Return the placement of this category with the largest ``sort_index``, or ``None``.
+
+        When several placements share the largest ``sort_index``, the member may return any of them:
+        the service uses only the ``sort_index``. The service calls the member inside an ``atomic()``
+        block, so the member must see the writes of that block.
+
+        Args:
+            category_id: The identifier of the category.
+
+        Returns:
+            The last placement, or ``None`` when the category holds no item or is not stored.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.

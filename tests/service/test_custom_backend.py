@@ -9,7 +9,11 @@ from collections.abc import Callable, Sequence
 import pytest
 
 from taxomesh.application.service import TaxomeshService
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import (
+    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshPagedRepositoryBase,
+    TaxomeshRepositoryBase,
+)
 from tests.service.conftest import CountingRepository, InMemoryRepository
 
 
@@ -65,10 +69,11 @@ def test_service_delegates_place_in_to_backend() -> None:
 
 
 def test_in_memory_repository_implements_only_the_1_0_port() -> None:
-    """The test double has every member of the port, and none of its optional extension."""
+    """The test double has every member of the port, and none of its optional extensions."""
     repo = InMemoryRepository()
     assert isinstance(repo, TaxomeshRepositoryBase)
     assert not isinstance(repo, TaxomeshPagedRepositoryBase)
+    assert not isinstance(repo, TaxomeshLastPlacementRepositoryBase)
     assert not hasattr(repo, "list_items_page")
     assert not hasattr(repo, "list_categories_page")
 

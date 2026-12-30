@@ -150,9 +150,11 @@ save_item(item: Item, *, expected_version: int | None = None) -> Item
 save_item_parent_link(link: ItemParentLink) -> None
 save_item_relation_link(link: ItemRelationLink) -> None
 save_tag(tag: Tag) -> None
-## TaxomeshPagedRepositoryBase: the optional extension of the port, for a backend that reads a page in storage
+## TaxomeshPagedRepositoryBase: an optional extension of the port, for a backend that reads a page in storage
 list_categories_page(*, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Category]
 list_items_page(*, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Item]
+## TaxomeshLastPlacementRepositoryBase: an optional extension of the port, for a backend that finds the last placement in storage
+find_last_item_parent_link(category_id: UUID) -> ItemParentLink | None
 <!-- END GENERATED -->
 
 ## Docs

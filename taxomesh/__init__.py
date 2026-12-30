@@ -6,7 +6,8 @@ file, the Django ORM or a backend of your own.
 
 You place items in categories, tag them, and relate them to other items. A category has its own sort
 index under each parent, and an item under each category. A storage backend of your own implements
-``TaxomeshRepositoryBase``, and may implement ``TaxomeshPagedRepositoryBase`` to read a page in storage.
+``TaxomeshRepositoryBase``. It may also implement ``TaxomeshPagedRepositoryBase``, to read a page in
+storage, and ``TaxomeshLastPlacementRepositoryBase``, to find the last placement of a category there.
 """
 
 import logging
@@ -43,7 +44,11 @@ from taxomesh.exceptions import (
     TaxomeshValidationError,
     TaxomeshVersionConflictError,
 )
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import (
+    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshPagedRepositoryBase,
+    TaxomeshRepositoryBase,
+)
 
 __version__ = version("taxomesh")
 
@@ -83,9 +88,10 @@ __all__ = [
     "RelatedItems",
     "TaxomeshInfo",
     "RepositoryInfo",
-    # Repository port, and its optional extension
+    # Repository port, and its optional extensions
     "TaxomeshRepositoryBase",
     "TaxomeshPagedRepositoryBase",
+    "TaxomeshLastPlacementRepositoryBase",
     # Public types
     "ExternalId",
     "UnsetType",

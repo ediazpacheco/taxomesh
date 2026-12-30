@@ -32,7 +32,11 @@ from taxomesh.domain.models import (
     ItemTagLink,
     Tag,
 )
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import (
+    TaxomeshLastPlacementRepositoryBase,
+    TaxomeshPagedRepositoryBase,
+    TaxomeshRepositoryBase,
+)
 
 
 class InMemoryRepository:
@@ -584,14 +588,16 @@ class CountingRepository:
         return proxy
 
 
+@TaxomeshLastPlacementRepositoryBase.register
 @TaxomeshPagedRepositoryBase.register
-class PagedCountingRepository(CountingRepository):
-    """Count the reads of a backend that implements ``TaxomeshPagedRepositoryBase``.
+class ExtendedCountingRepository(CountingRepository):
+    """Count the reads of a backend that implements both optional extensions of the port.
 
     ``isinstance`` does not see the members that ``__getattr__`` gives. Without this class, a
-    counter that wraps such a backend would not be one, and the service would read every page
-    through its fallback. Only a counter that wraps a backend with the extension may claim it,
-    since the service calls its members on any repository that is one.
+    counter that wraps such a backend would not be one, and the service would read every page, and
+    the last placement of a category, through its fallbacks. Only a counter that wraps a backend
+    with the extensions may claim them, since the service calls their members on any repository
+    that is one.
     """
 
 
@@ -618,6 +624,8 @@ def counting_service(request: pytest.FixtureRequest, tmp_path: Path) -> CountedS
     asserted on all four backends.
     """
     repository = _build_repository(request, tmp_path)
-    paged = isinstance(repository, TaxomeshPagedRepositoryBase)
-    counter = PagedCountingRepository(repository) if paged else CountingRepository(repository)
+    extended = isinstance(repository, TaxomeshPagedRepositoryBase) and isinstance(
+        repository, TaxomeshLastPlacementRepositoryBase
+    )
+    counter = ExtendedCountingRepository(repository) if extended else CountingRepository(repository)
     return CountedService(service=TaxomeshService(repository=counter), reads=counter)
