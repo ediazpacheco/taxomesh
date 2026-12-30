@@ -1467,6 +1467,26 @@ class DjangoRepository:
         return list(dict.fromkeys(item_id for cid in category_ids for item_id in placed.get(cid, ())))
 
     # ------------------------------------------------------------------
+    # The last placement: TaxomeshLastPlacementRepositoryBase
+    # ------------------------------------------------------------------
+
+    def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
+        """Return the placement of this category with the largest ``sort_index``, read in one query of one row.
+
+        Args:
+            category_id: The identifier of the category.
+
+        Returns:
+            The last placement, or ``None`` when the category holds no item or is not stored.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        with _storage_errors():
+            last = self._placements.filter(category_id=category_id).order_by("-sort_index").first()
+        return None if last is None else _row(ItemParentLink, last)
+
+    # ------------------------------------------------------------------
     # Members for Django only, outside the port
     # ------------------------------------------------------------------
 

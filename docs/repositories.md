@@ -147,4 +147,18 @@ states the contract:
 On Django, a batch is one statement, or as many as the database's limit on parameters needs. A file
 backend writes its file once for a batch.
 
+## Find the last placement in storage
+
+`items.place_in` with no `sort_index` puts an item after the last one. A backend that can find that
+placement in storage implements `TaxomeshLastPlacementRepositoryBase` beside the port. The port does
+not require it, and `DjangoRepository` implements it.
+
+`find_last_item_parent_link(category_id)` returns the placement of the category with the largest
+`sort_index`, any one of them on a tie, or `None` when there is none. The service calls it inside
+`atomic()`, so it must see the writes of the block.
+
+On a backend without it, YAML and JSON included, the service lists the placements of the category and
+gives the same position. A class that gives the member through `__getattr__` passes itself to
+`TaxomeshLastPlacementRepositoryBase.register`.
+
 ← [Back to README](../README.md)

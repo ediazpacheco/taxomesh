@@ -158,6 +158,8 @@ list_placed_item_ids(category_ids: Sequence[UUID], *, enabled: bool | None = Tru
 ## TaxomeshBatchRepositoryBase: an optional extension of the port, for a backend that writes links in batches
 save_category_parent_links(links: Collection[CategoryParentLink]) -> None
 save_item_parent_links(links: Collection[ItemParentLink]) -> None
+## TaxomeshLastPlacementRepositoryBase: an optional extension of the port, for a backend that finds the last placement in storage
+find_last_item_parent_link(category_id: UUID) -> ItemParentLink | None
 <!-- END GENERATED -->
 
 ## Docs

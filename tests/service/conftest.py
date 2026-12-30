@@ -34,6 +34,7 @@ from taxomesh.domain.models import (
 )
 from taxomesh.ports.repository import (
     TaxomeshItemIdsRepositoryBase,
+    TaxomeshLastPlacementRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
 )
@@ -588,15 +589,25 @@ class CountingRepository:
         return proxy
 
 
+# The optional extensions of the port that serve a read. A counter claims all of them or none.
+READ_EXTENSIONS: Final = (
+    TaxomeshPagedRepositoryBase,
+    TaxomeshItemIdsRepositoryBase,
+    TaxomeshLastPlacementRepositoryBase,
+)
+
+
+@TaxomeshLastPlacementRepositoryBase.register
 @TaxomeshItemIdsRepositoryBase.register
 @TaxomeshPagedRepositoryBase.register
-class PagedCountingRepository(CountingRepository):
-    """Count the reads of a backend that implements both optional extensions of the port, as Django does.
+class ExtendedCountingRepository(CountingRepository):
+    """Count the reads of a backend that implements the extensions of the port for reads, as Django does.
 
     ``isinstance`` does not see the members that ``__getattr__`` gives. Without this class, a
-    counter that wraps such a backend would not be one, and the service would read every page
-    through its fallback. Only a counter that wraps a backend with the extensions may claim them,
-    since the service calls their members on any repository that is one.
+    counter that wraps such a backend would not be one, and the service would read every page, and
+    the last placement of a category, through its fallbacks. Only a counter that wraps a backend
+    with the extensions may claim them, since the service calls their members on any repository
+    that is one.
     """
 
 
@@ -623,7 +634,7 @@ def counting_service(request: pytest.FixtureRequest, tmp_path: Path) -> CountedS
     asserted on all four backends.
     """
     repository = _build_repository(request, tmp_path)
-    paged = isinstance(repository, TaxomeshPagedRepositoryBase)
-    assert isinstance(repository, TaxomeshItemIdsRepositoryBase) is paged  # the counter claims both or neither
-    counter = PagedCountingRepository(repository) if paged else CountingRepository(repository)
+    implemented = {isinstance(repository, extension) for extension in READ_EXTENSIONS}
+    assert len(implemented) == 1  # the counter claims all the extensions or none
+    counter = ExtendedCountingRepository(repository) if implemented == {True} else CountingRepository(repository)
     return CountedService(service=TaxomeshService(repository=counter), reads=counter)

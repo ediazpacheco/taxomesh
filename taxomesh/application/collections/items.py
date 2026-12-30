@@ -50,7 +50,7 @@ from taxomesh.domain.types import (
     normalise_relation_type,
 )
 from taxomesh.exceptions import TaxomeshItemNotFoundError, TaxomeshNotFoundError, TaxomeshValidationError
-from taxomesh.ports.repository import TaxomeshItemIdsRepositoryBase
+from taxomesh.ports.repository import TaxomeshItemIdsRepositoryBase, TaxomeshLastPlacementRepositoryBase
 from taxomesh.utils.memoize import ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -84,12 +84,16 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 search, and drops it whenever it creates, updates or deletes an item.
 
         The collection also keeps the repository as ``_item_ids`` when it implements
-        ``TaxomeshItemIdsRepositoryBase``, and ``None`` otherwise.
+        ``TaxomeshItemIdsRepositoryBase``, and as ``_last_placements`` when it implements
+        ``TaxomeshLastPlacementRepositoryBase``. Each is ``None`` otherwise.
         """
         super().__init__(service, cache=cache)
         self._corpus = corpus
         self._item_ids: TaxomeshItemIdsRepositoryBase | None = (
             self._repo if isinstance(self._repo, TaxomeshItemIdsRepositoryBase) else None
+        )
+        self._last_placements: TaxomeshLastPlacementRepositoryBase | None = (
+            self._repo if isinstance(self._repo, TaxomeshLastPlacementRepositoryBase) else None
         )
 
     def __getitem__(self, key: ItemRef, /) -> Item:
@@ -873,9 +877,11 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         placed stores no second placement. A given ``sort_index`` updates the position of that
         placement.
 
-        With no ``sort_index``, the method reads the category's placements to find the last one.
-        So its cost grows with the number of items in the category. To load many items into one
-        category, pass their positions.
+        With no ``sort_index``, a repository that implements ``TaxomeshLastPlacementRepositoryBase``,
+        such as ``DjangoRepository``, finds the last placement in storage. On any other repository,
+        the method reads the category's placements to find the last one, so its cost grows with the
+        number of items in the category. There, to load many items into one category, pass their
+        positions.
 
         Args:
             item: The item to place, or its identifier.
@@ -906,12 +912,25 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             self._service.categories._require_stored(category_id)
             if sort_index is None:
                 position = _position_among(
-                    self._repo.list_item_parent_links(category_ids=[category_id]),
-                    stored=lambda lnk: lnk.item_id == item_id,
+                    self._placements_to_follow(item_id, category_id), stored=lambda lnk: lnk.item_id == item_id
                 )
                 link = link.model_copy(update={"sort_index": position})
             self._repo.save_item_parent_link(link)
         return link
+
+    def _placements_to_follow(self, item_id: UUID, category_id: UUID, /) -> Sequence[ItemParentLink]:
+        """Return the placements of a category that decide where an item goes when it is given no position.
+
+        They are the item's own placement there or, when it has none, the last one. On a repository
+        that does not find the last placement in storage, they are all the placements of the category.
+        """
+        if self._last_placements is None:
+            return self._repo.list_item_parent_links(category_ids=[category_id])
+        own = self._repo.list_item_parent_links(item_ids=[item_id], category_ids=[category_id])
+        if own:
+            return own
+        last = self._last_placements.find_last_item_parent_link(category_id)
+        return () if last is None else (last,)
 
     def remove_from(self, item: ItemRef, category: CategoryRef) -> None:
         """Remove an item from one category, and keep its other placements.

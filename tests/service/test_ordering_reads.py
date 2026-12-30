@@ -1,9 +1,9 @@
-"""A move or a reorder reads the links of the one category or parent it orders, as a placement does.
+"""A move or a reorder reads the links of the one category or parent it orders.
 
-``items.place_in`` reads the placements of its category only. ``items.move``, ``items.reorder`` and
-``categories.reorder`` each order one category's items or one parent's children, so each reads those
-links and no others: the other links of the store cost them nothing. ``categories.add_parent`` and
-``categories.move`` read every parent link, since their cycle check needs the whole category graph.
+``items.move``, ``items.reorder`` and ``categories.reorder`` each order one category's items or one
+parent's children, so each reads those links and no others: the other links of the store cost them
+nothing. ``categories.add_parent`` and ``categories.move`` read every parent link, since their cycle
+check needs the whole category graph.
 
 Each test stores a busy category and a busy parent beside the ones it orders, and counts the links
 that the listing returns, on the four backends.

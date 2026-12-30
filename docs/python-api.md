@@ -527,8 +527,10 @@ An item may be placed in any number of categories.
   when the item already has the tag.
 - `move` and `reorder` work as they do for categories. They refuse a `before`, or an item, that is
   not placed in that category.
-- With no position, `place_in` reads every placement of the category to find the last one. To load
-  many items into one category, pass their positions.
+- With no position, `place_in` puts a new placement after the last one. On Django, that costs the
+  same in a category of any size. On YAML, JSON and a backend that does not
+  [find the last placement in storage](repositories.md#find-the-last-placement-in-storage), it reads
+  every placement of the category. There, to load many items into one category, pass their positions.
 
 ```python
 svc.items.place_in(kob, blues, sort_index=9)

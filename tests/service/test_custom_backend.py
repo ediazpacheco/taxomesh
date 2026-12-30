@@ -13,6 +13,7 @@ from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.models import Category, Item
 from taxomesh.ports.repository import (
     TaxomeshItemIdsRepositoryBase,
+    TaxomeshLastPlacementRepositoryBase,
     TaxomeshPagedRepositoryBase,
     TaxomeshRepositoryBase,
 )
@@ -71,11 +72,12 @@ def test_service_delegates_place_in_to_backend() -> None:
 
 
 def test_in_memory_repository_implements_only_the_1_0_port() -> None:
-    """The test double has every member of the port, and none of its optional extension."""
+    """The test double has every member of the port, and none of its optional extensions."""
     repo = InMemoryRepository()
     assert isinstance(repo, TaxomeshRepositoryBase)
     assert not isinstance(repo, TaxomeshPagedRepositoryBase)
     assert not isinstance(repo, TaxomeshItemIdsRepositoryBase)
+    assert not isinstance(repo, TaxomeshLastPlacementRepositoryBase)
     assert not hasattr(repo, "list_items_page")
     assert not hasattr(repo, "list_categories_page")
 

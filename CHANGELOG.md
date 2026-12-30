@@ -23,6 +23,10 @@ tagged or published.
   backend that implements it stores many placements or parent links in one write, through
   `save_item_parent_links` and `save_category_parent_links`. The three shipped repositories implement
   it. A backend that does not needs no change: the service stores its links one at a time, as before.
+- `TaxomeshLastPlacementRepositoryBase`, exported from `taxomesh`, is an optional extension of the
+  port with one member, `find_last_item_parent_link`. A backend that implements it finds the last
+  placement of a category in storage. `DjangoRepository` implements it. The port does not change, so a
+  backend written for 1.2.0 keeps working.
 
 ### Changed
 
@@ -49,6 +53,10 @@ tagged or published.
 - On Django, `reorder` and `move` no longer send `pre_save` and `post_save` for the links that they
   store. Code that listens to these signals of `ItemParentLinkModel` or `CategoryParentLinkModel` does
   not see a reorder.
+- On Django, `svc.items.place_in` with no `sort_index` no longer reads every placement of the category
+  to find the last one: it builds at most one stored placement, in a category of any size. The
+  position is the same as before, and there is no migration. `YamlRepository`, `JsonRepository` and a
+  backend without the extension read the placements of the category, as before.
 
 ## [1.2.0] — 2026-12-13
 

@@ -87,6 +87,12 @@ _OWNERS: dict[str, tuple[str, str, dict[str, str]]] = {
         "",
         {},
     ),
+    "TaxomeshLastPlacementRepositoryBase": (
+        "TaxomeshLastPlacementRepositoryBase: an optional extension of the port, "
+        "for a backend that finds the last placement in storage",
+        "",
+        {},
+    ),
 }
 
 # The read models a caller holds without constructing, rendered member by member.
@@ -285,4 +291,5 @@ def render_llms_reference() -> str:
     lines += _render_owner("TaxomeshPagedRepositoryBase")
     lines += _render_owner("TaxomeshItemIdsRepositoryBase")
     lines += _render_owner("TaxomeshBatchRepositoryBase")
+    lines += _render_owner("TaxomeshLastPlacementRepositoryBase")
     return "\n".join(lines)

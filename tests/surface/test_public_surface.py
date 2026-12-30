@@ -177,6 +177,7 @@ class TestSurfaceEnumeration:
             "TaxomeshPagedRepositoryBase",
             "TaxomeshItemIdsRepositoryBase",
             "TaxomeshBatchRepositoryBase",
+            "TaxomeshLastPlacementRepositoryBase",
             "CategoryCollection",
             "ItemCollection",
             "TagCollection",
