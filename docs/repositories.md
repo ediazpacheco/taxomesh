@@ -114,11 +114,20 @@ of each of its two members states the contract:
   entity, is empty.
 - The service calls a member only for a page of a listing whose order comes from storage. It makes
   the order of `items.list(category=…, recursive=True)` and of `items.list(tag=…)` without
-  `category` itself, so it reads their full listing and slices it.
+  `category` itself, so it calls no member of this extension for them.
 - The service checks with `isinstance`, once. A class that gives the members through `__getattr__`
   passes itself to `TaxomeshPagedRepositoryBase.register`.
 
-YAML and JSON do not implement it: their store is in memory, so a page costs what the full listing
+A second extension, `TaxomeshItemIdsRepositoryBase`, serves a page of
+`items.list(category=…, recursive=True)`. A backend may implement either extension without the other.
+It has one member, `list_placed_item_ids(category_ids, *, enabled=True)`. The member returns the
+identifiers of the items placed in the categories: in the order of `category_ids`, then by the sort
+index of the placement, then identifier. An item placed twice comes once, at its first placement, and
+`enabled` applies. The service gives it the categories in walk order, cuts the page from the answer
+and reads the rows of that page. Without it, the service reads the full listing and slices it.
+`DjangoRepository` implements it.
+
+YAML and JSON implement neither: their store is in memory, so a page costs what the full listing
 costs.
 
 ## Store many links in one write

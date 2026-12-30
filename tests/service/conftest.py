@@ -32,7 +32,11 @@ from taxomesh.domain.models import (
     ItemTagLink,
     Tag,
 )
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import (
+    TaxomeshItemIdsRepositoryBase,
+    TaxomeshPagedRepositoryBase,
+    TaxomeshRepositoryBase,
+)
 
 
 class InMemoryRepository:
@@ -584,14 +588,15 @@ class CountingRepository:
         return proxy
 
 
+@TaxomeshItemIdsRepositoryBase.register
 @TaxomeshPagedRepositoryBase.register
 class PagedCountingRepository(CountingRepository):
-    """Count the reads of a backend that implements ``TaxomeshPagedRepositoryBase``.
+    """Count the reads of a backend that implements both optional extensions of the port, as Django does.
 
     ``isinstance`` does not see the members that ``__getattr__`` gives. Without this class, a
     counter that wraps such a backend would not be one, and the service would read every page
-    through its fallback. Only a counter that wraps a backend with the extension may claim it,
-    since the service calls its members on any repository that is one.
+    through its fallback. Only a counter that wraps a backend with the extensions may claim them,
+    since the service calls their members on any repository that is one.
     """
 
 
@@ -619,5 +624,6 @@ def counting_service(request: pytest.FixtureRequest, tmp_path: Path) -> CountedS
     """
     repository = _build_repository(request, tmp_path)
     paged = isinstance(repository, TaxomeshPagedRepositoryBase)
+    assert isinstance(repository, TaxomeshItemIdsRepositoryBase) is paged  # the counter claims both or neither
     counter = PagedCountingRepository(repository) if paged else CountingRepository(repository)
     return CountedService(service=TaxomeshService(repository=counter), reads=counter)

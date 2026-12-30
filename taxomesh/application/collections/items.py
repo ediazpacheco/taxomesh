@@ -50,6 +50,7 @@ from taxomesh.domain.types import (
     normalise_relation_type,
 )
 from taxomesh.exceptions import TaxomeshItemNotFoundError, TaxomeshNotFoundError, TaxomeshValidationError
+from taxomesh.ports.repository import TaxomeshItemIdsRepositoryBase
 from taxomesh.utils.memoize import ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -81,9 +82,15 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             cache: The service's cache, which holds the memoized reads below.
             corpus: The item search corpus. The service holds it. This collection fills it on
                 search, and drops it whenever it creates, updates or deletes an item.
+
+        The collection also keeps the repository as ``_item_ids`` when it implements
+        ``TaxomeshItemIdsRepositoryBase``, and ``None`` otherwise.
         """
         super().__init__(service, cache=cache)
         self._corpus = corpus
+        self._item_ids: TaxomeshItemIdsRepositoryBase | None = (
+            self._repo if isinstance(self._repo, TaxomeshItemIdsRepositoryBase) else None
+        )
 
     def __getitem__(self, key: ItemRef, /) -> Item:
         """Return the item this names, or raise.
@@ -318,8 +325,16 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         without them returns, sliced as ``[offset:offset + limit]``. The filters, ``enabled`` and
         the order apply before the cut. A repository that implements
         ``TaxomeshPagedRepositoryBase`` reads the page in storage. The recursive listing and the
-        listing filtered by a tag alone are the exceptions: the service makes their order, so it
-        reads their full listing and slices it, as it does on every other backend.
+        listing filtered by a tag alone are the exceptions, because the service makes their order.
+        The service reads the full listing and slices it for a page of the second one, and for every
+        page on another backend.
+
+        For a page of the recursive listing, a repository that implements
+        ``TaxomeshItemIdsRepositoryBase`` gives the ordered identifiers of the listing, which the
+        service caches. The service then reads the rows of the page alone, from storage on every
+        call, so that no page is older than ``cache_ttl``. The page leaves out an item that another
+        writer deleted, or whose state no longer passes ``enabled``, after the read of the
+        identifiers. So that page can hold fewer than ``limit`` rows before the end of the listing.
 
         With ``external_ids``, the listing holds the items whose external id is one of the keys and
         that ``enabled`` keeps, in the order of the keys. The service reads the identifiers of every
@@ -401,6 +416,10 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         ordered_in_storage = tag_id is None if category_id is None else not recursive
         if self._paged is not None and ordered_in_storage:
             return self._stored_page(category_id, tag_id, enabled, offset, limit)
+        if self._item_ids is not None and category_id is not None and recursive:
+            page = _page(self._recursive_ids(category_id, tag_id, enabled), offset, limit)
+            kept = self._kept_rows_of_page(page, enabled) if page else {}
+            return tuple(kept[item_id] for item_id in page if item_id in kept)
         # The slice is not cached on its own, so it expires with the listing it is cut from.
         return _page(self._listing(category_id, recursive, tag_id, enabled), offset, limit)
 
@@ -524,6 +543,20 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         )
 
     @memoize
+    def _recursive_ids(self, category_id: UUID, tag_id: UUID | None, enabled: bool | None, /) -> Sequence[UUID]:
+        """The cached identifiers of the recursive listing, ordered by storage, after the check of each filter.
+
+        :meth:`list` calls this method only when the repository implements the extension. The page is
+        not cached beside them: an entry made from cached identifiers would outlive ``cache_ttl``.
+        """
+        storage = self._item_ids
+        assert storage is not None  # list() checked it
+        self._service.categories[category_id]
+        tagged = None if tag_id is None else set(self._tagged_item_ids(tag_id))
+        ordered = storage.list_placed_item_ids(self._subtree(category_id), enabled=enabled)
+        return tuple(ordered) if tagged is None else tuple(item_id for item_id in ordered if item_id in tagged)
+
+    @memoize
     def _listing(
         self, category_id: UUID | None, recursive: bool, tag_id: UUID | None, enabled: bool | None, /
     ) -> Sequence[Item]:
@@ -626,10 +659,19 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             pool = [candidate_of(row) for row in rows]
         return score_corpus(normalize(query), pool, fuzzy=fuzzy, limit=limit)
 
+    def _subtree(self, category_id: UUID) -> builtins.list[UUID]:
+        """Return the identifiers of this category and of its descendants, depth-first, in one storage read."""
+        children: dict[UUID, list[UUID]] = {}
+        for parent_link in self._repo.list_category_parent_links():
+            children.setdefault(parent_link.parent_category_id, []).append(parent_link.category_id)
+        # The same traversal as a graph limited by ``root``, not a second one: so there is one
+        # answer about cycles and one about order.
+        return collect_subtree(category_id, children)
+
     def _ordered_subtree_item_ids(self, category_id: UUID) -> builtins.list[UUID]:
         """Return the identifiers of the items placed in this category or in a descendant, each once.
 
-        This method is the part that the two recursive item reads share: this collection's listing
+        This method is the part that two recursive item reads share: this collection's full listing
         and the candidate loader of :meth:`search`. The two do different things with a placement
         whose item is not stored, so each caller reads the rows itself. The traversal, the
         placement read and the order are here, so there is one of each.
@@ -648,12 +690,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         Returns:
             The item identifiers, in listing order.
         """
-        children: dict[UUID, list[UUID]] = {}
-        for parent_link in self._repo.list_category_parent_links():
-            children.setdefault(parent_link.parent_category_id, []).append(parent_link.category_id)
-        # The same traversal as a graph limited by ``root``, not a second one: so there is one
-        # answer about cycles and one about order.
-        subtree = collect_subtree(category_id, children)
+        subtree = self._subtree(category_id)
         placements: dict[UUID, list[ItemParentLink]] = {}
         for placement in self._repo.list_item_parent_links(category_ids=subtree):
             placements.setdefault(placement.category_id, []).append(placement)
