@@ -6,8 +6,9 @@ mypy checks that a class has the members of the port. ``TaxomeshService`` checks
 ``isinstance``, that the repository it is given has them.
 
 ``TaxomeshPagedRepositoryBase`` is an optional extension of the port, a second ``Protocol``. A
-backend implements it, beside the port, when it can read one page of a listing in storage. The port
-does not require it.
+backend implements it, beside the port, when it can read one page of a listing in storage.
+``TaxomeshItemIdsRepositoryBase`` is another one, for a backend that can order the identifiers of
+the items placed in many categories. The port requires neither, and neither requires the other.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -937,8 +938,9 @@ class TaxomeshPagedRepositoryBase(Protocol):
     calls a member below only for a call that gives a page, ``limit`` or ``offset``, and only for a
     listing whose order comes from storage. The recursive item listing and the item listing filtered
     by a tag alone have an order that the service makes, so the service never calls a member for
-    them. For those two listings, and for every page on a backend without this extension, the
-    service reads the full listing and slices it.
+    them. A page of the recursive listing uses ``TaxomeshItemIdsRepositoryBase`` when the repository
+    has it. For every other page that no extension serves, the service reads the full listing and
+    slices it.
 
     The service checks that each filter names a stored entity before the call. It passes only an
     ``offset`` that is an ``int`` of at least 0, and a ``limit`` that is ``None`` or an ``int`` of at
@@ -1031,6 +1033,45 @@ class TaxomeshPagedRepositoryBase(Protocol):
         Returns:
             The categories of the page, in order. Empty when the page starts at or after the end, or
             when the filter names no stored entity.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+
+@runtime_checkable
+class TaxomeshItemIdsRepositoryBase(Protocol):
+    """The optional member that orders the identifiers of the items placed in several categories.
+
+    A backend may implement this extension beside ``TaxomeshRepositoryBase``, with or without
+    ``TaxomeshPagedRepositoryBase``. ``DjangoRepository`` implements it.
+
+    The service checks the repository with ``isinstance`` once, when it builds its item collection.
+    It calls the member only for a page, ``limit`` or ``offset``, of the recursive item listing. The
+    service walks the category graph, gives the member the categories in walk order, cuts the page
+    from the answer, and reads the rows of that page. On a backend without this extension, the
+    service reads the full listing and slices it.
+
+    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
+    So pass a class that forwards the member that way to ``TaxomeshItemIdsRepositoryBase.register``.
+    """
+
+    def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]:
+        """Return the identifiers of the items placed in these categories, each item once.
+
+        The order is the order of ``category_ids``, then the ``(sort_index ASC, item_id ASC)`` of the
+        placements in each category. An item placed in several of the categories takes the position
+        of its first placement in that order.
+
+        Args:
+            category_ids: The identifiers of the categories, in order. A category given twice counts
+                at its first position. An empty sequence returns no identifier: it is not "no filter".
+            enabled: ``True`` (the default) keeps only the enabled items, ``False`` only the disabled
+                ones, and ``None`` all of them.
+
+        Returns:
+            The identifiers, in order. A category that is not stored adds none.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.

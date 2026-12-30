@@ -11,6 +11,25 @@ The full entries of that series are in
 The changes of 1.0.0 were first dated as 0.2.0 in this file, on 2026-10-12; that version was never
 tagged or published.
 
+## [Unreleased]
+
+### Added
+
+- `TaxomeshItemIdsRepositoryBase`, a second optional extension of the port, exported from `taxomesh`.
+  Its one member, `list_placed_item_ids`, returns the ordered identifiers of the items placed in a
+  list of categories. `DjangoRepository` implements it. A backend of another party needs no change:
+  without the member, its recursive pages are read as before.
+
+### Changed
+
+- On Django, a page of `svc.items.list(category=…, recursive=True)`, given `limit` or `offset`, builds
+  only the item rows of the page. Before, it built every item row of the subtree, then cut the page.
+  The rows and their order are the same. The service caches the ordered identifiers for `cache_ttl`
+  and reads the rows of the page on every call. So the same page read twice within `cache_ttl` makes
+  one query the second time, where it made none. A page can also hold fewer than `limit` rows before
+  the end of the listing, when another writer deletes or disables an item after the service read the
+  identifiers. The full listing and the count of a subtree are read as before.
+
 ## [1.2.0] — 2026-12-13
 
 1.2.0 lists items and categories in the caller's order of external ids, counts their listings, and
