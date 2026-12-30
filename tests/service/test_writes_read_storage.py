@@ -112,7 +112,7 @@ class TestALinkWriteNamingADeletedRow:
         other.items.delete(target)
         with pytest.raises(TaxomeshItemNotFoundError):
             service.items.relate(source, target, "related_to")
-        assert not service.repository.list_item_relation_links(source.item_id)
+        assert not service.repository.list_item_relation_links([source.item_id])
 
     def test_items_move_a_deleted_item(self, service: TaxomeshService, other: TaxomeshService) -> None:
         item = service.items.create("Percanta")

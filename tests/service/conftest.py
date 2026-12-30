@@ -151,11 +151,11 @@ class InMemoryRepository:
 
     # --- Tag ↔ Item association ---
 
-    def add_item_tag_link(self, item_id: UUID, tag_id: UUID) -> None:
+    def save_item_tag_link(self, link: ItemTagLink) -> None:
         """Associate tag with item; idempotent."""
-        already_linked = any(lnk.tag_id == tag_id and lnk.item_id == item_id for lnk in self._links)
+        already_linked = any(lnk.tag_id == link.tag_id and lnk.item_id == link.item_id for lnk in self._links)
         if not already_linked:
-            self._links.append(ItemTagLink(tag_id=tag_id, item_id=item_id))
+            self._links.append(link)
 
     def delete_item_tag_link(self, item_id: UUID, tag_id: UUID) -> bool:
         """Remove tag-item association; return True if it existed."""
@@ -385,28 +385,6 @@ class InMemoryRepository:
                 return
         self._item_relation_links.append(link)
 
-    def list_item_relation_links(
-        self,
-        item_id: UUID,
-        *,
-        relation_types: Collection[str] | None = None,
-        direction: Literal["outgoing", "incoming", "both"] = "outgoing",
-    ) -> list[ItemRelationLink]:
-        """Return item relation links for the given item."""
-        require_relation_types(relation_types)
-        if direction == "outgoing":
-            result = [lnk for lnk in self._item_relation_links if lnk.source_item_id == item_id]
-        elif direction == "incoming":
-            result = [lnk for lnk in self._item_relation_links if lnk.target_item_id == item_id]
-        else:  # "both"
-            result = [lnk for lnk in self._item_relation_links if item_id in (lnk.source_item_id, lnk.target_item_id)]
-        if relation_types:
-            type_set = set(relation_types)
-            result = [lnk for lnk in result if lnk.relation_type in type_set]
-        # The port orders every direction by `(sort_index ASC, source_item_id ASC, target_item_id ASC)`,
-        # which tests/adapters/repositories/test_repository_contract.py asserts.
-        return sorted(result, key=lambda lnk: (lnk.sort_index, str(lnk.source_item_id), str(lnk.target_item_id)))
-
     def delete_item_relation_link(
         self,
         source_item_id: UUID,
@@ -426,7 +404,7 @@ class InMemoryRepository:
         ]
         return len(self._item_relation_links) < before
 
-    def list_item_relation_links_batch(
+    def list_item_relation_links(
         self,
         item_ids: Collection[UUID],
         *,
@@ -468,11 +446,6 @@ class InMemoryRepository:
     def describe(self) -> RepositoryInfo:
         """Return a fixed description identifying this as an in-memory test repository."""
         return RepositoryInfo(backend=type(self).__name__, path=None, diagnostics={})
-
-    @property
-    def config_summary(self) -> str:
-        """A fixed description identifying this as an in-memory test repository."""
-        return "InMemoryRepository (test)"
 
 
 # The Django parameter carries the ``django_db`` mark, so pytest-django creates the test
@@ -533,8 +506,8 @@ class CountingRepository:
     A read is any callable whose name starts with ``get_``, ``list_``, ``find_``, ``map_`` or
     ``count_``. The port's single-row lookups are ``find_*`` and its keyed batch reads ``map_*``: without
     those prefixes the proxy would count none of them, and every read-count assertion would
-    pass while measuring nothing. Configuration introspection needs no exclusion: the
-    ``config_summary`` property and ``describe()`` carry no read prefix.
+    pass while measuring nothing. Configuration introspection needs no exclusion: ``describe()``
+    carries no read prefix.
 
     The service finds each member of the port by its name, so the counter has the members of the
     backend that it wraps, the optional ones too. A test that needs a backend with fewer optional
@@ -573,7 +546,7 @@ class CountingRepository:
         # Only reached for names not found on the instance or class, so `_wrapped` and
         # `calls` (set in __init__) cannot recurse. Writes and `atomic()` fall through
         # untouched — they are not reads. `getattr` evaluates a property here, so
-        # `config_summary` arrives as a plain str and the non-callable guard returns it.
+        # `in_transaction` arrives as a plain bool and the non-callable guard returns it.
         if name in self._hidden:
             raise AttributeError(name)
         attr = getattr(self._wrapped, name)

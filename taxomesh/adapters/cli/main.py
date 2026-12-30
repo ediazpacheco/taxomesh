@@ -99,17 +99,20 @@ class _GlobalOptions:
 def _print_verbose(result: BuildResult) -> None:
     """Print the repository block to stdout.
 
-    The block is three aligned lines: the class of the repository, its ``config_summary``, and
-    the path of the config file. ``[not found]`` follows the path when the file does not exist.
-    Each command calls this before its own output, so the block comes first, also when the command
-    fails after it.
+    The block is three aligned lines: the class of the repository, where its data is, and the path
+    of the config file. Where the data is comes from ``describe()``: the path of the storage file,
+    or the diagnostics of a repository without one, as ``key=value``. ``[not found]`` follows the
+    path of the config file when the file does not exist. Each command calls this before its own
+    output, so the block comes first, also when the command fails after it.
     """
     repository = result.service.repository
+    info = repository.describe()
+    config = info.path or ", ".join(f"{key}={value}" for key, value in info.diagnostics.items()) or "-"
     config_file = str(result.config_file_path)
     if not result.config_file_exists:
         config_file += " [not found]"
     typer.echo(f"Repository  : {type(repository).__name__}")
-    typer.echo(f"Config      : {repository.config_summary}")
+    typer.echo(f"Config      : {config}")
     typer.echo(f"Config file : {config_file}")
 
 

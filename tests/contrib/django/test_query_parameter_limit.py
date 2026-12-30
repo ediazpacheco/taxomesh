@@ -90,15 +90,12 @@ READS: dict[str, Read] = {
     "list_item_parent_links by both": lambda r, s: r.list_item_parent_links(
         item_ids=s.items, category_ids=s.categories
     ),
-    "list_item_relation_links": lambda r, s: r.list_item_relation_links(
-        s.items[0], relation_types=["next", "first"], direction="both"
-    ),
-    "list_item_relation_links_batch outgoing": lambda r, s: r.list_item_relation_links_batch(s.items),
-    "list_item_relation_links_batch incoming": lambda r, s: r.list_item_relation_links_batch(
+    "list_item_relation_links outgoing": lambda r, s: r.list_item_relation_links(s.items),
+    "list_item_relation_links incoming": lambda r, s: r.list_item_relation_links(
         s.items, relation_types=["next", "after"], direction="incoming"
     ),
-    "list_item_relation_links_batch both": lambda r, s: r.list_item_relation_links_batch(s.items, direction="both"),
-    "list_item_relation_links_batch both typed": lambda r, s: r.list_item_relation_links_batch(
+    "list_item_relation_links both": lambda r, s: r.list_item_relation_links(s.items, direction="both"),
+    "list_item_relation_links both typed": lambda r, s: r.list_item_relation_links(
         s.items, relation_types=["first"], direction="both"
     ),
 }

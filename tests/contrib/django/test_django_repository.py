@@ -6,7 +6,6 @@ The port's behaviour is asserted for every implementation, Django included, in
 
 import builtins
 import inspect
-import re
 import sys
 from collections.abc import Callable
 from types import ModuleType
@@ -103,15 +102,6 @@ def test_opening_without_django_names_the_extra(monkeypatch: pytest.MonkeyPatch)
         monkeypatch.undo()
 
 
-def test_the_summary_names_the_alias_and_no_credential() -> None:
-    summary = DjangoRepository().config_summary
-    assert re.match(r"^django:\w+/\w+$", summary), f"Unexpected format: {summary!r}"
-    lower = summary.lower()
-    assert "password" not in lower
-    assert "host" not in lower
-    assert "port" not in lower
-
-
 def test_a_block_starts_by_locking_the_implicit_roots_row() -> None:
     """The lock comes before any read of the block, so a second block reads after the first commits."""
     repo = DjangoRepository()
@@ -175,7 +165,7 @@ class TestOneQuery:
             )
 
         with CaptureQueriesContext(connection) as ctx:
-            links = repo.list_item_relation_links_batch([source.item_id])
+            links = repo.list_item_relation_links([source.item_id])
 
         assert len(ctx.captured_queries) == 1
         assert len(links) == 2
@@ -193,7 +183,7 @@ class TestOneQuery:
         )
 
         with CaptureQueriesContext(connection) as ctx:
-            links = repo.list_item_relation_links_batch([middle.item_id], direction="both")
+            links = repo.list_item_relation_links([middle.item_id], direction="both")
 
         assert len(ctx.captured_queries) == 1
         assert {(lnk.source_item_id, lnk.target_item_id) for lnk in links} == {

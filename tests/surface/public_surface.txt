@@ -1,9 +1,7 @@
 TaxomeshService.graph(self, *, root: CategoryRef | None = None, enabled: bool | None = True, include_items: builtins.bool = True) -> taxomesh.domain.graph.TaxomeshGraph
 TaxomeshService.info: property -> taxomesh.domain.info.TaxomeshInfo
 TaxomeshService.repository: property -> taxomesh.ports.repository.TaxomeshRepositoryBase
-TaxomeshRepositoryBase.add_item_tag_link(self, item_id: uuid.UUID, tag_id: uuid.UUID) -> None
 TaxomeshRepositoryBase.atomic(self) -> contextlib.AbstractContextManager[None]
-TaxomeshRepositoryBase.config_summary: property -> builtins.str
 TaxomeshRepositoryBase.delete_category(self, category_id: uuid.UUID) -> builtins.bool
 TaxomeshRepositoryBase.delete_category_parent_link(self, category_id: uuid.UUID, parent_category_id: uuid.UUID) -> builtins.bool
 TaxomeshRepositoryBase.delete_item(self, item_id: uuid.UUID) -> builtins.bool
@@ -23,8 +21,7 @@ TaxomeshRepositoryBase.in_transaction: property -> builtins.bool
 TaxomeshRepositoryBase.list_categories(self, *, enabled: bool | None = True) -> collections.abc.Sequence[taxomesh.domain.models.category.Category]
 TaxomeshRepositoryBase.list_category_parent_links(self, *, category_ids: collections.abc.Collection[uuid.UUID] | None = None, parent_category_ids: collections.abc.Collection[uuid.UUID] | None = None) -> collections.abc.Sequence[taxomesh.domain.models.category_parent_link.CategoryParentLink]
 TaxomeshRepositoryBase.list_item_parent_links(self, *, item_ids: collections.abc.Collection[uuid.UUID] | None = None, category_ids: collections.abc.Collection[uuid.UUID] | None = None) -> collections.abc.Sequence[taxomesh.domain.models.item_parent_link.ItemParentLink]
-TaxomeshRepositoryBase.list_item_relation_links(self, item_id: uuid.UUID, *, relation_types: collections.abc.Collection[str] | None = None, direction: typing.Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> collections.abc.Sequence[taxomesh.domain.models.item_relation_link.ItemRelationLink]
-TaxomeshRepositoryBase.list_item_relation_links_batch(self, item_ids: collections.abc.Collection[uuid.UUID], *, relation_types: collections.abc.Collection[str] | None = None, direction: typing.Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> collections.abc.Sequence[taxomesh.domain.models.item_relation_link.ItemRelationLink]
+TaxomeshRepositoryBase.list_item_relation_links(self, item_ids: collections.abc.Collection[uuid.UUID], *, relation_types: collections.abc.Collection[str] | None = None, direction: typing.Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> collections.abc.Sequence[taxomesh.domain.models.item_relation_link.ItemRelationLink]
 TaxomeshRepositoryBase.list_item_tag_links(self, *, item_ids: collections.abc.Collection[uuid.UUID] | None = None, tag_ids: collections.abc.Collection[uuid.UUID] | None = None) -> collections.abc.Sequence[taxomesh.domain.models.item_tag_link.ItemTagLink]
 TaxomeshRepositoryBase.list_items(self, *, enabled: bool | None = True) -> collections.abc.Sequence[taxomesh.domain.models.item.Item]
 TaxomeshRepositoryBase.list_tags(self) -> collections.abc.Sequence[taxomesh.domain.models.tag.Tag]
@@ -40,6 +37,7 @@ TaxomeshRepositoryBase.save_category_parent_link(self, link: taxomesh.domain.mod
 TaxomeshRepositoryBase.save_item(self, item: taxomesh.domain.models.item.Item, *, expected_version: int | None = None) -> taxomesh.domain.models.item.Item
 TaxomeshRepositoryBase.save_item_parent_link(self, link: taxomesh.domain.models.item_parent_link.ItemParentLink) -> None
 TaxomeshRepositoryBase.save_item_relation_link(self, link: taxomesh.domain.models.item_relation_link.ItemRelationLink) -> None
+TaxomeshRepositoryBase.save_item_tag_link(self, link: taxomesh.domain.models.item_tag_link.ItemTagLink) -> None
 TaxomeshRepositoryBase.save_tag(self, tag: taxomesh.domain.models.tag.Tag) -> None
 TaxomeshOptionalRepositoryBase.count_categories(self, *, parent_category_id: uuid.UUID | None = None, item_id: uuid.UUID | None = None, enabled: bool | None = True) -> builtins.int
 TaxomeshOptionalRepositoryBase.count_items(self, *, category_id: uuid.UUID | None = None, tag_id: uuid.UUID | None = None, enabled: bool | None = True) -> builtins.int

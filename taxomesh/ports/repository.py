@@ -36,8 +36,8 @@ class TaxomeshRepositoryBase(Protocol):
 
     Given an object that lacks one of them, the service raises ``TypeError``, and the message names
     each member that the object lacks. The service looks for each member by its name: a callable
-    attribute for a method, and an attribute for ``in_transaction`` and ``config_summary``. So a
-    member that ``__getattr__`` gives counts, and no class needs ``register``.
+    attribute for a method, and an attribute for ``in_transaction``. So a member that
+    ``__getattr__`` gives counts, and no class needs ``register``.
 
     A store holds the implicit root: a ``Category`` row named ``__root__``. Its identifier can be
     any ``UUID``, because the service finds the row by its name. When the service is built over a
@@ -334,12 +334,11 @@ class TaxomeshRepositoryBase(Protocol):
 
     # --- Tag ↔ Item association ---
 
-    def add_item_tag_link(self, item_id: UUID, tag_id: UUID) -> None:
+    def save_item_tag_link(self, link: ItemTagLink) -> None:
         """Store a tag link: the tag on the item. Nothing changes when the link is already stored.
 
         Args:
-            item_id: The identifier of the item.
-            tag_id: The identifier of the tag.
+            link: The tag link to store.
 
         Raises:
             TaxomeshRepositoryError: On storage failure. Nothing is written.
@@ -740,24 +739,6 @@ class TaxomeshRepositoryBase(Protocol):
 
     # --- Configuration introspection ---
 
-    @property
-    def config_summary(self) -> str:
-        """Text, for a person to read, that describes the configuration of this repository.
-
-        An implementation must keep this contract:
-
-        - The text is not empty.
-        - Reading it never raises.
-        - The text contains no password, credential or other secret: the implementation removes
-          or masks each sensitive value.
-
-        Returns:
-            A description of the configuration of the repository, not empty, for a person to read.
-            Examples are the path of the storage file, a connection string without its secrets, and
-            the name of a data source.
-        """
-        ...
-
     def describe(self) -> RepositoryInfo:
         """Return what this repository reports about itself.
 
@@ -818,50 +799,17 @@ class TaxomeshRepositoryBase(Protocol):
 
     def list_item_relation_links(
         self,
-        item_id: UUID,
-        *,
-        relation_types: Collection[str] | None = None,
-        direction: Literal["outgoing", "incoming", "both"] = "outgoing",
-    ) -> Sequence[ItemRelationLink]:
-        """Return the relations of one item, ordered by sort index.
-
-        The order is ``(sort_index ASC, source_item_id ASC, target_item_id ASC)``. The filters
-        apply before the sort.
-
-        Args:
-            item_id: The identifier of the item.
-            relation_types: The relation types to keep, already stripped and in lowercase, as
-                :meth:`list_item_relation_links_batch` takes them. ``None`` or an empty collection
-                is no filter.
-            direction: ``"outgoing"`` returns the links whose ``source_item_id`` is ``item_id``.
-                ``"incoming"`` returns the links whose ``target_item_id`` is ``item_id``.
-                ``"both"`` returns the links whose source *or* target is ``item_id``, each link at
-                most once.
-
-        Returns:
-            The matching relations, ordered by ``(sort_index ASC, source_item_id ASC,
-            target_item_id ASC)``. Empty when none match.
-
-        Raises:
-            TypeError: If ``relation_types`` is a ``str``: one type goes in a list.
-            TaxomeshRepositoryError: On storage failure.
-        """
-        ...
-
-    def list_item_relation_links_batch(
-        self,
         item_ids: Collection[UUID],
         *,
         relation_types: Collection[str] | None = None,
         direction: Literal["outgoing", "incoming", "both"] = "outgoing",
     ) -> Sequence[ItemRelationLink]:
-        """Return the relations of many items, by direction.
+        """Return the relations of the given items, by direction.
 
-        One call replaces a loop of :meth:`list_item_relation_links` calls, one for each item: the
-        N+1 query pattern. The repository reads every given item in one query, whatever the
-        *direction*: ``"both"`` also uses one ``source OR target`` query, and not two. The storage
-        may limit the number of parameters in one query. The repository may then cut ``item_ids``
-        into parts that fit, and read each part in one such query, as ``DjangoRepository`` does.
+        The repository reads every given item in one query, whatever the *direction*: ``"both"``
+        also uses one ``source OR target`` query, and not two. The storage may limit the number of
+        parameters in one query. The repository may then cut ``item_ids`` into parts that fit, and
+        read each part in one such query, as ``DjangoRepository`` does.
 
         What each direction selects, and its fixed order:
 
@@ -873,10 +821,10 @@ class TaxomeshRepositoryBase(Protocol):
           target, ordered by ``(sort_index, source_item_id, target_item_id)``.
 
         Args:
-            item_ids: The identifiers of the items. An empty collection returns ``[]`` at once,
-                and the repository does not read storage.
-            relation_types: The relation types to keep. ``None`` or ``[]`` is no filter: the
-                repository returns every type.
+            item_ids: The identifiers of the items, also for one item. An empty collection returns
+                ``[]`` at once, and the repository does not read storage.
+            relation_types: The relation types to keep, already stripped and in lowercase. ``None``
+                or ``[]`` is no filter: the repository returns every type.
             direction: The end of the link that the given items are matched on.
 
         Returns:
@@ -888,7 +836,7 @@ class TaxomeshRepositoryBase(Protocol):
             # links: item_a --(related_to)--> item_b
             #        item_c --(related_to)--> item_b
 
-            links = repo.list_item_relation_links_batch(
+            links = repo.list_item_relation_links(
                 [item_b_id],
                 direction="incoming",
                 relation_types=["related_to"],

@@ -56,7 +56,6 @@ def _mock_repo() -> MagicMock:
     repo.list_tags.return_value = [tag]
     repo.list_category_parent_links.return_value = []
     repo.list_item_parent_links.return_value = []
-    repo.config_summary = "mock"
     return repo
 
 
@@ -305,7 +304,7 @@ def _repo_with_batch_relation(src_id: UUID, tgt_id: UUID) -> MagicMock:
 
     repo = _mock_repo()
     link = ItemRelationLink(source_item_id=src_id, target_item_id=tgt_id, relation_type="covers")
-    repo.list_item_relation_links_batch.return_value = [link]
+    repo.list_item_relation_links.return_value = [link]
     repo.map_items_by_id.return_value = {
         src_id: Item(name="Item", external_id="src", item_id=src_id),
         tgt_id: Item(name="Item", external_id="tgt", item_id=tgt_id),
@@ -322,7 +321,7 @@ class TestBatchRelatedItemsCaching:
 
         first = svc.items.get_many_related([src_id])
         second = svc.items.get_many_related([src_id])
-        repo.list_item_relation_links_batch.assert_called_once()
+        repo.list_item_relation_links.assert_called_once()
         assert second == first
 
     def test_cache_expires_after_ttl(self) -> None:
@@ -334,11 +333,11 @@ class TestBatchRelatedItemsCaching:
         with patch("taxomesh.utils.memoize.time") as mock_time:
             mock_time.monotonic.return_value = 0.0
             svc.items.get_many_related([src_id])
-            assert repo.list_item_relation_links_batch.call_count == 1
+            assert repo.list_item_relation_links.call_count == 1
 
             mock_time.monotonic.return_value = 6.0  # past DEFAULT_CACHE_TTL (5 s)
             svc.items.get_many_related([src_id])
-            assert repo.list_item_relation_links_batch.call_count == 2
+            assert repo.list_item_relation_links.call_count == 2
 
     def test_different_source_ids_are_independent_entries(self) -> None:
         """A different source set queries the repository again."""
@@ -348,7 +347,7 @@ class TestBatchRelatedItemsCaching:
 
         svc.items.get_many_related([src_id])
         svc.items.get_many_related([uuid4()])
-        assert repo.list_item_relation_links_batch.call_count == 2
+        assert repo.list_item_relation_links.call_count == 2
 
     def test_different_relation_type_filters_are_independent_entries(self) -> None:
         """A different relation-type filter queries the repository again."""
@@ -358,7 +357,7 @@ class TestBatchRelatedItemsCaching:
 
         svc.items.get_many_related([src_id], relation_types=["covers"])
         svc.items.get_many_related([src_id], relation_types=["performs"])
-        assert repo.list_item_relation_links_batch.call_count == 2
+        assert repo.list_item_relation_links.call_count == 2
 
     def test_empty_source_ids_returns_empty_without_repo_call(self) -> None:
         """Empty input short-circuits before the cache and the repository."""
@@ -366,7 +365,7 @@ class TestBatchRelatedItemsCaching:
         svc = _make_service(repo)
 
         assert svc.items.get_many_related([]) == {}
-        repo.list_item_relation_links_batch.assert_not_called()
+        repo.list_item_relation_links.assert_not_called()
 
     def test_relation_type_variants_share_cache_entry(self) -> None:
         """Reordering, duplicates, casing and whitespace share one entry."""
@@ -377,7 +376,7 @@ class TestBatchRelatedItemsCaching:
         svc.items.get_many_related([src_id], relation_types=["a", "b"])
         svc.items.get_many_related([src_id], relation_types=["b", "a"])
         svc.items.get_many_related([src_id], relation_types=["B", " a ", "b"])
-        repo.list_item_relation_links_batch.assert_called_once()
+        repo.list_item_relation_links.assert_called_once()
 
     def test_source_id_variants_share_cache_entry(self) -> None:
         """Reordered and duplicated source IDs share one entry."""
@@ -387,7 +386,7 @@ class TestBatchRelatedItemsCaching:
 
         svc.items.get_many_related([src_a, src_b])
         svc.items.get_many_related([src_b, src_a, src_a])
-        repo.list_item_relation_links_batch.assert_called_once()
+        repo.list_item_relation_links.assert_called_once()
 
     def test_none_and_empty_relation_types_share_cache_entry(self) -> None:
         """ "no filter" as None and as an empty collection share one entry."""
@@ -397,7 +396,7 @@ class TestBatchRelatedItemsCaching:
 
         svc.items.get_many_related([src_id], relation_types=None)
         svc.items.get_many_related([src_id], relation_types=[])
-        repo.list_item_relation_links_batch.assert_called_once()
+        repo.list_item_relation_links.assert_called_once()
 
     def test_enabled_values_are_distinct_entries(self) -> None:
         """``enabled`` changes which rows come back, so it splits the key."""
@@ -407,7 +406,7 @@ class TestBatchRelatedItemsCaching:
 
         svc.items.get_many_related([src_id], enabled=True)
         svc.items.get_many_related([src_id], enabled=None)
-        assert repo.list_item_relation_links_batch.call_count == 2
+        assert repo.list_item_relation_links.call_count == 2
 
     def test_clearing_the_cache_forces_a_refetch(self) -> None:
         """Clearing the service's cache re-queries the repository."""
@@ -418,7 +417,7 @@ class TestBatchRelatedItemsCaching:
         svc.items.get_many_related([src_id])
         svc._cache.clear()
         svc.items.get_many_related([src_id])
-        assert repo.list_item_relation_links_batch.call_count == 2
+        assert repo.list_item_relation_links.call_count == 2
 
     def test_direction_variants_are_independent_entries(self) -> None:
         """Outgoing, incoming and both are distinct cache keys, and each is read in one query."""
@@ -430,7 +429,7 @@ class TestBatchRelatedItemsCaching:
         svc.items.get_many_related([a], direction="incoming")
         svc.items.get_many_related([a], direction="both")
         # Three distinct directions → three distinct cache entries → three queries.
-        assert repo.list_item_relation_links_batch.call_count == 3
+        assert repo.list_item_relation_links.call_count == 3
 
     def test_incoming_identical_calls_hit_repo_once(self) -> None:
         """Two identical incoming calls query the repository once."""
@@ -440,7 +439,7 @@ class TestBatchRelatedItemsCaching:
 
         svc.items.get_many_related([b], direction="incoming")
         svc.items.get_many_related([b], direction="incoming")
-        repo.list_item_relation_links_batch.assert_called_once()
+        repo.list_item_relation_links.assert_called_once()
 
     def test_write_invalidates_batch_cache(self) -> None:
         """A write between identical calls invalidates the cached entry."""
@@ -455,7 +454,7 @@ class TestBatchRelatedItemsCaching:
         assert set(first[src_id].relation_types) == {"covers"}
 
         new_tgt = uuid4()
-        repo.list_item_relation_links_batch.return_value = [
+        repo.list_item_relation_links.return_value = [
             ItemRelationLink(source_item_id=src_id, target_item_id=tgt_id, relation_type="covers"),
             ItemRelationLink(source_item_id=src_id, target_item_id=new_tgt, relation_type="performs"),
         ]
@@ -467,7 +466,8 @@ class TestBatchRelatedItemsCaching:
         svc.items.relate(src_id, new_tgt, "performs")
 
         second = svc.items.get_many_related([src_id])
-        assert repo.list_item_relation_links_batch.call_count == 2
+        # The two batched reads, and the read that `relate` makes of the source's relations.
+        assert repo.list_item_relation_links.call_count == 3
         assert set(second[src_id].relation_types) == {"covers", "performs"}
 
     def test_raised_error_is_not_cached(self) -> None:
@@ -475,7 +475,7 @@ class TestBatchRelatedItemsCaching:
         from taxomesh.exceptions import TaxomeshRepositoryError  # noqa: PLC0415
 
         repo = _mock_repo()
-        repo.list_item_relation_links_batch.side_effect = TaxomeshRepositoryError("storage down")
+        repo.list_item_relation_links.side_effect = TaxomeshRepositoryError("storage down")
         svc = _make_service(repo)
         src_id = uuid4()
 
@@ -483,7 +483,7 @@ class TestBatchRelatedItemsCaching:
             svc.items.get_many_related([src_id])
         with pytest.raises(TaxomeshRepositoryError):
             svc.items.get_many_related([src_id])
-        assert repo.list_item_relation_links_batch.call_count == 2
+        assert repo.list_item_relation_links.call_count == 2
 
 
 # ---------------------------------------------------------------------------
@@ -498,7 +498,8 @@ class TestListRelatedBulkResolution:
 
         repo = _mock_repo()
         repo.list_item_relation_links.return_value = [
-            ItemRelationLink(source_item_id=src_id, target_item_id=tgt, relation_type="covers") for tgt in tgt_ids
+            ItemRelationLink(source_item_id=src_id, target_item_id=tgt, relation_type="covers", sort_index=position)
+            for position, tgt in enumerate(tgt_ids)
         ]
         repo.map_items_by_id.return_value = {
             tgt: Item(name="Item", external_id=f"t{i}", item_id=tgt) for i, tgt in enumerate(tgt_ids)
@@ -541,7 +542,8 @@ class TestListRelatedBulkResolution:
         from taxomesh.domain.models import ItemRelationLink  # noqa: PLC0415
 
         tgt_id = uuid4()
-        src_ids = [uuid4(), uuid4()]
+        # In the order of the port for links of one sort index: by the source.
+        src_ids = sorted([uuid4(), uuid4()])
         repo = _mock_repo()
         repo.list_item_relation_links.return_value = [
             ItemRelationLink(source_item_id=src, target_item_id=tgt_id, relation_type="covers") for src in src_ids

@@ -151,12 +151,7 @@ READS: dict[str, tuple[Read, type[ModelBase], "models.QuerySet[models.Model]"]] 
     "list_category_parent_links": (lambda r: r.list_category_parent_links(), CategoryParentLink, PARENT_LINKS),
     "list_item_parent_links": (lambda r: r.list_item_parent_links(), ItemParentLink, PLACEMENTS),
     "list_item_relation_links": (
-        lambda r: r.list_item_relation_links(RELATIONS.values_list("source_item_id", flat=True)[0]),
-        ItemRelationLink,
-        RELATIONS,
-    ),
-    "list_item_relation_links_batch": (
-        lambda r: r.list_item_relation_links_batch(ids(ItemModel)),
+        lambda r: r.list_item_relation_links(ids(ItemModel)),
         ItemRelationLink,
         RELATIONS,
     ),
@@ -219,7 +214,7 @@ def test_a_read_that_matches_nothing_is_empty() -> None:
     ItemRelationLinkModel.objects.all().delete()
     TagModel.objects.all().delete()
     assert repository.list_tags() == []
-    assert repository.list_item_relation_links_batch(ids(ItemModel)) == []
+    assert repository.list_item_relation_links(ids(ItemModel)) == []
     assert repository.map_items_by_id([]) == {}
 
 
@@ -235,4 +230,4 @@ def test_a_stored_relation_from_an_item_to_itself_is_refused() -> None:
     relation = ItemRelationLinkModel.objects.all()[0]
     ItemRelationLinkModel.objects.filter(pk=relation.pk).update(target_item_id=relation.source_item_id)
     with pytest.raises(ValidationError, match="An item cannot be related to itself"):
-        DjangoRepository().list_item_relation_links_batch([relation.source_item_id])
+        DjangoRepository().list_item_relation_links([relation.source_item_id])

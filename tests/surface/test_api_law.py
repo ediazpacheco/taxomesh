@@ -110,8 +110,8 @@ class TestNamingLaw:
     def test_no_port_name_contains_for(self) -> None:
         """``_for_`` appears nowhere on the port.
 
-        The port's batch relation read is ``list_item_relation_links_batch``: ``_batch`` says it
-        takes many items, where ``_for_`` could mean several things.
+        The port's relation read is ``list_item_relation_links``, which takes many items, as its
+        other listings of links do.
         """
         offenders = _names_containing_for(TaxomeshRepositoryBase)
 

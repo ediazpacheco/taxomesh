@@ -254,7 +254,7 @@ class TestALinkToAMissingRowRaises:
     def test_an_items_link_to_a_missing_tag(self, unchecked_service: TaxomeshService) -> None:
         item = unchecked_service.items.create("Percanta")
         missing = uuid4()
-        unchecked_service.repository.add_item_tag_link(item.item_id, missing)
+        unchecked_service.repository.save_item_tag_link(ItemTagLink(item_id=item.item_id, tag_id=missing))
 
         with pytest.raises(TaxomeshTagNotFoundError, match=str(missing)):
             unchecked_service.tags.list(item=item.item_id)
@@ -262,7 +262,7 @@ class TestALinkToAMissingRowRaises:
     def test_a_tags_link_to_a_missing_item(self, unchecked_service: TaxomeshService) -> None:
         tag = unchecked_service.tags.create("tango")
         missing = uuid4()
-        unchecked_service.repository.add_item_tag_link(missing, tag.tag_id)
+        unchecked_service.repository.save_item_tag_link(ItemTagLink(item_id=missing, tag_id=tag.tag_id))
 
         with pytest.raises(TaxomeshItemNotFoundError, match=str(missing)):
             unchecked_service.items.list(tag=tag.tag_id)

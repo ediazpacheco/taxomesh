@@ -16,7 +16,7 @@ from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.models import ItemRelationLink
 from taxomesh.domain.types import Direction
 from taxomesh.exceptions import TaxomeshItemNotFoundError, TaxomeshRelationError
-from tests.service.conftest import InMemoryRepository
+from tests.service.conftest import CountedService, InMemoryRepository
 
 # The backends that can store a relation link naming an absent item. Django's foreign keys
 # refuse one, so a dangling link cannot exist there.
@@ -644,23 +644,13 @@ class _DirectionRecordingRepository(InMemoryRepository):
 
     def list_item_relation_links(
         self,
-        item_id: UUID,
-        *,
-        relation_types: Collection[str] | None = None,
-        direction: Literal["outgoing", "incoming", "both"] = "outgoing",
-    ) -> list[ItemRelationLink]:
-        self.directions.append(direction)
-        return super().list_item_relation_links(item_id, relation_types=relation_types, direction=direction)
-
-    def list_item_relation_links_batch(
-        self,
         item_ids: Collection[UUID],
         *,
         relation_types: Collection[str] | None = None,
         direction: Literal["outgoing", "incoming", "both"] = "outgoing",
     ) -> list[ItemRelationLink]:
         self.directions.append(direction)
-        return super().list_item_relation_links_batch(item_ids, relation_types=relation_types, direction=direction)
+        return super().list_item_relation_links(item_ids, relation_types=relation_types, direction=direction)
 
 
 def test_a_direction_member_reaches_the_port_as_its_value() -> None:
@@ -676,3 +666,30 @@ def test_a_direction_member_reaches_the_port_as_its_value() -> None:
 
     assert repository.directions == ["incoming", "both", "outgoing"]
     assert all(type(direction) is str for direction in repository.directions)
+
+
+class TestListRelationsOrdersBySortIndex:
+    """The port groups the relations of an item by relation type. The service orders them by sort index."""
+
+    @pytest.mark.parametrize(
+        ("direction", "expected"),
+        [("outgoing", [0, 3]), ("incoming", [1, 2]), ("both", [0, 1, 2, 3])],
+        ids=["outgoing", "incoming", "both"],
+    )
+    def test_relation_types_whose_sort_indexes_interleave(
+        self, counting_service: CountedService, direction: Literal["outgoing", "incoming", "both"], expected: list[int]
+    ) -> None:
+        """``alpha`` sorts before ``beta`` and holds the higher sort index, in each direction."""
+        service = counting_service.service
+        hub = service.items.create("Hub")
+        others = [service.items.create(f"Other {number}") for number in range(4)]
+        service.items.relate(hub, others[0], "alpha", sort_index=3)
+        service.items.relate(hub, others[1], "beta", sort_index=0)
+        service.items.relate(others[2], hub, "alpha", sort_index=2)
+        service.items.relate(others[3], hub, "beta", sort_index=1)
+
+        counting_service.cold()
+        links = service.items.list_relations(hub, direction=direction)
+
+        assert [link.sort_index for link in links] == expected
+        assert counting_service.reads.calls == ["list_item_relation_links"]

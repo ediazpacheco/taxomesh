@@ -25,6 +25,7 @@ from taxomesh.domain.models import (
     Item,
     ItemParentLink,
     ItemRelationLink,
+    ItemTagLink,
     Tag,
 )
 from taxomesh.exceptions import TaxomeshExternalIdConflictError
@@ -480,7 +481,7 @@ class TestMapCategoriesById:
 
 
 class TestItemTagLinks:
-    """``add_item_tag_link`` and ``delete_item_tag_link``."""
+    """``save_item_tag_link`` and ``delete_item_tag_link``."""
 
     @pytest.fixture
     def stored(self, repo: TaxomeshRepositoryBase) -> TaxomeshRepositoryBase:
@@ -489,16 +490,16 @@ class TestItemTagLinks:
         return repo
 
     def test_a_link_joins_the_item_and_the_tag(self, stored: TaxomeshRepositoryBase) -> None:
-        stored.add_item_tag_link(_uuid(1), _uuid(2))
+        stored.save_item_tag_link(ItemTagLink(item_id=_uuid(1), tag_id=_uuid(2)))
         assert [(lnk.item_id, lnk.tag_id) for lnk in stored.list_item_tag_links()] == [(_uuid(1), _uuid(2))]
 
-    def test_adding_a_link_twice_stores_it_once(self, stored: TaxomeshRepositoryBase) -> None:
-        stored.add_item_tag_link(_uuid(1), _uuid(2))
-        stored.add_item_tag_link(_uuid(1), _uuid(2))
+    def test_saving_a_link_twice_stores_it_once(self, stored: TaxomeshRepositoryBase) -> None:
+        stored.save_item_tag_link(ItemTagLink(item_id=_uuid(1), tag_id=_uuid(2)))
+        stored.save_item_tag_link(ItemTagLink(item_id=_uuid(1), tag_id=_uuid(2)))
         assert len(stored.list_item_tag_links()) == 1
 
     def test_delete_answers_true_and_the_link_is_gone(self, stored: TaxomeshRepositoryBase) -> None:
-        stored.add_item_tag_link(_uuid(1), _uuid(2))
+        stored.save_item_tag_link(ItemTagLink(item_id=_uuid(1), tag_id=_uuid(2)))
         assert stored.delete_item_tag_link(_uuid(1), _uuid(2)) is True
         assert stored.list_item_tag_links() == []
 
@@ -703,7 +704,7 @@ class TestItemRelationLinks:
             source_item_id=_uuid(1), target_item_id=_uuid(2), relation_type="covers", sort_index=7, metadata={"k": "v"}
         )
         repo.save_item_relation_link(link)
-        assert list(repo.list_item_relation_links(_uuid(1))) == [link]
+        assert list(repo.list_item_relation_links([_uuid(1)])) == [link]
 
     def test_saving_the_triple_again_replaces_its_sort_index_and_metadata(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 1, 2)
@@ -719,7 +720,7 @@ class TestItemRelationLinks:
                 metadata={"updated": True},
             )
         )
-        links = repo.list_item_relation_links(_uuid(1))
+        links = repo.list_item_relation_links([_uuid(1)])
         assert [(lnk.sort_index, lnk.metadata) for lnk in links] == [(9, {"updated": True})]
 
     def test_delete_answers_true_and_the_link_is_gone(self, repo: TaxomeshRepositoryBase) -> None:
@@ -728,14 +729,14 @@ class TestItemRelationLinks:
             ItemRelationLink(source_item_id=_uuid(1), target_item_id=_uuid(2), relation_type="covers")
         )
         assert repo.delete_item_relation_link(_uuid(1), _uuid(2), "covers") is True
-        assert repo.list_item_relation_links(_uuid(1)) == []
+        assert repo.list_item_relation_links([_uuid(1)]) == []
 
     def test_delete_answers_false_for_an_unknown_link(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 1, 2)
         assert repo.delete_item_relation_link(_uuid(1), _uuid(2), "covers") is False
 
     def test_an_item_without_links_lists_none(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.list_item_relation_links(_uuid(1)) == []
+        assert repo.list_item_relation_links([_uuid(1)]) == []
 
     def test_a_negative_sort_index_comes_first(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 1, 2, 3)
@@ -745,7 +746,7 @@ class TestItemRelationLinks:
                     source_item_id=_uuid(1), target_item_id=_uuid(target), relation_type="ref", sort_index=sort_index
                 )
             )
-        assert [lnk.sort_index for lnk in repo.list_item_relation_links(_uuid(1))] == [-2, 5]
+        assert [lnk.sort_index for lnk in repo.list_item_relation_links([_uuid(1)])] == [-2, 5]
 
     def test_the_relation_type_filter_keeps_the_order(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 1, 2, 3, 4)
@@ -758,13 +759,13 @@ class TestItemRelationLinks:
                     sort_index=sort_index,
                 )
             )
-        links = repo.list_item_relation_links(_uuid(1), relation_types=["ref"])
+        links = repo.list_item_relation_links([_uuid(1)], relation_types=["ref"])
         assert [lnk.sort_index for lnk in links] == [1, 5]
 
 
 # The relation-link reads, over one dataset. ``relation_type`` and ``sort_index`` disagree on
 # purpose: "alpha" sorts before "beta" while carrying the higher sort index, which separates the
-# batch orderings (relation type first) from the single-item one (sort index first).
+# orders that put the relation type first from the one that puts the sort index first.
 _ITEM_A = UUID("aaaaaaaa-0000-4000-8000-000000000001")
 _ITEM_B = UUID("bbbbbbbb-0000-4000-8000-000000000002")
 _ITEM_C = UUID("cccccccc-0000-4000-8000-000000000003")
@@ -783,19 +784,18 @@ def _keys(links: Sequence[ItemRelationLink]) -> list[tuple[UUID, UUID, str]]:
 
 
 class TestRelationReadOrders:
-    """The two relation reads order differently, so neither can stand in for the other.
+    """The relation read has one order for each direction.
 
-    ============================== ============ =================================================
-    member                         direction    ordering
-    ============================== ============ =================================================
-    ``list_item_relation_links``   any          ``(sort_index, source, target)``
-    ``..._batch``                  outgoing     ``(source, relation_type, sort_index, target)``
-    ``..._batch``                  incoming     ``(target, relation_type, sort_index, source)``
-    ``..._batch``                  both         ``(sort_index, source, target)``
-    ============================== ============ =================================================
+    ============ =================================================
+    direction    ordering
+    ============ =================================================
+    outgoing     ``(source, relation_type, sort_index, target)``
+    incoming     ``(target, relation_type, sort_index, source)``
+    both         ``(sort_index, source, target)``
+    ============ =================================================
 
-    The batch orders group by the queried end first, which a read of one item has no use for. Only
-    ``both`` coincides with the single-item read.
+    The first two group by the queried end, then by the relation type. The service orders the
+    relations of one item by sort index itself, for ``svc.items.list_relations``.
     """
 
     @pytest.fixture
@@ -806,56 +806,40 @@ class TestRelationReadOrders:
             repo.save_item_relation_link(link)
         return repo
 
-    def test_one_item_one_link_set_two_orders(self, related: TaxomeshRepositoryBase) -> None:
-        single = related.list_item_relation_links(_ITEM_A, direction="outgoing")
-        batch = related.list_item_relation_links_batch([_ITEM_A], direction="outgoing")
-        assert set(_keys(single)) == set(_keys(batch))
-        assert _keys(single) == [_key(_LINK_A_C), _key(_LINK_A_D)]
-        assert _keys(batch) == [_key(_LINK_A_D), _key(_LINK_A_C)]
+    def test_one_item_reads_its_relation_types_in_order(self, related: TaxomeshRepositoryBase) -> None:
+        links = related.list_item_relation_links([_ITEM_A], direction="outgoing")
+        assert _keys(links) == [_key(_LINK_A_D), _key(_LINK_A_C)]
 
-    @pytest.mark.parametrize(
-        ("item", "direction", "expected"),
-        [
-            (_ITEM_A, "outgoing", [_LINK_A_C, _LINK_A_D]),
-            (_ITEM_C, "incoming", [_LINK_B_C, _LINK_A_C]),
-            (_ITEM_C, "both", [_LINK_B_C, _LINK_A_C]),
-        ],
-        ids=["outgoing", "incoming", "both"],
-    )
-    def test_the_single_item_read_orders_by_sort_index(
-        self,
-        related: TaxomeshRepositoryBase,
-        item: UUID,
-        direction: Literal["outgoing", "incoming", "both"],
-        expected: list[ItemRelationLink],
-    ) -> None:
-        assert _keys(related.list_item_relation_links(item, direction=direction)) == _keys(expected)
-
-    def test_the_outgoing_batch_orders_by_source_then_relation_type(self, related: TaxomeshRepositoryBase) -> None:
-        links = related.list_item_relation_links_batch([_ITEM_A, _ITEM_B], direction="outgoing")
+    def test_outgoing_orders_by_source_then_relation_type(self, related: TaxomeshRepositoryBase) -> None:
+        links = related.list_item_relation_links([_ITEM_A, _ITEM_B], direction="outgoing")
         assert _keys(links) == _keys([_LINK_A_D, _LINK_A_C, _LINK_B_C])
 
-    def test_the_incoming_batch_orders_by_target_then_relation_type(self, related: TaxomeshRepositoryBase) -> None:
-        links = related.list_item_relation_links_batch([_ITEM_C, _ITEM_D], direction="incoming")
+    def test_incoming_orders_by_target_then_relation_type(self, related: TaxomeshRepositoryBase) -> None:
+        links = related.list_item_relation_links([_ITEM_C, _ITEM_D], direction="incoming")
         assert _keys(links) == _keys([_LINK_B_C, _LINK_A_C, _LINK_A_D])
 
-    def test_the_both_batch_orders_as_the_single_item_read(self, related: TaxomeshRepositoryBase) -> None:
-        links = related.list_item_relation_links_batch([_ITEM_A, _ITEM_B, _ITEM_C, _ITEM_D], direction="both")
+    def test_both_orders_by_sort_index(self, related: TaxomeshRepositoryBase) -> None:
+        links = related.list_item_relation_links([_ITEM_A, _ITEM_B, _ITEM_C, _ITEM_D], direction="both")
         assert _keys(links) == _keys([_LINK_B_C, _LINK_A_C, _LINK_A_D])
 
     def test_a_link_with_both_ends_queried_appears_once(self, related: TaxomeshRepositoryBase) -> None:
-        links = related.list_item_relation_links_batch([_ITEM_A, _ITEM_C], direction="both")
+        links = related.list_item_relation_links([_ITEM_A, _ITEM_C], direction="both")
         assert len(links) == len(set(_keys(links)))
 
-    def test_the_single_item_read_under_both_joins_each_direction(self, related: TaxomeshRepositoryBase) -> None:
-        both = related.list_item_relation_links(_ITEM_C, direction="both")
-        assert set(_keys(both)) == set(_keys(related.list_item_relation_links(_ITEM_C, direction="incoming")))
-        both_a = related.list_item_relation_links(_ITEM_A, direction="both")
-        assert set(_keys(both_a)) == {_key(_LINK_A_C), _key(_LINK_A_D)}
+    def test_both_joins_each_direction_of_one_item(self, related: TaxomeshRepositoryBase) -> None:
+        both = related.list_item_relation_links([_ITEM_C], direction="both")
+        assert _keys(both) == _keys(related.list_item_relation_links([_ITEM_C], direction="incoming"))
+        both_a = related.list_item_relation_links([_ITEM_A], direction="both")
+        assert _keys(both_a) == [_key(_LINK_A_C), _key(_LINK_A_D)]
+
+    def test_one_identifier_in_place_of_a_collection_is_refused(self, related: TaxomeshRepositoryBase) -> None:
+        """The member took one identifier before 2.0. Such a call fails, and returns no wrong answer."""
+        with pytest.raises(TypeError):
+            related.list_item_relation_links(_ITEM_A)  # type: ignore[arg-type]
 
 
 class TestRelationBatchRead:
-    """``list_item_relation_links_batch``: the links of many items in one read."""
+    """``list_item_relation_links``: the links of many items in one read."""
 
     @pytest.fixture
     def related(self, repo: TaxomeshRepositoryBase) -> TaxomeshRepositoryBase:
@@ -874,12 +858,12 @@ class TestRelationBatchRead:
         return repo
 
     def test_the_outgoing_links_of_every_item_given(self, related: TaxomeshRepositoryBase) -> None:
-        links = related.list_item_relation_links_batch([_uuid(1), _uuid(2), _uuid(3)])
+        links = related.list_item_relation_links([_uuid(1), _uuid(2), _uuid(3)])
         assert {lnk.source_item_id for lnk in links} == {_uuid(1), _uuid(2)}
         assert len(links) == 3
 
     def test_the_incoming_links_of_every_item_given(self, related: TaxomeshRepositoryBase) -> None:
-        links = related.list_item_relation_links_batch([_uuid(1), _uuid(11)], direction="incoming")
+        links = related.list_item_relation_links([_uuid(1), _uuid(11)], direction="incoming")
         assert {(lnk.source_item_id, lnk.target_item_id) for lnk in links} == {
             (_uuid(21), _uuid(1)),
             (_uuid(22), _uuid(1)),
@@ -891,28 +875,26 @@ class TestRelationBatchRead:
     def test_no_item_gives_no_link(
         self, related: TaxomeshRepositoryBase, direction: Literal["outgoing", "incoming", "both"]
     ) -> None:
-        assert related.list_item_relation_links_batch([], direction=direction) == []
+        assert related.list_item_relation_links([], direction=direction) == []
 
     @pytest.mark.parametrize("direction", ["outgoing", "incoming"])
     def test_the_relation_type_filter(
         self, related: TaxomeshRepositoryBase, direction: Literal["outgoing", "incoming"]
     ) -> None:
-        links = related.list_item_relation_links_batch([_uuid(1)], direction=direction, relation_types=["music_by"])
+        links = related.list_item_relation_links([_uuid(1)], direction=direction, relation_types=["music_by"])
         assert [lnk.relation_type for lnk in links] == ["music_by"]
 
     @pytest.mark.parametrize("relation_types", [None, []], ids=["none", "empty"])
     def test_no_relation_type_filter_keeps_every_type(
         self, related: TaxomeshRepositoryBase, relation_types: list[str] | None
     ) -> None:
-        links = related.list_item_relation_links_batch([_uuid(1)], relation_types=relation_types)
+        links = related.list_item_relation_links([_uuid(1)], relation_types=relation_types)
         assert {lnk.relation_type for lnk in links} == {"music_by", "lyrics_by"}
 
     def test_one_relation_type_is_refused_as_a_string(self, related: TaxomeshRepositoryBase) -> None:
         """A bare ``str`` is a collection of letters, so the filter would read ``"m"`` and ``"u"``."""
         with pytest.raises(TypeError, match="relation_types must be a collection of str, not str"):
-            related.list_item_relation_links(_uuid(1), relation_types="music_by")
-        with pytest.raises(TypeError, match="relation_types must be a collection of str, not str"):
-            related.list_item_relation_links_batch([_uuid(1)], relation_types="music_by")
+            related.list_item_relation_links([_uuid(1)], relation_types="music_by")
 
     def test_a_sort_index_tie_orders_by_the_other_end(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 1, 2, 11, 12)
@@ -920,10 +902,15 @@ class TestRelationBatchRead:
             repo.save_item_relation_link(
                 ItemRelationLink(source_item_id=_uuid(source), target_item_id=_uuid(target), relation_type="covers")
             )
-        outgoing = repo.list_item_relation_links_batch([_uuid(1)])
-        incoming = repo.list_item_relation_links_batch([_uuid(11)], direction="incoming")
+        outgoing = repo.list_item_relation_links([_uuid(1)])
+        incoming = repo.list_item_relation_links([_uuid(11)], direction="incoming")
         assert [lnk.target_item_id for lnk in outgoing] == [_uuid(11), _uuid(12)]
         assert [lnk.source_item_id for lnk in incoming] == [_uuid(1), _uuid(2)]
+
+
+@pytest.mark.parametrize("name", ["config_summary", "list_item_relation_links_batch", "add_item_tag_link"])
+def test_no_repository_has_a_member_that_left_the_port(repo: TaxomeshRepositoryBase, name: str) -> None:
+    assert not hasattr(repo, name)
 
 
 # ---------------------------------------------------------------------------
@@ -1088,7 +1075,7 @@ class TestPagedListings:
             )
         repo.save_tag(Tag(tag_id=cls.TAG, name="hot"))
         for item in (101, 103, 104, 106):
-            repo.add_item_tag_link(_uuid(item), cls.TAG)
+            repo.save_item_tag_link(ItemTagLink(item_id=_uuid(item), tag_id=cls.TAG))
 
     def _item_forms(self) -> list[tuple[UUID | None, UUID | None]]:
         """Each form of ``list_items_page``, as ``(category_id, tag_id)``."""

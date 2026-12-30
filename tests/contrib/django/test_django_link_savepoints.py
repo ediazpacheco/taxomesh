@@ -1,7 +1,7 @@
 """A Django write made of one ORM call opens no savepoint beyond those of that call.
 
 ``save_item_parent_link``, ``save_item_relation_link``, ``save_category_parent_link``, ``save_tag``
-and ``add_item_tag_link`` each make one ``update_or_create`` or ``get_or_create`` call, which opens a
+and ``save_item_tag_link`` each make one ``update_or_create`` or ``get_or_create`` call, which opens a
 block of its own. Inside an ``atomic()`` block, as the service runs them, each write therefore opens
 as many savepoints as the same ORM call made alone, on a first write and on a write that updates.
 """
@@ -27,7 +27,7 @@ from taxomesh.contrib.django.models import (
     ItemTagLinkModel,
     TagModel,
 )
-from taxomesh.domain.models import CategoryParentLink, ItemParentLink, ItemRelationLink, Tag
+from taxomesh.domain.models import CategoryParentLink, ItemParentLink, ItemRelationLink, ItemTagLink, Tag
 
 pytestmark = pytest.mark.django_db
 
@@ -89,8 +89,8 @@ WRITES: dict[str, tuple[Write, Write]] = {
             tag_id=UUID(int=2), defaults={"name": f"x{n}", "metadata": {}}
         ),
     ),
-    "add_item_tag_link": (
-        lambda repo, rows, n: repo.add_item_tag_link(rows.items[0], rows.tag),
+    "save_item_tag_link": (
+        lambda repo, rows, n: repo.save_item_tag_link(ItemTagLink(item_id=rows.items[0], tag_id=rows.tag)),
         lambda repo, rows, n: ItemTagLinkModel.objects.get_or_create(item_id=rows.items[1], tag_id=rows.tag),
     ),
 }

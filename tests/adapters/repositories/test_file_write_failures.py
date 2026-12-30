@@ -140,7 +140,7 @@ def _seen(svc: TaxomeshService, world: World) -> dict[str, list[str] | str]:
 def _snapshot(repo: FileRepository) -> Snapshot:
     """Everything the port reads back, in a fixed order."""
     items = repo.list_items(enabled=None)
-    relations = repo.list_item_relation_links_batch([i.item_id for i in items], direction="both")
+    relations = repo.list_item_relation_links([i.item_id for i in items], direction="both")
     return {
         "categories": [c.model_dump(mode="json") for c in repo.list_categories(enabled=None)],
         "items": [i.model_dump(mode="json") for i in items],

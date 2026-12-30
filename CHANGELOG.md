@@ -48,6 +48,21 @@ tagged or published.
   class that gives a member through `__getattr__` no longer calls `register` for it, and a wrapper
   that forwards every attribute now gets the optional members of the repository that it wraps called.
   A backend that had some members of an extension and not all of them gets those members called.
+- **Breaking.** `TaxomeshRepositoryBase` has 38 members in place of 40. Three members said what
+  another member says, or said it in another shape. Nothing changes for a caller of the service. A
+  backend of your own, and code that calls the port, change as follows:
+  - `config_summary` is removed. `describe()` says where the data is: its `path`, or its
+    `diagnostics` for a repository with no file. The `--verbose` block of the command line shows
+    them on its `Config` line, so over Django it shows `database_alias=default` where it showed
+    `django:sqlite3/default`.
+  - `list_item_relation_links(item_id, …)`, for one item, is removed, and
+    `list_item_relation_links_batch(item_ids, …)` takes its name. So `list_item_relation_links` now
+    takes a collection of identifiers, and a call with one identifier raises `TypeError`. Its order
+    is the order of the former `_batch` member: `"outgoing"` and `"incoming"` group the links by the
+    queried item and then by relation type, where the listing for one item ordered them by sort
+    index. `svc.items.list_relations` returns the links of one item by sort index, as before.
+  - `add_item_tag_link(item_id, tag_id)` becomes `save_item_tag_link(link)`, which takes an
+    `ItemTagLink`, as the other three writes of a link take theirs.
 - The service looks for each member of `TaxomeshRepositoryBase` by its name when it is built, and no
   longer asks `isinstance`. For a repository that lacks some members, the `TypeError` names them:
   `repository must implement TaxomeshRepositoryBase: MyRepository lacks list_tags, save_tag`. A class

@@ -78,15 +78,15 @@ class RecordingRepository(InMemoryRepository):
         self.calls.append(("find_category", {"category_id": category_id}))
         return super().find_category(category_id)
 
-    def list_item_relation_links_batch(
+    def list_item_relation_links(
         self,
         item_ids: Collection[UUID],
         *,
         relation_types: Collection[str] | None = None,
         direction: Literal["outgoing", "incoming", "both"] = "outgoing",
     ) -> list[ItemRelationLink]:
-        self.calls.append(("list_item_relation_links_batch", {"item_ids": set(item_ids), "direction": direction}))
-        return super().list_item_relation_links_batch(item_ids, relation_types=relation_types, direction=direction)
+        self.calls.append(("list_item_relation_links", {"item_ids": set(item_ids), "direction": direction}))
+        return super().list_item_relation_links(item_ids, relation_types=relation_types, direction=direction)
 
     def names(self) -> list[str]:
         """Return the recorded method names in call order."""
@@ -189,7 +189,7 @@ def test_related_items_disabled_target_returned_unfiltered(
 
 def _link_query_calls(spy: RecordingRepository) -> list[dict[str, object]]:
     """Recorded calls to the unified batched link query."""
-    return spy.kwargs_of("list_item_relation_links_batch")
+    return spy.kwargs_of("list_item_relation_links")
 
 
 def test_related_items_incoming_two_calls_no_full_scan(spy: RecordingRepository, spy_service: TaxomeshService) -> None:

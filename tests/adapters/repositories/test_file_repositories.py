@@ -27,6 +27,7 @@ from taxomesh.domain.models import (
     Item,
     ItemParentLink,
     ItemRelationLink,
+    ItemTagLink,
     Tag,
 )
 from taxomesh.exceptions import TaxomeshCyclicDependencyError, TaxomeshRepositoryError
@@ -120,7 +121,7 @@ class TestTheFile:
         assert repo.list_item_tag_links() == []
         assert repo.list_category_parent_links() == []
         assert repo.list_item_parent_links() == []
-        assert repo.list_item_relation_links(_uuid(1)) == []
+        assert repo.list_item_relation_links([_uuid(1)]) == []
 
     def test_a_null_description_loads_as_empty(self, kind: FileKind, path: Path) -> None:
         category_id = str(_uuid(1))
@@ -129,9 +130,6 @@ class TestTheFile:
         stored = _open(kind, path).find_category(_uuid(1))
         assert stored is not None
         assert stored.description == ""
-
-    def test_the_summary_names_the_file(self, kind: FileKind, path: Path) -> None:
-        assert str(path) in _open(kind, path).config_summary
 
     def test_no_temporary_file_is_left(self, kind: FileKind, path: Path) -> None:
         svc = TaxomeshService(repository=_open(kind, path))
@@ -164,7 +162,7 @@ class TestEveryWriteReachesTheFile:
         repo.save_item(Item(item_id=_uuid(3), name="B"))
         repo.save_tag(Tag(tag_id=_uuid(4), name="t"))
         repo.save_item_parent_link(ItemParentLink(item_id=_uuid(2), category_id=_uuid(1)))
-        repo.add_item_tag_link(_uuid(2), _uuid(4))
+        repo.save_item_tag_link(ItemTagLink(item_id=_uuid(2), tag_id=_uuid(4)))
         repo.save_item_relation_link(
             ItemRelationLink(source_item_id=_uuid(2), target_item_id=_uuid(3), relation_type="covers")
         )
@@ -205,7 +203,7 @@ class TestAReopenedStore:
                 CategoryParentLink(category_id=_uuid(1), parent_category_id=_uuid(2), sort_index=sort_index)
             )
         repo.save_item_parent_link(ItemParentLink(item_id=_uuid(3), category_id=_uuid(2), sort_index=3))
-        repo.add_item_tag_link(_uuid(3), _uuid(4))
+        repo.save_item_tag_link(ItemTagLink(item_id=_uuid(3), tag_id=_uuid(4)))
 
         reopened = _open(kind, path)
         parent_links = reopened.list_category_parent_links(category_ids=[_uuid(1)])

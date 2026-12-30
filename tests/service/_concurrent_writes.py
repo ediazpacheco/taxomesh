@@ -139,7 +139,7 @@ def snapshot(repository: TaxomeshRepositoryBase, scene: Scene) -> set[str]:
     }
     held |= {
         f"{names[link.source_item_id]} {link.relation_type} {names[link.target_item_id]}"
-        for link in repository.list_item_relation_links_batch(scene.items, direction="both")
+        for link in repository.list_item_relation_links(scene.items, direction="both")
     }
     held |= {
         f"{names[link.item_id]} tagged {names[link.tag_id]}"

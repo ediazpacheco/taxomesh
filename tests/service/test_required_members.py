@@ -89,6 +89,36 @@ class TestAMissingMemberIsNamed:
             TaxomeshService(repository=lacking())
 
 
+class TestThePortHasNoDuplicate:
+    def test_the_port_has_38_members(self) -> None:
+        assert len(REQUIRED) == 38
+        assert not {"config_summary", "list_item_relation_links_batch", "add_item_tag_link"} & set(REQUIRED)
+        assert {"describe", "list_item_relation_links", "save_item_tag_link"} <= set(REQUIRED)
+
+    def test_every_write_of_a_link_is_a_save_that_takes_the_link(self) -> None:
+        writes = {name for name in REQUIRED if name.endswith("_link") and not name.startswith("delete_")}
+        assert writes == {
+            "save_category_parent_link",
+            "save_item_parent_link",
+            "save_item_relation_link",
+            "save_item_tag_link",
+        }
+
+    def test_a_backend_of_the_1_x_port_is_told_what_it_lacks(self) -> None:
+        """Such a backend has ``add_item_tag_link``, and a relation listing of each kind."""
+        members = dict(vars(InMemoryRepository))
+        members["add_item_tag_link"] = members.pop("save_item_tag_link")
+        members["list_item_relation_links_batch"] = members["list_item_relation_links"]
+        members["config_summary"] = "in memory"
+        old = type("OldRepository", (), members)
+
+        with pytest.raises(TypeError) as caught:
+            TaxomeshService(repository=old())
+
+        missing = "save_item_tag_link"
+        assert str(caught.value) == f"repository must implement TaxomeshRepositoryBase: OldRepository lacks {missing}"
+
+
 class TestTheMembersAreFoundByName:
     def test_the_service_looks_for_exactly_the_members_of_the_protocol(self) -> None:
         assert missing_members(object()) == tuple(REQUIRED)
@@ -116,11 +146,6 @@ class TestTheMembersAreFoundByName:
             def in_transaction(self) -> bool:
                 reads.append("in_transaction")
                 return False
-
-            @property
-            def config_summary(self) -> str:
-                reads.append("config_summary")
-                return "recording"
 
         assert missing_members(Recording()) == ()
         assert reads == []

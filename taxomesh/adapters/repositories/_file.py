@@ -159,16 +159,11 @@ def _rows_by_id[R: (Category, Item)](
     return result
 
 
-# The order of the relations of one item, and of a batch read in both directions.
-def _relation_order(link: ItemRelationLink) -> tuple[int, str, str]:
-    return link.sort_index, str(link.source_item_id), str(link.target_item_id)
-
-
-# The order of a batch relation read, by direction.
-_BATCH_RELATION_ORDER: Final[dict[str, Callable[[ItemRelationLink], tuple[object, ...]]]] = {
+# The order of a relation read, by direction.
+_RELATION_ORDER: Final[dict[str, Callable[[ItemRelationLink], tuple[object, ...]]]] = {
     "outgoing": lambda lnk: (str(lnk.source_item_id), lnk.relation_type, lnk.sort_index, str(lnk.target_item_id)),
     "incoming": lambda lnk: (str(lnk.target_item_id), lnk.relation_type, lnk.sort_index, str(lnk.source_item_id)),
-    "both": _relation_order,
+    "both": lambda lnk: (lnk.sort_index, str(lnk.source_item_id), str(lnk.target_item_id)),
 }
 
 
@@ -761,20 +756,19 @@ class FileRepositoryBase(ABC):
     # ------------------------------------------------------------------
 
     @_writing
-    def add_item_tag_link(self, item_id: UUID, tag_id: UUID) -> None:
+    def save_item_tag_link(self, link: ItemTagLink) -> None:
         """Store a tag link: the tag on the item. Nothing changes when the link is already stored.
 
         Args:
-            item_id: The identifier of the item.
-            tag_id: The identifier of the tag.
+            link: The tag link to store.
 
         Raises:
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        already_linked = any(_tag_link_key(lnk) == (item_id, tag_id) for lnk in self._item_tag_links)
+        already_linked = any(_tag_link_key(lnk) == _tag_link_key(link) for lnk in self._item_tag_links)
         if not already_linked:
-            self._item_tag_links.append(ItemTagLink(tag_id=tag_id, item_id=item_id))
+            self._item_tag_links.append(link)
             self._flush()
 
     @_writing
@@ -1027,39 +1021,18 @@ class FileRepositoryBase(ABC):
     @_reading
     def list_item_relation_links(
         self,
-        item_id: UUID,
-        *,
-        relation_types: Collection[str] | None = None,
-        direction: Literal["outgoing", "incoming", "both"] = "outgoing",
-    ) -> list[ItemRelationLink]:
-        """Return the relations of one item, ordered by sort index.
-
-        Args:
-            item_id: The identifier of the item.
-            relation_types: The relation types to keep, already stripped and in lowercase.
-                ``None`` or an empty collection is no filter.
-            direction: ``"outgoing"`` returns the relations whose ``source_item_id`` is
-                ``item_id``. ``"incoming"`` returns those whose ``target_item_id`` is ``item_id``.
-                ``"both"`` returns those whose source or target is ``item_id``, each relation at
-                most once.
-
-        Returns:
-            The matching relations, ordered by ``(sort_index ASC, source_item_id ASC,
-            target_item_id ASC)``. The list is empty when none match.
-        """
-        return sorted(self._relations_of((item_id,), relation_types, direction), key=_relation_order)
-
-    @_reading
-    def list_item_relation_links_batch(
-        self,
         item_ids: Collection[UUID],
         *,
         relation_types: Collection[str] | None = None,
         direction: Literal["outgoing", "incoming", "both"] = "outgoing",
     ) -> list[ItemRelationLink]:
-        """Return the relations of many items in one pass over the stored relations, in the order of the direction."""
-        relations = self._relations_of(set(item_ids), relation_types, direction)
-        return sorted(relations, key=_BATCH_RELATION_ORDER[direction])
+        """Return the relations of the given items in one pass over the stored relations.
+
+        Their order is the order of the direction. One identifier is kept in a tuple, where a member
+        test is one comparison and no hash.
+        """
+        wanted = tuple(item_ids) if len(item_ids) == 1 else set(item_ids)
+        return sorted(self._relations_of(wanted, relation_types, direction), key=_RELATION_ORDER[direction])
 
     def _relations_of(
         self,
@@ -1368,16 +1341,6 @@ class FileRepositoryBase(ABC):
     # ------------------------------------------------------------------
     # Configuration introspection
     # ------------------------------------------------------------------
-
-    @property
-    def config_summary(self) -> str:
-        """The path of the storage file, as the caller gave it.
-
-        Returns:
-            The path given when the repository was built, as text. Reading it never raises, and the
-            text is never empty.
-        """
-        return str(self._path)
 
     def describe(self) -> RepositoryInfo:
         """Return what this repository reports about itself.

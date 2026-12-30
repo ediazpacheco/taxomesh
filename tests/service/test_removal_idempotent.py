@@ -45,7 +45,7 @@ def links(service: TaxomeshService, rows: Rows) -> tuple[object, ...]:
         tuple(repository.list_category_parent_links()),
         tuple(repository.list_item_parent_links()),
         tuple(repository.list_item_tag_links()),
-        tuple(repository.list_item_relation_links_batch([rows.song.item_id, rows.tune.item_id], direction="both")),
+        tuple(repository.list_item_relation_links([rows.song.item_id, rows.tune.item_id], direction="both")),
     )
 
 

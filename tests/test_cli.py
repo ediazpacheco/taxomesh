@@ -11,7 +11,7 @@ import pytest
 import typer.main
 import typer.testing
 
-from taxomesh import Category, TaxomeshService
+from taxomesh import Category, RepositoryInfo, TaxomeshRepositoryBase, TaxomeshService
 from taxomesh.adapters.cli.config import BuildResult, build
 from taxomesh.adapters.cli.main import app
 from taxomesh.application.collections.categories import CategoryCollection
@@ -623,6 +623,45 @@ def test_verbose_flag_prints_block_before_output() -> None:
     assert repo_line < config_line < file_line
 
 
+def _config_line(repository: TaxomeshRepositoryBase) -> str:
+    """The ``Config`` line of the verbose block over this repository."""
+    br = BuildResult(
+        service=TaxomeshService(repository=repository),
+        config_file_path=Path("/test/taxomesh.toml"),
+        config_file_exists=True,
+    )
+    with patch("taxomesh.adapters.cli.main.build", return_value=br):
+        result = runner.invoke(app, ["--verbose", "category", "list"])
+    assert result.exit_code == 0
+    return next(line for line in result.output.splitlines() if line.startswith("Config      :"))
+
+
+def test_verbose_shows_the_path_of_a_file_repository(tmp_path: Path) -> None:
+    from taxomesh.adapters.repositories.json_repository import JsonRepository  # noqa: PLC0415
+
+    path = tmp_path / "data.json"
+    assert _config_line(JsonRepository(path)) == f"Config      : {path}"
+
+
+def test_verbose_shows_the_diagnostics_of_a_repository_without_a_path() -> None:
+    class Aliased(InMemoryRepository):
+        def describe(self) -> RepositoryInfo:
+            return RepositoryInfo(backend="Aliased", path=None, diagnostics={"database_alias": "default", "shards": 2})
+
+    assert _config_line(Aliased()) == "Config      : database_alias=default, shards=2"
+
+
+def test_verbose_shows_a_dash_for_a_repository_with_neither() -> None:
+    assert _config_line(InMemoryRepository()) == "Config      : -"
+
+
+def test_verbose_names_the_class_of_the_repository() -> None:
+    br = _verbose_build_result(InMemoryRepository())
+    with patch("taxomesh.adapters.cli.main.build", return_value=br):
+        result = runner.invoke(app, ["--verbose", "category", "list"])
+    assert "Repository  : InMemoryRepository" in result.output.splitlines()
+
+
 def test_no_verbose_flag_suppresses_block() -> None:
     repo = InMemoryRepository()
     br = _verbose_build_result(repo)
@@ -842,31 +881,6 @@ def test_tag_list_empty_footer_is_zero() -> None:
         result = runner.invoke(app, ["tag", "list"])
     assert result.exit_code == 0
     assert "--- Total: 0 ---" in result.output
-
-
-# ---------------------------------------------------------------------------
-# config_summary
-# ---------------------------------------------------------------------------
-
-
-def test_json_repo_config_summary_contains_path(tmp_path: Path) -> None:
-    from taxomesh.adapters.repositories.json_repository import JsonRepository  # noqa: PLC0415
-
-    repo = JsonRepository(tmp_path / "data.json")
-    summary = repo.config_summary
-    assert isinstance(summary, str)
-    assert len(summary) > 0
-    assert "data.json" in summary
-
-
-def test_json_repo_config_summary_does_not_raise(tmp_path: Path) -> None:
-    from taxomesh.adapters.repositories.json_repository import JsonRepository  # noqa: PLC0415
-
-    repo = JsonRepository(tmp_path / "any.json")
-    try:
-        _ = repo.config_summary
-    except Exception as exc:
-        pytest.fail(f"config_summary raised unexpectedly: {exc}")
 
 
 # ---------------------------------------------------------------------------

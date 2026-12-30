@@ -406,8 +406,7 @@ class TestRelationsAreReadInOneBatch:
 
         assert code == 0
         assert output.count("[next] →") == 4
-        assert reads.count_of("list_item_relation_links_batch") == 1
-        assert reads.count_of("list_item_relation_links") == 0
+        assert reads.count_of("list_item_relation_links") == 1
 
     def test_no_relation_read_without_relations_shown(self) -> None:
         reads = CountingRepository(InMemoryRepository())
@@ -420,7 +419,6 @@ class TestRelationsAreReadInOneBatch:
         code, _ = _graph_output(svc, ["--no-show-relations"])
 
         assert code == 0
-        assert reads.count_of("list_item_relation_links_batch") == 0
         assert reads.count_of("list_item_relation_links") == 0
 
 

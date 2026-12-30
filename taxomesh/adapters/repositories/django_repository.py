@@ -495,21 +495,6 @@ class DjangoRepository:
     # Config
     # ------------------------------------------------------------------
 
-    @property
-    def config_summary(self) -> str:
-        """The engine and the database alias, as ``django:<engine>/<alias>``.
-
-        The text never holds the ``NAME``, ``USER``, ``PASSWORD``, ``HOST`` or ``PORT`` of the
-        database.
-
-        Returns:
-            Text that is not empty and holds no secret, such as ``django:sqlite3/default``.
-        """
-        from django.conf import settings  # noqa: PLC0415
-
-        engine: str = settings.DATABASES[self._using]["ENGINE"].split(".")[-1]
-        return f"django:{engine}/{self._using}"
-
     def describe(self) -> RepositoryInfo:
         """Return what this repository reports about itself.
 
@@ -753,23 +738,19 @@ class DjangoRepository:
     # Tag ↔ Item links
     # ------------------------------------------------------------------
 
-    def add_item_tag_link(self, item_id: UUID, tag_id: UUID) -> None:
+    def save_item_tag_link(self, link: ItemTagLink) -> None:
         """Store a tag link: the tag on the item. Nothing changes when the link is already stored.
 
         The link table holds one link for each ``(item_id, tag_id)``.
 
         Args:
-            item_id: The identifier of the item.
-            tag_id: The identifier of the tag.
+            link: The tag link to store.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
         with _storage_errors():
-            self._tag_links.get_or_create(
-                tag_id=tag_id,
-                item_id=item_id,
-            )
+            self._tag_links.get_or_create(tag_id=link.tag_id, item_id=link.item_id)
 
     def delete_item_tag_link(self, item_id: UUID, tag_id: UUID) -> bool:
         """Delete the tag link of this tag on this item.
@@ -1227,49 +1208,12 @@ class DjangoRepository:
 
     def list_item_relation_links(
         self,
-        item_id: UUID,
-        *,
-        relation_types: Collection[str] | None = None,
-        direction: Literal["outgoing", "incoming", "both"] = "outgoing",
-    ) -> list[ItemRelationLink]:
-        """Return the relations of one item, ordered by sort index.
-
-        Args:
-            item_id: The identifier of the item.
-            relation_types: The relation types to keep, already stripped and in lowercase.
-                ``None`` or an empty collection is no filter.
-            direction: ``"outgoing"`` returns the relations whose ``source_item_id`` is
-                ``item_id``. ``"incoming"`` returns those whose ``target_item_id`` is ``item_id``.
-                ``"both"`` returns those whose source or target is ``item_id``, in one ``OR`` query,
-                each relation at most once.
-
-        Returns:
-            The matching relations, ordered by ``(sort_index ASC, source_item_id ASC,
-            target_item_id ASC)``. Empty when none match.
-        """
-        from django.db.models import Q  # noqa: PLC0415
-
-        require_relation_types(relation_types)
-        with _storage_errors():
-            if direction == "outgoing":
-                qs = self._relations.filter(source_item_id=item_id)
-            elif direction == "incoming":
-                qs = self._relations.filter(target_item_id=item_id)
-            else:  # "both"
-                qs = self._relations.filter(Q(source_item_id=item_id) | Q(target_item_id=item_id))
-            if relation_types:
-                qs = qs.filter(relation_type__in=list(relation_types))
-            qs = qs.order_by("sort_index", "source_item_id", "target_item_id")
-            return _RELATIONS.read(qs)
-
-    def list_item_relation_links_batch(
-        self,
         item_ids: Collection[UUID],
         *,
         relation_types: Collection[str] | None = None,
         direction: Literal["outgoing", "incoming", "both"] = "outgoing",
     ) -> list[ItemRelationLink]:
-        """Return the relations of many items in one ORM query, by direction.
+        """Return the relations of the given items in one ORM query, by direction.
 
         ``"both"`` is one ``source OR target`` query, ``Q(...) | Q(...)``, and not two. So every
         direction reads the relations in one query, or in one for each part of ``item_ids`` that

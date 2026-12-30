@@ -1127,13 +1127,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             TypeError: If ``item`` is neither an ``Item`` nor a ``UUID``, or ``tag`` neither a
                 ``Tag`` nor a ``UUID``.
         """
-        item_id = item_id_of(item)
-        tag_id = tag_id_of(tag)
+        link = ItemTagLink(item_id=item_id_of(item), tag_id=tag_id_of(tag))
         with self._atomic():
-            self._service.tags._require_stored(tag_id)
-            self._require_stored(item_id)
-            self._repo.add_item_tag_link(item_id, tag_id)
-        return ItemTagLink(item_id=item_id, tag_id=tag_id)
+            self._service.tags._require_stored(link.tag_id)
+            self._require_stored(link.item_id)
+            self._repo.save_item_tag_link(link)
+        return link
 
     def untag(self, item: ItemRef, tag: TagRef) -> None:
         """Remove a tag from an item. Idempotent.
@@ -1213,7 +1212,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             if sort_index is None:
                 kind = link.relation_type
                 position = _position_among(
-                    self._repo.list_item_relation_links(source_item_id),
+                    self._repo.list_item_relation_links([source_item_id]),
                     stored=lambda lnk: lnk.target_item_id == target_item_id and lnk.relation_type == kind,
                 )
                 link = link.model_copy(update={"sort_index": position})
@@ -1296,7 +1295,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         Raises:
             TaxomeshItemNotFoundError: If the item is not stored.
         """
-        links = tuple(self._repo.list_item_relation_links(item_id, relation_types=relation_types, direction=direction))
+        # The port groups the relations of an item by relation type. This listing is by sort index.
+        found = self._repo.list_item_relation_links([item_id], relation_types=relation_types, direction=direction)
+        links = tuple(sorted(found, key=_by_sort_index))
         if not links:
             self[item_id]
         return links
@@ -1462,12 +1463,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         """The cached read behind :meth:`get_many_related`, keyed by the normalized arguments.
 
         The method reads every direction with **one** batch read of the links
-        (:meth:`list_item_relation_links_batch`) and one batch read of the items. That is two
+        (:meth:`list_item_relation_links`) and one batch read of the items. That is two
         repository calls in all, ``"both"`` included. Each link gives one :class:`_End` for each
         queried end that it has. For ``"both"``, the method sorts the ends again. So each group
         lists first the items that the outgoing links give, then those that the incoming links give.
         """
-        links = self._repo.list_item_relation_links_batch(item_ids, direction=direction, relation_types=relation_types)
+        links = self._repo.list_item_relation_links(item_ids, direction=direction, relation_types=relation_types)
         if not links:
             return {}
         ends: list[_End] = []
@@ -1539,6 +1540,11 @@ def _normalise_relation_types(relation_types: str | Collection[str] | None) -> t
         if not isinstance(relation_type, str):
             raise TypeError(f"relation_types must hold only str values, not {type(relation_type).__name__}")
     return tuple(sorted({normalise_relation_type(t) for t in types})) or None
+
+
+def _by_sort_index(link: ItemRelationLink, /) -> tuple[int, UUID, UUID]:
+    """Return the key that orders the relations of one item: the sort index, then the two ends."""
+    return link.sort_index, link.source_item_id, link.target_item_id
 
 
 def _direction(direction: object, /) -> Direction:
