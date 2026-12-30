@@ -11,6 +11,26 @@ The full entries of that series are in
 The changes of 1.0.0 were first dated as 0.2.0 in this file, on 2026-10-12; that version was never
 tagged or published.
 
+## [Unreleased]
+
+### Added
+
+- `TaxomeshBatchRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
+  backend that implements it stores many placements or parent links in one write, through
+  `save_item_parent_links` and `save_category_parent_links`. The three shipped repositories implement
+  it. A backend that does not needs no change: the service stores its links one at a time, as before.
+
+### Changed
+
+- `reorder` and `move`, on `svc.items` and `svc.categories`, store the links that they order in one
+  write. On Django, the number of queries no longer grows with the number of links, up to the
+  database's limit on parameters: a reorder of 200 items ran 805 queries, and runs 6. A YAML or JSON
+  repository writes its file once for the links, not once for each. So a reorder whose file write
+  fails leaves the old order. The results and the errors do not change.
+- On Django, `reorder` and `move` no longer send `pre_save` and `post_save` for the links that they
+  store. Code that listens to these signals of `ItemParentLinkModel` or `CategoryParentLinkModel` does
+  not see a reorder.
+
 ## [1.2.0] — 2026-12-13
 
 1.2.0 lists items and categories in the caller's order of external ids, counts their listings, and

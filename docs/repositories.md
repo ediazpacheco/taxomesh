@@ -121,4 +121,21 @@ of each of its two members states the contract:
 YAML and JSON do not implement it: their store is in memory, so a page costs what the full listing
 costs.
 
+## Store many links in one write
+
+A backend that can store many links in one write implements `TaxomeshBatchRepositoryBase` beside the
+port. The port does not require it, and the three shipped repositories implement it. The docstring of
+each of its two members, `save_item_parent_links(links)` and `save_category_parent_links(links)`,
+states the contract:
+
+- A member stores each link as `save_item_parent_link` or `save_category_parent_link` does. Of two
+  links with the same two ends, it stores the last. It stores all the links or none.
+- The service calls a member from `reorder` and `move`, inside `atomic()`. Without the extension, it
+  stores the links one at a time, with the same result.
+- The service checks with `isinstance`, once. A class that gives the members through `__getattr__`
+  passes itself to `TaxomeshBatchRepositoryBase.register`.
+
+On Django, a batch is one statement, or as many as the database's limit on parameters needs. A file
+backend writes its file once for a batch.
+
 ← [Back to README](../README.md)

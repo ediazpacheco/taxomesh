@@ -1085,8 +1085,18 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             self._repo.delete_category_parent_link(category_id, leaving)
             if from_parent_id is not None and to_parent_id is not None:
                 self._repo.delete_category_parent_link(category_id, self._root_id)
-            for i, lnk in enumerate(siblings):
-                self._repo.save_category_parent_link(lnk.model_copy(update={"sort_index": i}))
+            self._save_parent_links([lnk.model_copy(update={"sort_index": i}) for i, lnk in enumerate(siblings)])
+
+    def _save_parent_links(self, links: Sequence[CategoryParentLink]) -> None:
+        """Store these parent links: in one write when the repository takes a batch, one at a time otherwise.
+
+        The caller calls it inside its block. With no link, the method does not call the repository.
+        """
+        if self._batch is None:
+            for link in links:
+                self._repo.save_category_parent_link(link)
+        elif links:
+            self._batch.save_category_parent_links(links)
 
     def _position_before(
         self, before_id: UUID, category_id: UUID, parent_id: UUID | None, siblings: Sequence[CategoryParentLink]
@@ -1152,6 +1162,6 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
                 if uid not in existing:
                     where = "at the top level" if parent_id is None else f"a child of {parent_id}"
                     raise TaxomeshValidationError(f"Category {uid} is not {where}")
-            for sort_index, uid in enumerate(category_ids):
-                link = existing[uid].model_copy(update={"sort_index": sort_index})
-                self._repo.save_category_parent_link(link)
+            self._save_parent_links(
+                [existing[uid].model_copy(update={"sort_index": i}) for i, uid in enumerate(category_ids)]
+            )

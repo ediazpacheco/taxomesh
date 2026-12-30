@@ -28,7 +28,7 @@ from taxomesh.domain.models import (
     Tag,
 )
 from taxomesh.exceptions import TaxomeshExternalIdConflictError
-from taxomesh.ports.repository import TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import TaxomeshBatchRepositoryBase, TaxomeshPagedRepositoryBase, TaxomeshRepositoryBase
 from tests.service.conftest import BACKEND_PARAMS, DJANGO_PARAM, _build_repository
 
 
@@ -1182,3 +1182,82 @@ class TestPagedListings:
         assert list(pages.list_items_page(category_id=self.CATEGORY, tag_id=absent)) == []
         assert list(pages.list_categories_page(parent_category_id=absent)) == []
         assert list(pages.list_categories_page(item_id=absent)) == []
+
+
+# ---------------------------------------------------------------------------
+# The optional extension: TaxomeshBatchRepositoryBase
+# ---------------------------------------------------------------------------
+
+
+def test_the_backends_that_implement_the_batch_extension(repo: TaxomeshRepositoryBase) -> None:
+    """The three shipped backends implement it, and the in-memory test double does not."""
+    assert isinstance(repo, TaxomeshBatchRepositoryBase) is (type(repo).__name__ != "InMemoryRepository")
+
+
+class TestBatchLinks:
+    """``save_item_parent_links`` and ``save_category_parent_links`` store what one save for each link stores."""
+
+    @pytest.fixture(params=[param for param in BACKEND_PARAMS if param != "in_memory"])
+    def stored(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
+        """A repository with four categories, four items, and a link of each kind outside the batches below."""
+        repo: TaxomeshRepositoryBase = _build_repository(request, tmp_path)
+        _store_categories(repo, 1, 2, 3, 4)
+        _store_items(repo, 1, 2, 3, 4)
+        repo.save_item_parent_link(ItemParentLink(item_id=_uuid(1), category_id=_uuid(2), sort_index=9))
+        repo.save_category_parent_link(
+            CategoryParentLink(category_id=_uuid(3), parent_category_id=_uuid(2), sort_index=9)
+        )
+        return repo
+
+    @staticmethod
+    def _batch(repo: TaxomeshRepositoryBase) -> TaxomeshBatchRepositoryBase:
+        """Return the repository as the extension that it implements."""
+        assert isinstance(repo, TaxomeshBatchRepositoryBase)
+        return repo
+
+    @staticmethod
+    def _placements(*positions: tuple[int, int]) -> list[ItemParentLink]:
+        """Return a placement in category 1 for each ``(item, sort_index)``."""
+        return [ItemParentLink(item_id=_uuid(n), category_id=_uuid(1), sort_index=index) for n, index in positions]
+
+    @staticmethod
+    def _parent_links(*positions: tuple[int, int]) -> list[CategoryParentLink]:
+        """Return a link under category 1 for each ``(child, sort_index)``."""
+        return [
+            CategoryParentLink(category_id=_uuid(n), parent_category_id=_uuid(1), sort_index=index)
+            for n, index in positions
+        ]
+
+    def test_placements_are_inserted_and_updated_in_one_batch(self, stored: TaxomeshRepositoryBase) -> None:
+        stored.save_item_parent_link(self._placements((1, 0))[0])
+        self._batch(stored).save_item_parent_links(self._placements((1, 2), (2, 1), (3, 0)))
+        assert stored.list_item_parent_links(category_ids=[_uuid(1)]) == self._placements((3, 0), (2, 1), (1, 2))
+
+    def test_parent_links_are_inserted_and_updated_in_one_batch(self, stored: TaxomeshRepositoryBase) -> None:
+        stored.save_category_parent_link(self._parent_links((2, 0))[0])
+        self._batch(stored).save_category_parent_links(self._parent_links((2, 2), (3, 1), (4, 0)))
+        assert stored.list_category_parent_links(parent_category_ids=[_uuid(1)]) == self._parent_links(
+            (4, 0), (3, 1), (2, 2)
+        )
+
+    def test_the_last_of_two_links_with_the_same_ends_is_stored(self, stored: TaxomeshRepositoryBase) -> None:
+        batch = self._batch(stored)
+        batch.save_item_parent_links(self._placements((1, 0), (2, 1), (1, 2)))
+        batch.save_category_parent_links(self._parent_links((2, 0), (3, 1), (2, 2)))
+        assert stored.list_item_parent_links(category_ids=[_uuid(1)]) == self._placements((2, 1), (1, 2))
+        assert stored.list_category_parent_links(parent_category_ids=[_uuid(1)]) == self._parent_links((3, 1), (2, 2))
+
+    def test_the_other_links_stay(self, stored: TaxomeshRepositoryBase) -> None:
+        placements, parent_links = stored.list_item_parent_links(), stored.list_category_parent_links()
+        batch = self._batch(stored)
+        batch.save_item_parent_links(self._placements((1, 0)))
+        batch.save_category_parent_links(self._parent_links((3, 0)))
+        assert stored.list_item_parent_links(category_ids=[_uuid(2)]) == placements
+        assert stored.list_category_parent_links(parent_category_ids=[_uuid(2)]) == parent_links
+
+    def test_an_empty_batch_writes_nothing(self, stored: TaxomeshRepositoryBase) -> None:
+        placements, parent_links = stored.list_item_parent_links(), stored.list_category_parent_links()
+        self._batch(stored).save_item_parent_links([])
+        self._batch(stored).save_category_parent_links([])
+        assert stored.list_item_parent_links() == placements
+        assert stored.list_category_parent_links() == parent_links

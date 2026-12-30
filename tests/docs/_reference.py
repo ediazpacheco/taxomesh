@@ -77,6 +77,11 @@ _OWNERS: dict[str, tuple[str, str, dict[str, str]]] = {
         "",
         {},
     ),
+    "TaxomeshBatchRepositoryBase": (
+        "TaxomeshBatchRepositoryBase: the optional extension of the port, for a backend that writes links in batches",
+        "",
+        {},
+    ),
 }
 
 # The read models a caller holds without constructing, rendered member by member.
@@ -273,4 +278,5 @@ def render_llms_reference() -> str:
     lines += _render_errors()
     lines += _render_owner("TaxomeshRepositoryBase")
     lines += _render_owner("TaxomeshPagedRepositoryBase")
+    lines += _render_owner("TaxomeshBatchRepositoryBase")
     return "\n".join(lines)

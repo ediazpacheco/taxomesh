@@ -5,9 +5,10 @@ compatible signatures, is a repository. It does not need to inherit from the por
 mypy checks that a class has the members of the port. ``TaxomeshService`` checks, with
 ``isinstance``, that the repository it is given has them.
 
-``TaxomeshPagedRepositoryBase`` is an optional extension of the port, a second ``Protocol``. A
-backend implements it, beside the port, when it can read one page of a listing in storage. The port
-does not require it.
+``TaxomeshPagedRepositoryBase`` and ``TaxomeshBatchRepositoryBase`` are optional extensions of the
+port, each a ``Protocol`` of its own. A backend implements the first, beside the port, when it can read
+one page of a listing in storage, and the second when it can store many links in one write. The port
+requires neither.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -1034,5 +1035,54 @@ class TaxomeshPagedRepositoryBase(Protocol):
 
         Raises:
             TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+
+@runtime_checkable
+class TaxomeshBatchRepositoryBase(Protocol):
+    """The optional members that store many links in one write.
+
+    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
+    require it, and no member of the port changes for it. ``YamlRepository``, ``JsonRepository`` and
+    ``DjangoRepository`` implement it.
+
+    The service checks the repository with ``isinstance`` once, when it builds its collections. The
+    ``reorder`` and ``move`` members of ``svc.items`` and ``svc.categories`` then give a member below,
+    in one call inside their ``atomic()`` block, every link that they order. They make no call when
+    there is no link to store. On a backend without this extension, they store the links one at a
+    time, with ``save_item_parent_link`` or ``save_category_parent_link``.
+
+    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
+    So pass a class that forwards these members that way to ``TaxomeshBatchRepositoryBase.register``.
+    """
+
+    def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
+        """Store each placement as ``save_item_parent_link`` does, all in one write.
+
+        The repository inserts a placement that is not stored, and updates the ``sort_index`` of one
+        that is. Of two placements with the same ``(item_id, category_id)``, it stores the last. It
+        changes no other placement.
+
+        Args:
+            links: The placements to store. When it is empty, the repository writes nothing.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure. Nothing is written.
+        """
+        ...
+
+    def save_category_parent_links(self, links: Collection[CategoryParentLink]) -> None:
+        """Store each parent link as ``save_category_parent_link`` does, all in one write.
+
+        The repository inserts a link that is not stored, and updates the ``sort_index`` of one that
+        is. Of two links with the same ``(category_id, parent_category_id)``, it stores the last. It
+        changes no other link.
+
+        Args:
+            links: The parent links to store. When it is empty, the repository writes nothing.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure. Nothing is written.
         """
         ...
