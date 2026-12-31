@@ -7,9 +7,8 @@ three unfiltered.
 Two classes, one per side of the rule:
 
 * the collection, where ``list()`` sees a category below the top level, and
-* the periphery, where the HTTP handlers and the CLI's commands, each named after the member it
-  calls, answer that member's meaning: ``categories_list`` and ``category list`` every category,
-  ``categories_list_roots`` and ``category list-roots`` the top level.
+* the periphery, where the CLI's commands, each named after the member it calls, answer that
+  member's meaning: ``category list`` every category, ``category list-roots`` the top level.
 
 The periphery half is here rather than beside its own suites because it is the half nothing else
 could catch: every other parentless fixture in the suite is a flat taxonomy, so "all categories"
@@ -32,7 +31,6 @@ import typer.testing
 from taxomesh.adapters.cli.config import BuildResult
 from taxomesh.adapters.cli.main import app
 from taxomesh.application.service import TaxomeshService
-from taxomesh.contrib.api import handlers
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.models import Category
 from tests.service.conftest import InMemoryRepository
@@ -125,33 +123,11 @@ class TestTheSplit:
 
 
 class TestThePeripherySpeaksTheSameMeaning:
-    """The HTTP handlers and the CLI answer what the member they are named after answers.
+    """The CLI answers what the member it is named after answers.
 
-    ``categories_list`` and ``category list`` answer ``list()``, every category, and
-    ``categories_list_roots`` and ``category list-roots`` answer ``list_roots()``, the top level.
+    ``category list`` answers ``list()``, every category, and ``category list-roots`` answers
+    ``list_roots()``, the top level.
     """
-
-    def test_handler_list_answers_every_category(self, service: TaxomeshService) -> None:
-        _build_taxonomy(service)
-
-        assert _names(handlers.categories_list(service)) == {"Alpha", "Beta", "Deep"}
-
-    def test_handler_list_enabled_none_answers_every_category(self, service: TaxomeshService) -> None:
-        _build_taxonomy(service)
-
-        assert _names(handlers.categories_list(service, enabled=None)) == {"Alpha", "Beta", "Deep", "Dim"}
-
-    def test_handler_list_with_a_parent_still_filters(self, service: TaxomeshService) -> None:
-        _build_taxonomy(service)
-        alpha_id = next(row.category_id for row in service.categories.list_roots() if row.name == "Alpha")
-
-        assert _names(handlers.categories_list(service, parent_id=alpha_id)) == {"Deep"}
-
-    def test_handler_roots_answers_the_top_level(self, service: TaxomeshService) -> None:
-        _build_taxonomy(service)
-
-        assert _names(handlers.categories_list_roots(service)) == {"Alpha", "Beta"}
-        assert _names(handlers.categories_list_roots(service, enabled=None)) == {"Alpha", "Beta", "Dim"}
 
     def test_cli_category_list_shows_every_category(self) -> None:
         build_result = _cli_build_result()

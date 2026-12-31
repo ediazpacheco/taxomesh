@@ -129,8 +129,8 @@ also take `limit` and `offset`, and return one page: the listing sliced, `full[o
 - **Storage**: YAML, JSON or the Django ORM, chosen in code or in a `taxomesh.toml`, or your own
   backend implementing `TaxomeshRepositoryBase`. With no argument, `TaxomeshService()` takes its
   storage from `taxomesh.toml` in the working directory. The default store is `data/taxomesh.yaml`.
-- **Integrations**: the `taxomesh` command, the Django admin with its graph view, and HTTP handlers
-  that need no web framework. Each calls `TaxomeshService`.
+- **Integrations**: the `taxomesh` command, the Django admin with its graph view, and HTTP request
+  schemas, serializers and an error mapping that need no web framework.
 - **Errors**: every error class inherits `TaxomeshError`. A not-found error is also a `KeyError`,
   and a validation error also a `ValueError`.
 
@@ -166,7 +166,7 @@ LetrasTango draws its [artist graph](https://letrastango.com/grafo/) from those 
 | [Configuration](https://github.com/ediazpacheco/taxomesh/blob/main/docs/configuration.md) | `taxomesh.toml` |
 | [CLI reference](https://github.com/ediazpacheco/taxomesh/blob/main/docs/cli.md) | Every command and global option |
 | [Django integration](https://github.com/ediazpacheco/taxomesh/blob/main/docs/django-integration.md) | The app, the admin, and bridging your models |
-| [HTTP API integration](https://github.com/ediazpacheco/taxomesh/blob/main/docs/http-api-integration.md) | Request schemas, handlers, serializers and error mapping |
+| [HTTP API integration](https://github.com/ediazpacheco/taxomesh/blob/main/docs/http-api-integration.md) | Request schemas, serializers and error mapping |
 | [Design](https://github.com/ediazpacheco/taxomesh/blob/main/docs/design.md) | The architecture and the decisions behind the surface, for contributors |
 | [Changelog](https://github.com/ediazpacheco/taxomesh/blob/main/CHANGELOG.md) | What each release changed |
 

@@ -15,8 +15,8 @@ Two guarantees, checked two ways.
 The type-checking fixtures are written to a temporary file rather than committed, for the reason
 ``tests/utils/test_memoize_typing.py`` gives for the same choice: a committed file full of
 deliberate errors would fail the repository's own ``mypy --strict .`` gate, and an exclusion added
-to keep it out is one more thing that can drift. They cover three layers: the collections, the
-port and the HTTP handlers.
+to keep it out is one more thing that can drift. They cover two layers: the collections and the
+port.
 """
 
 import re
@@ -191,7 +191,6 @@ MUTATION_SOURCE = '''\
 """Deliberate mutations of sequence-returning members. Every marked line must error."""
 
 from taxomesh.application.service import TaxomeshService
-from taxomesh.contrib.api import handlers
 from taxomesh.ports.repository import TaxomeshRepositoryBase
 
 
@@ -210,10 +209,6 @@ def through_the_port(repository: TaxomeshRepositoryBase) -> None:
     links = repository.list_item_category_links()
     links.append(links[0])  # E: link reads are sequences on the port as well
 
-
-def through_a_handler(service: TaxomeshService) -> None:
-    tags = handlers.tags_list(service)
-    tags.append(tags[0])  # E: the HTTP handler layer agrees with the port it calls
 '''
 
 # The counterpart's fixture: every shape a consumer legitimately uses. Without it the
@@ -222,14 +217,15 @@ READ_ONLY_SOURCE = '''\
 """Read-only use of sequence-returning members — must type-check clean."""
 
 from taxomesh.application.service import TaxomeshService
-from taxomesh.contrib.api import handlers, schemas, serializers
+from taxomesh.contrib.api import schemas, serializers
 from taxomesh.domain.models import Category
 from taxomesh.ports.repository import TaxomeshRepositoryBase
 
 
 def serializing(service: TaxomeshService) -> int:
     """A result goes straight into the serializers, as docs/http-api-integration.md shows."""
-    found = handlers.items_search(service, params=schemas.SearchItemsRequest(query="q"))
+    params = schemas.SearchItemsRequest(query="q")
+    found = service.items.search(params.query, limit=params.limit)
     payload = serializers.items_to_list(found) + serializers.categories_to_list(service.categories.list())
     return len(payload)
 
@@ -239,7 +235,7 @@ def reading(service: TaxomeshService, repository: TaxomeshRepositoryBase) -> int
     first: Category = categories[0]
     for category in categories:
         first = category
-    total = len(categories) + len(repository.list_items()) + len(handlers.tags_list(service))
+    total = len(categories) + len(repository.list_items()) + len(service.tags.list())
     return total if first.name else 0
 
 

@@ -1,7 +1,14 @@
-"""The pydantic request schemas of the HTTP handlers.
+"""The pydantic request schemas of an HTTP endpoint.
 
 The schemas define the HTTP requests once, so an application does not define its own input
 models. Every ``str`` field declares a ``max_length``, from the constants of the domain.
+
+The fields of a schema are the arguments of the member of the service that it serves, in the
+member's order. A field that names an entity ends in ``_id``, since HTTP names an entity by its
+identifier: ``category_id`` is the member's ``category``. So an endpoint passes a create schema
+with ``service.items.create(**body.model_dump())``, and an update schema with
+``service.items.update(key, **body.model_dump(exclude_unset=True))``, which gives only the fields
+that the request set.
 """
 
 from typing import Annotated, Any
@@ -25,8 +32,9 @@ from taxomesh.domain.constants import (
 def _inert(schema: JsonDict) -> None:
     """Publish no default for an update field: an omitted field keeps the stored value.
 
-    The Python default of the field only lets a request omit it. A handler passes on only the
-    fields that the caller set, so the default never reaches storage. A schema that published the
+    The Python default of the field only lets a request omit it. An endpoint passes on only the
+    fields that the caller set (``model_dump(exclude_unset=True)``), so the default never reaches
+    storage. A schema that published the
     default would show it as a value that an empty body sets.
     """
     schema.pop("default", None)

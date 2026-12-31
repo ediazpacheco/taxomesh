@@ -266,6 +266,17 @@ class TestTheHttpOnlyError:
         assert not hasattr(taxomesh.exceptions, "TaxomeshGraphTooLargeError")
 
 
+class TestTheHttpModules:
+    """``taxomesh.contrib.api`` is three modules. The service is what an endpoint calls."""
+
+    def test_the_package_exports_the_schemas_the_serializers_and_the_errors(self) -> None:
+        assert sorted(import_module("taxomesh.contrib.api").__all__) == ["errors", "schemas", "serializers"]
+
+    def test_there_is_no_handlers_module(self) -> None:
+        with pytest.raises(ModuleNotFoundError):
+            import_module("taxomesh.contrib.api.handlers")
+
+
 class TestTheCliExtra:
     """typer and rich are the ``cli`` extra: the library installs and imports without them."""
 
