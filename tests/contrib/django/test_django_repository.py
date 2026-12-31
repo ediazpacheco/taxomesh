@@ -108,7 +108,7 @@ def test_a_block_starts_by_locking_the_implicit_roots_row() -> None:
     repo.save_category(Category(name=ROOT_CATEGORY_NAME))
 
     with CaptureQueriesContext(connection) as ctx, repo.atomic():
-        repo.find_category(uuid4())
+        repo.find_category_by_id(uuid4())
 
     statements = [query["sql"] for query in ctx.captured_queries if "SAVEPOINT" not in query["sql"]]
     assert statements[0].startswith('UPDATE "taxomesh_category" SET "name"')

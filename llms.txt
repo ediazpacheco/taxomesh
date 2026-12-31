@@ -119,13 +119,13 @@ delete_item_relation_link(source_item_id: UUID, target_item_id: UUID, relation_t
 delete_item_tag_link(item_id: UUID, tag_id: UUID) -> bool
 delete_tag(tag_id: UUID) -> bool
 describe() -> RepositoryInfo
-find_category(category_id: UUID) -> Category | None
 find_category_by_external_id(external_id: str) -> Category | None
+find_category_by_id(category_id: UUID) -> Category | None
 find_category_by_slug(slug: str) -> Category | None
-find_item(item_id: UUID) -> Item | None
 find_item_by_external_id(external_id: str) -> Item | None
+find_item_by_id(item_id: UUID) -> Item | None
 find_item_by_slug(slug: str) -> Item | None
-find_tag(tag_id: UUID) -> Tag | None
+find_tag_by_id(tag_id: UUID) -> Tag | None
 in_transaction: property -> bool
 list_categories(*, enabled: bool | None = True) -> Sequence[Category]
 list_category_parent_links(*, category_ids: Collection[UUID] | None = None, parent_category_ids: Collection[UUID] | None = None) -> Sequence[CategoryParentLink]
@@ -154,10 +154,10 @@ count_items(*, category_id: UUID | None = None, tag_id: UUID | None = None, enab
 count_tags() -> int
 find_last_category_parent_link(parent_category_id: UUID) -> CategoryParentLink | None
 find_last_item_parent_link(category_id: UUID) -> ItemParentLink | None
-list_categories_named(name: str) -> Sequence[Category]
 list_categories_page(*, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Category]
+list_categories_with_name(name: str) -> Sequence[Category]
+list_item_ids_in_categories(category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]
 list_items_page(*, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Item]
-list_placed_item_ids(category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]
 save_category_parent_links(links: Collection[CategoryParentLink]) -> None
 save_item_parent_links(links: Collection[ItemParentLink]) -> None
 <!-- END GENERATED -->

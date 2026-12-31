@@ -158,7 +158,7 @@ def rows_built() -> Iterator[Counter[str]]:
 
 
 def test_django_has_the_members_that_read_a_page() -> None:
-    for member in ("list_items_page", "list_categories_page", "list_placed_item_ids"):
+    for member in ("list_items_page", "list_categories_page", "list_item_ids_in_categories"):
         assert callable(getattr(DjangoRepository(), member))
 
 
@@ -416,7 +416,7 @@ def test_the_placed_identifiers_build_no_row(subtree: Subtree) -> None:
     children = [category.category_id for category in subtree.service.categories.list(parent=subtree.top)]
 
     with rows_built() as built, CaptureQueriesContext(connection) as queries:
-        ids = DjangoRepository().list_placed_item_ids(children, enabled=None)
+        ids = DjangoRepository().list_item_ids_in_categories(children, enabled=None)
 
     assert len(ids) == subtree.size
     assert len(queries.captured_queries) == 1
@@ -426,13 +426,13 @@ def test_the_placed_identifiers_build_no_row(subtree: Subtree) -> None:
 def test_the_placed_identifiers_keep_their_order_when_the_categories_need_several_queries(subtree: Subtree) -> None:
     children = [category.category_id for category in subtree.service.categories.list(parent=subtree.top)]
     repository = DjangoRepository()
-    expected = repository.list_placed_item_ids(children)
+    expected = repository.list_item_ids_in_categories(children)
 
     with (
         patch.object(type(connection.features), "max_query_params", 3),
         CaptureQueriesContext(connection) as queries,
     ):
-        answer = repository.list_placed_item_ids(children)
+        answer = repository.list_item_ids_in_categories(children)
 
     assert len(queries.captured_queries) == 2  # two categories and the ``enabled`` value in each query
     assert answer == expected

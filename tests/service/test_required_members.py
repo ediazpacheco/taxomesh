@@ -47,12 +47,12 @@ class TestAMissingMemberIsNamed:
         assert not isinstance(caught.value, TaxomeshError)
 
     def test_several_missing_members_are_named_in_alphabetical_order(self) -> None:
-        lacking = _without("save_tag", "atomic", "in_transaction", "find_item")()
+        lacking = _without("save_tag", "atomic", "in_transaction", "find_item_by_id")()
 
         with pytest.raises(TypeError) as caught:
             TaxomeshService(repository=lacking)
 
-        missing = "atomic, find_item, in_transaction, save_tag"
+        missing = "atomic, find_item_by_id, in_transaction, save_tag"
         assert str(caught.value) == f"repository must implement TaxomeshRepositoryBase: Lacking lacks {missing}"
 
     def test_a_method_member_that_is_not_callable_is_missing(self) -> None:
@@ -105,18 +105,35 @@ class TestThePortHasNoDuplicate:
         }
 
     def test_a_backend_of_the_1_x_port_is_told_what_it_lacks(self) -> None:
-        """Such a backend has ``add_item_tag_link``, and a relation listing of each kind."""
+        """Such a backend has ``add_item_tag_link``, a relation listing of each kind, and lookups by ``find_item``."""
         members = dict(vars(InMemoryRepository))
         members["add_item_tag_link"] = members.pop("save_item_tag_link")
         members["list_item_relation_links_batch"] = members["list_item_relation_links"]
         members["config_summary"] = "in memory"
+        for entity in ("category", "item", "tag"):
+            members[f"find_{entity}"] = members.pop(f"find_{entity}_by_id")
         old = type("OldRepository", (), members)
 
         with pytest.raises(TypeError) as caught:
             TaxomeshService(repository=old())
 
-        missing = "save_item_tag_link"
+        missing = "find_category_by_id, find_item_by_id, find_tag_by_id, save_item_tag_link"
         assert str(caught.value) == f"repository must implement TaxomeshRepositoryBase: OldRepository lacks {missing}"
+
+
+class TestALookupNamesItsKey:
+    """A lookup of the port says ``_by_<key>``, with the unique key that it addresses rows by."""
+
+    def test_the_lookups_by_identifier_say_by_id(self) -> None:
+        assert {"find_category_by_id", "find_item_by_id", "find_tag_by_id"} <= set(REQUIRED)
+        assert not {"find_category", "find_item", "find_tag"} & set(REQUIRED)
+
+    @pytest.mark.parametrize("prefix", ["find_", "map_"])
+    def test_every_lookup_of_the_port_names_its_key(self, prefix: str) -> None:
+        lookups = [name for name in REQUIRED if name.startswith(prefix)]
+
+        assert lookups
+        assert [name for name in lookups if "_by_" not in name] == []
 
 
 class TestTheMembersAreFoundByName:

@@ -11,7 +11,7 @@ optional members that a test names, so each test runs a repository with exactly 
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, get_protocol_members
 
 import pytest
 
@@ -123,7 +123,7 @@ def _add_last(svc: TaxomeshService, store: Store) -> object:
 SERVED: Final[dict[str, tuple[Callable[[TaxomeshService, Store], object], object]]] = {
     "list_items_page": (lambda svc, _: _names(svc.items.list(limit=2)), ["One", "Spare"]),
     "list_categories_page": (lambda svc, _: _names(svc.categories.list(limit=2)), ["First", "Loose"]),
-    "list_placed_item_ids": (
+    "list_item_ids_in_categories": (
         lambda svc, store: _names(svc.items.list(category=store.parent, recursive=True, limit=2)),
         ["One", "Two"],
     ),
@@ -134,7 +134,7 @@ SERVED: Final[dict[str, tuple[Callable[[TaxomeshService, Store], object], object
     "count_items": (lambda svc, _: svc.items.count(), 4),
     "count_categories": (lambda svc, _: svc.categories.count(), 4),
     "count_tags": (lambda svc, _: len(svc.tags), 1),
-    "list_categories_named": (lambda svc, _: sorted(_names(svc.categories.roots())), ["Loose", "Parent"]),
+    "list_categories_with_name": (lambda svc, _: sorted(_names(svc.categories.roots())), ["Loose", "Parent"]),
 }
 
 
@@ -215,3 +215,31 @@ def test_the_protocol_of_the_optional_members_is_not_for_isinstance() -> None:
     """``isinstance`` would ask for the 11 members together, which the service never does."""
     with pytest.raises(TypeError, match="runtime_checkable"):
         isinstance(InMemoryRepository(), TaxomeshOptionalRepositoryBase)  # type: ignore[misc]
+
+
+def test_the_optional_members_have_names_that_say_what_they_return() -> None:
+    """Two members were named with a participle: ``list_placed_item_ids`` and ``list_categories_named``."""
+    declared = get_protocol_members(TaxomeshOptionalRepositoryBase)
+
+    assert {"list_item_ids_in_categories", "list_categories_with_name"} <= declared
+    assert not {"list_placed_item_ids", "list_categories_named"} & declared
+
+
+def test_an_optional_member_under_its_old_name_is_not_called(full: TaxomeshRepositoryBase) -> None:
+    """The service finds a member by its name, so a backend that kept an old name is served by the fallback."""
+    store = Store(full)
+
+    class Old(OnlyRepository):
+        # Any: the two members stand in for the old names, whatever their arguments.
+        def list_placed_item_ids(self, *args: Any, **kwargs: Any) -> Any:
+            raise AssertionError("called under its old name")
+
+        def list_categories_named(self, *args: Any, **kwargs: Any) -> Any:
+            raise AssertionError("called under its old name")
+
+    repository = Old(full)
+    svc = TaxomeshService(repository=repository)
+
+    assert _names(svc.items.list(category=store.parent, recursive=True, limit=2)) == ["One", "Two"]
+    assert sorted(_names(svc.categories.roots())) == ["Loose", "Parent"]
+    assert repository.calls == []

@@ -78,7 +78,7 @@ class InMemoryRepository:
         self._categories[category.category_id] = stored
         return stored
 
-    def find_category(self, category_id: UUID) -> Category | None:
+    def find_category_by_id(self, category_id: UUID) -> Category | None:
         """Return category by id, or None."""
         return self._categories.get(category_id)
 
@@ -112,7 +112,7 @@ class InMemoryRepository:
         self._items[item.item_id] = stored
         return stored
 
-    def find_item(self, item_id: UUID) -> Item | None:
+    def find_item_by_id(self, item_id: UUID) -> Item | None:
         """Return item by id, or None."""
         return self._items.get(item_id)
 
@@ -137,7 +137,7 @@ class InMemoryRepository:
         """Insert or update a tag."""
         self._tags[tag.tag_id] = tag
 
-    def find_tag(self, tag_id: UUID) -> Tag | None:
+    def find_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return tag by id, or None."""
         return self._tags.get(tag_id)
 

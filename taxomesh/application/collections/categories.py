@@ -111,7 +111,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
     def _find(self, category_id: UUID, /) -> Category | None:
         """Return the stored category, or ``None``, which it also returns for the implicit root."""
-        return None if self._is_root(category_id) else self._repo.find_category(category_id)
+        return None if self._is_root(category_id) else self._repo.find_category_by_id(category_id)
 
     @staticmethod
     def _require_unreserved(name: str, /) -> None:

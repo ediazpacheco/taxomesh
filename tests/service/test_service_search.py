@@ -384,7 +384,7 @@ def test_items_search_all_disabled_enabled_true(svc: TaxomeshService) -> None:
 def test_categories_search_all_disabled_enabled_true(svc: TaxomeshService) -> None:
     disabled = svc.categories.create(name="Disabled Electronics")
     # Actually disable the category so it appears when enabled=False
-    disabled_obj = svc.repository.find_category(disabled.category_id)
+    disabled_obj = svc.repository.find_category_by_id(disabled.category_id)
     assert disabled_obj is not None
     svc.repository.save_category(disabled_obj.model_copy(update={"enabled": False}))
     svc._category_corpus.invalidate()

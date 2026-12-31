@@ -70,13 +70,13 @@ class RecordingRepository(InMemoryRepository):
         )
         return super().list_category_parent_links(category_ids=category_ids, parent_category_ids=parent_category_ids)
 
-    def find_item(self, item_id: UUID) -> Item | None:
-        self.calls.append(("find_item", {"item_id": item_id}))
-        return super().find_item(item_id)
+    def find_item_by_id(self, item_id: UUID) -> Item | None:
+        self.calls.append(("find_item_by_id", {"item_id": item_id}))
+        return super().find_item_by_id(item_id)
 
-    def find_category(self, category_id: UUID) -> Category | None:
-        self.calls.append(("find_category", {"category_id": category_id}))
-        return super().find_category(category_id)
+    def find_category_by_id(self, category_id: UUID) -> Category | None:
+        self.calls.append(("find_category_by_id", {"category_id": category_id}))
+        return super().find_category_by_id(category_id)
 
     def list_item_relation_links(
         self,
@@ -483,7 +483,7 @@ def test_items_list_by_category_resolves_in_one_batch(spy: RecordingRepository, 
 
     result = spy_service.items.list(category=category.category_id)
 
-    assert spy.count_of("find_item") == 0, "an item was resolved one row at a time"
+    assert spy.count_of("find_item_by_id") == 0, "an item was resolved one row at a time"
     assert spy.count_of("list_items") == 0, "the whole item table was scanned"
     bulk_calls = spy.kwargs_of("map_items_by_id")
     assert len(bulk_calls) == 1
@@ -505,7 +505,7 @@ def test_items_list_by_category_checks_existence_exactly_once(
 
     spy_service.items.list(category=category.category_id)
 
-    assert spy.count_of("find_category") == 1
+    assert spy.count_of("find_category_by_id") == 1
 
 
 def test_items_list_by_category_skips_the_batch_when_empty(
@@ -560,7 +560,7 @@ def test_categories_list_by_parent_checks_existence_exactly_once(
 
     spy_service.categories.list(parent=parent.category_id)
 
-    assert spy.count_of("find_category") == 1
+    assert spy.count_of("find_category_by_id") == 1
 
 
 def test_categories_list_by_item_resolves_in_one_batch(spy: RecordingRepository, spy_service: TaxomeshService) -> None:
@@ -573,8 +573,8 @@ def test_categories_list_by_item_resolves_in_one_batch(spy: RecordingRepository,
 
     result = spy_service.categories.list(item=item.item_id)
 
-    assert spy.count_of("find_category") == 0, "a category was resolved one row at a time"
-    assert spy.count_of("find_item") == 1, "the existence check must remain, and cost exactly one read"
+    assert spy.count_of("find_category_by_id") == 0, "a category was resolved one row at a time"
+    assert spy.count_of("find_item_by_id") == 1, "the existence check must remain, and cost exactly one read"
     bulk_calls = spy.kwargs_of("map_categories_by_id")
     assert len(bulk_calls) == 1
     assert bulk_calls[0]["category_ids"] == {category.category_id for category in categories}

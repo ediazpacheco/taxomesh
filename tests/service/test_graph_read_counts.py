@@ -59,19 +59,19 @@ STRUCTURE_CALLS = [
 # that read comes FIRST: ``root`` is validated before the loader runs. Validating afterwards
 # produces the same total and a different list, which is the whole reason these are ordered.
 #
-# The validating read surfaces as ``find_category``, the port's single-row lookup. A gate
+# The validating read surfaces as ``find_category_by_id``, the port's single-row lookup. A gate
 # spelling a name the port does not have would count nothing here and pass against an
 # implementation issuing no validation at all.
 ROOTED_STRUCTURE_READS = 3
 ROOTED_STRUCTURE_CALLS = [
-    "find_category",
+    "find_category_by_id",
     "list_categories",
     "list_category_parent_links",
 ]
 
 ROOTED_GRAPH_READS = 5
 ROOTED_GRAPH_CALLS = [
-    "find_category",
+    "find_category_by_id",
     "list_categories",
     "list_category_parent_links",
     "list_item_parent_links",
@@ -344,4 +344,4 @@ class TestRootedGraphReadCounts:
         counting_service.service.graph(root=second_id, include_items=False)
 
         assert counting_service.reads.total == 1
-        assert counting_service.reads.calls == ["find_category"]
+        assert counting_service.reads.calls == ["find_category_by_id"]

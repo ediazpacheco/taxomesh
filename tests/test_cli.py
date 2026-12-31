@@ -588,7 +588,7 @@ def test_tag_update_no_options() -> None:
         result = runner.invoke(app, ["tag", "update", str(tag.tag_id)])
     assert result.exit_code == 1
     assert result.output.splitlines() == ["--name is required"]
-    assert repo.find_tag(tag.tag_id) == tag
+    assert repo.find_tag_by_id(tag.tag_id) == tag
 
 
 # ---------------------------------------------------------------------------

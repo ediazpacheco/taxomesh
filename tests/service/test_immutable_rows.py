@@ -37,7 +37,7 @@ class TestASave:
         assert row.version == 0
         assert (inserted.category_id, inserted.version) == (row.category_id, 0)
         assert (replaced.name, replaced.version) == ("Tango", 1)
-        stored = service.repository.find_category(row.category_id)
+        stored = service.repository.find_category_by_id(row.category_id)
         assert stored is not None
         assert stored.version == 1
 
@@ -48,7 +48,7 @@ class TestASave:
         assert row.version == 0
         assert (inserted.item_id, inserted.version) == (row.item_id, 0)
         assert (replaced.name, replaced.version) == ("Percanta", 1)
-        stored = service.repository.find_item(row.item_id)
+        stored = service.repository.find_item_by_id(row.item_id)
         assert stored is not None
         assert stored.version == 1
 

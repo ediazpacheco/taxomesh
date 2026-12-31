@@ -63,7 +63,7 @@ def start_together[R: TaxomeshRepositoryBase](
     """Build two services at the same moment, each over ``open_repository()``, in the forced order.
 
     Args:
-        kind: The repository class: the read that finds the root, ``list_categories_named`` or
+        kind: The repository class: the read that finds the root, ``list_categories_with_name`` or
             ``list_categories``, and ``save_category`` are wrapped while the services are built, for
             every instance.
         open_repository: Returns the repository of one service: the same one each time for a store
@@ -74,7 +74,7 @@ def start_together[R: TaxomeshRepositoryBase](
     Returns:
         The outcome, read after both builds ended.
     """
-    read = "list_categories_named" if hasattr(kind, "list_categories_named") else "list_categories"
+    read = "list_categories_with_name" if hasattr(kind, "list_categories_with_name") else "list_categories"
     real_read: Callable[..., Sequence[Category]] = getattr(kind, read)
     real_save = kind.save_category
     both_read = threading.Barrier(2, timeout=JOIN_TIMEOUT)

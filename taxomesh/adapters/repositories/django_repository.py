@@ -535,7 +535,7 @@ class DjangoRepository:
         """
         return self._save_versioned(self._categories, "category", category, category.category_id, expected_version)
 
-    def find_category(self, category_id: UUID) -> Category | None:
+    def find_category_by_id(self, category_id: UUID) -> Category | None:
         """Return the category with this identifier, or ``None``.
 
         Args:
@@ -611,7 +611,7 @@ class DjangoRepository:
         """
         return self._save_versioned(self._items, "item", item, item.item_id, expected_version)
 
-    def find_item(self, item_id: UUID) -> Item | None:
+    def find_item_by_id(self, item_id: UUID) -> Item | None:
         """Return the item with this identifier, or ``None``.
 
         Args:
@@ -678,7 +678,7 @@ class DjangoRepository:
                 },
             )
 
-    def find_tag(self, tag_id: UUID) -> Tag | None:
+    def find_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return the tag with this identifier, or ``None``.
 
         Args:
@@ -1389,7 +1389,7 @@ class DjangoRepository:
     # Ordered item identifiers: optional members of the port
     # ------------------------------------------------------------------
 
-    def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> list[UUID]:
+    def list_item_ids_in_categories(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> list[UUID]:
         """Return the identifiers of the items placed in these categories, each item once.
 
         The filters and the order inside each category are part of the query, which reads two columns
@@ -1536,7 +1536,7 @@ class DjangoRepository:
     # Categories by name: optional members of the port
     # ------------------------------------------------------------------
 
-    def list_categories_named(self, name: str) -> list[Category]:
+    def list_categories_with_name(self, name: str) -> list[Category]:
         """Return the stored categories with this name, ordered by identifier, read in one query.
 
         The database compares the names under its collation. So under one that ignores case, such as

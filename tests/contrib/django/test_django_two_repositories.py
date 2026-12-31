@@ -35,7 +35,7 @@ def test_an_item_update_keeps_the_other_workers_rename(
     assert a.items[held] == held
     renamed = b.items.update(held, name="Mina")
     a.items.update(held, metadata={"k": 1}, expected_version=renamed.version if with_version else None)
-    stored = b.repository.find_item(held.item_id)
+    stored = b.repository.find_item_by_id(held.item_id)
     assert stored is not None
     assert (stored.name, stored.version, dict(stored.metadata)) == ("Mina", 2, {"k": 1})
 
@@ -48,7 +48,7 @@ def test_a_category_update_keeps_the_other_workers_rename(
     assert a.categories[held] == held
     renamed = b.categories.update(held, name="Milonga")
     a.categories.update(held, description="danced", expected_version=renamed.version if with_version else None)
-    stored = b.repository.find_category(held.category_id)
+    stored = b.repository.find_category_by_id(held.category_id)
     assert stored is not None
     assert (stored.name, stored.version, stored.description) == ("Milonga", 2, "danced")
 
@@ -59,7 +59,7 @@ def test_an_item_the_other_worker_deleted_is_not_stored_again(a: TaxomeshService
     b.items.delete(held)
     with pytest.raises(TaxomeshItemNotFoundError):
         a.items.update(held, name="Mina")
-    assert b.repository.find_item(held.item_id) is None
+    assert b.repository.find_item_by_id(held.item_id) is None
 
 
 def test_a_category_the_other_worker_deleted_is_not_stored_again(a: TaxomeshService, b: TaxomeshService) -> None:
@@ -68,7 +68,7 @@ def test_a_category_the_other_worker_deleted_is_not_stored_again(a: TaxomeshServ
     b.categories.delete(held)
     with pytest.raises(TaxomeshCategoryNotFoundError):
         a.categories.update(held, name="Milonga")
-    assert b.repository.find_category(held.category_id) is None
+    assert b.repository.find_category_by_id(held.category_id) is None
 
 
 def test_a_placement_in_a_category_the_other_worker_deleted_is_refused(a: TaxomeshService, b: TaxomeshService) -> None:

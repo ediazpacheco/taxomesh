@@ -531,7 +531,7 @@ class FileRepositoryBase(ABC):
         return stored
 
     @_reading
-    def find_category(self, category_id: UUID) -> Category | None:
+    def find_category_by_id(self, category_id: UUID) -> Category | None:
         """Return the category with this identifier, or ``None``.
 
         Args:
@@ -624,7 +624,7 @@ class FileRepositoryBase(ABC):
         return stored
 
     @_reading
-    def find_item(self, item_id: UUID) -> Item | None:
+    def find_item_by_id(self, item_id: UUID) -> Item | None:
         """Return the item with this identifier, or ``None``.
 
         Args:
@@ -695,7 +695,7 @@ class FileRepositoryBase(ABC):
         self._flush()
 
     @_reading
-    def find_tag(self, tag_id: UUID) -> Tag | None:
+    def find_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return the tag with this identifier, or ``None``.
 
         Args:

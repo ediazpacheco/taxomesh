@@ -88,7 +88,7 @@ class TestTheRefusalProtectsTheStoredRow:
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.categories.delete(service._root_id)
 
-        root = service.repository.find_category(service._root_id)
+        root = service.repository.find_category_by_id(service._root_id)
         assert root is not None
         assert root.name == ROOT_CATEGORY_NAME
 
@@ -96,7 +96,7 @@ class TestTheRefusalProtectsTheStoredRow:
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.categories.update(service._root_id, name="renamed")
 
-        root = service.repository.find_category(service._root_id)
+        root = service.repository.find_category_by_id(service._root_id)
         assert root is not None
         assert root.name == ROOT_CATEGORY_NAME
 
@@ -158,5 +158,5 @@ class TestTheDecodedNameIsChecked:
         with pytest.raises(TaxomeshRootCategoryError):
             service.categories.update(category, name=untyped(ROOT_CATEGORY_NAME.encode()))
 
-        assert service.repository.find_category(category.category_id) == category
+        assert service.repository.find_category_by_id(category.category_id) == category
         _assert_a_later_service_keeps_the_root(service, "Renamable")

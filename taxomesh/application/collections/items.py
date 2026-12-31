@@ -129,7 +129,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         return None if found is None else found.item_id
 
     def _find(self, item_id: UUID, /) -> Item | None:
-        return self._repo.find_item(item_id)
+        return self._repo.find_item_by_id(item_id)
 
     def _all(self) -> Sequence[Item]:
         """Return every stored item, with no filter: the rows that ``len`` counts."""
@@ -329,7 +329,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         page on another backend.
 
         For a page of the recursive listing, a repository that has the optional member
-        ``list_placed_item_ids`` gives the ordered identifiers of the listing, which the
+        ``list_item_ids_in_categories`` gives the ordered identifiers of the listing, which the
         service caches. The service then reads the rows of the page alone, from storage on every
         call, so that no page is older than ``cache_ttl``. The page leaves out an item that another
         writer deleted, or whose state no longer passes ``enabled``, after the read of the
@@ -415,7 +415,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         ordered_in_storage = tag_id is None if category_id is None else not recursive
         if self._optional.list_items_page and ordered_in_storage:
             return self._stored_page(category_id, tag_id, enabled, offset, limit)
-        if self._optional.list_placed_item_ids and category_id is not None and recursive:
+        if self._optional.list_item_ids_in_categories and category_id is not None and recursive:
             page = _page(self._recursive_ids(category_id, tag_id, enabled), offset, limit)
             kept = self._kept_rows_of_page(page, enabled) if page else {}
             return tuple(kept[item_id] for item_id in page if item_id in kept)
@@ -445,7 +445,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         Without ``external_ids``, the method counts the listing when the cache holds it. Otherwise a
         repository that has the optional member ``count_items``, as each of the three that
         taxomesh ships does, counts the rows, and the cache keeps the number. For a recursive count,
-        a repository that has ``list_placed_item_ids``, such as ``DjangoRepository``,
+        a repository that has ``list_item_ids_in_categories``, such as ``DjangoRepository``,
         reads the identifiers of the listing, as a page of it does. On any other repository, the
         method reads the listing.
 
@@ -486,7 +486,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         if not isinstance(held, Miss):
             return len(held)
         if recursive and category_id is not None:
-            if self._optional.list_placed_item_ids:
+            if self._optional.list_item_ids_in_categories:
                 return len(self._recursive_ids(category_id, tag_id, enabled))
         elif self._optional.count_items:
             return self._stored_count(category_id, tag_id, enabled)
@@ -574,7 +574,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         """
         self._service.categories[category_id]
         tagged = None if tag_id is None else set(self._tagged_item_ids(tag_id))
-        ordered = self._optional.repository.list_placed_item_ids(self._subtree(category_id), enabled=enabled)
+        ordered = self._optional.repository.list_item_ids_in_categories(self._subtree(category_id), enabled=enabled)
         return tuple(ordered) if tagged is None else tuple(item_id for item_id in ordered if item_id in tagged)
 
     @memoize

@@ -159,7 +159,9 @@ class ItemIdsOnlyRepository(InMemoryRepository):
         super().__init__()
         self.asked: list[list[UUID]] = []
 
-    def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]:
+    def list_item_ids_in_categories(
+        self, category_ids: Sequence[UUID], *, enabled: bool | None = True
+    ) -> Sequence[UUID]:
         self.asked.append(list(category_ids))
         placed = [
             link.item_id

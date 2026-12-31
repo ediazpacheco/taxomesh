@@ -49,9 +49,9 @@ def _mock_repo() -> MagicMock:
     cat = Category(category_id=cat_id, name="TestCat")
     item = Item(name="Item", external_id="test-item", item_id=item_id)
     tag = Tag(tag_id=tag_id, name="testtag")
-    repo.find_category.return_value = cat
+    repo.find_category_by_id.return_value = cat
     repo.list_categories.return_value = [cat]
-    repo.find_item.return_value = item
+    repo.find_item_by_id.return_value = item
     repo.list_items.return_value = [item]
     repo.list_tags.return_value = [tag]
     repo.list_category_parent_links.return_value = []
@@ -63,10 +63,10 @@ class TestServiceCategoriesSubscriptCaching:
     def test_categories_subscript_called_once_when_cached(self) -> None:
         repo = _mock_repo()
         svc = _make_service(repo)
-        cat_id = repo.find_category.return_value.category_id
+        cat_id = repo.find_category_by_id.return_value.category_id
         svc.categories[cat_id]
         svc.categories[cat_id]
-        repo.find_category.assert_called_once()
+        repo.find_category_by_id.assert_called_once()
 
 
 class TestServiceCacheInvalidationOnWrite:
@@ -74,16 +74,16 @@ class TestServiceCacheInvalidationOnWrite:
         repo = _mock_repo()
         new_cat = Category(category_id=uuid4(), name="NewCat")
         repo.save_category.return_value = None
-        repo.find_category.return_value = new_cat
+        repo.find_category_by_id.return_value = new_cat
         svc = _make_service(repo)
 
         cat_id = new_cat.category_id
-        repo.find_category.return_value = new_cat
+        repo.find_category_by_id.return_value = new_cat
         svc.categories[cat_id]
 
         svc.categories.create(name="Another")
         svc.categories[cat_id]
-        assert repo.find_category.call_count == 2
+        assert repo.find_category_by_id.call_count == 2
 
 
 class TestServiceReadMethodsCaching:
@@ -101,10 +101,10 @@ class TestServiceReadMethodsCaching:
     def test_items_subscript_cached(self) -> None:
         repo = _mock_repo()
         svc = _make_service(repo)
-        item_id = repo.find_item.return_value.item_id
+        item_id = repo.find_item_by_id.return_value.item_id
         svc.items[item_id]
         svc.items[item_id]
-        repo.find_item.assert_called_once()
+        repo.find_item_by_id.assert_called_once()
 
     def test_items_list_cached(self) -> None:
         repo = _mock_repo()
@@ -137,7 +137,7 @@ class TestRelationWriteInvalidation:
         link = ItemRelationLink(source_item_id=src_id, target_item_id=tgt_id, relation_type="covers")
         repo.list_item_relation_links.return_value = []
         repo.save_item_relation_link.return_value = None
-        repo.find_item.return_value = Item(name="Item", external_id="x", item_id=src_id)
+        repo.find_item_by_id.return_value = Item(name="Item", external_id="x", item_id=src_id)
         svc = _make_service(repo)
 
         # Warm cache with empty result
@@ -202,7 +202,7 @@ class TestExternalIdLookupCaching:
         repo = _mock_repo()
         cat = Category(category_id=uuid4(), name="Cat", external_id="ext-cat-1")
         repo.find_category_by_external_id.return_value = cat
-        repo.find_category.return_value = None  # root not involved
+        repo.find_category_by_id.return_value = None  # root not involved
         svc = _make_service(repo)
 
         svc.categories.get_by_external_id("ext-cat-1")
@@ -285,7 +285,7 @@ class TestItemRelationCaching:
         src_id = uuid4()
         tgt_id = uuid4()
         repo.list_item_relation_links.return_value = []
-        repo.find_item.return_value = Item(name="Item", external_id="t", item_id=tgt_id)
+        repo.find_item_by_id.return_value = Item(name="Item", external_id="t", item_id=tgt_id)
         svc = _make_service(repo)
 
         svc.items.list_related(src_id)
@@ -447,7 +447,7 @@ class TestBatchRelatedItemsCaching:
 
         src_id, tgt_id = uuid4(), uuid4()
         repo = _repo_with_batch_relation(src_id, tgt_id)
-        repo.find_item.return_value = Item(name="Item", external_id="src", item_id=src_id)
+        repo.find_item_by_id.return_value = Item(name="Item", external_id="src", item_id=src_id)
         svc = _make_service(repo)
 
         first = svc.items.get_many_related([src_id])
@@ -515,7 +515,7 @@ class TestListRelatedBulkResolution:
 
         svc.items.list_related(src_id)
         repo.map_items_by_id.assert_called_once_with({*tgt_ids, src_id}, enabled=None)
-        repo.find_item.assert_not_called()
+        repo.find_item_by_id.assert_not_called()
 
     def test_link_order_is_preserved(self) -> None:
         """The result is in link order, not in the order of the batch dict."""
@@ -555,7 +555,7 @@ class TestListRelatedBulkResolution:
 
         result = svc.items.list_related(tgt_id, direction="incoming")
         repo.map_items_by_id.assert_called_once_with({*src_ids, tgt_id}, enabled=None)
-        repo.find_item.assert_not_called()
+        repo.find_item_by_id.assert_not_called()
         assert [item.item_id for item in result] == src_ids
 
     def test_no_links_returns_empty_without_bulk_lookup(self) -> None:
@@ -823,7 +823,7 @@ class TestConstruction:
     """Building a service makes one read, to find the root.
 
     The root is found by its reserved name. A backend that has the optional member
-    ``list_categories_named`` finds it in storage. The port has no lookup by name, so on
+    ``list_categories_with_name`` finds it in storage. The port has no lookup by name, so on
     any other backend the build reads every category. The read is made once per service. On a store
     that holds no root, the build reads once more, inside the block in which it stores the root, so
     that two builds at the same moment store one root.
@@ -831,7 +831,7 @@ class TestConstruction:
 
     @pytest.mark.parametrize(
         ("hidden", "read"),
-        [(("list_categories_named",), "list_categories"), ((), "list_categories_named")],
+        [(("list_categories_with_name",), "list_categories"), ((), "list_categories_with_name")],
         ids=["port alone", "by name"],
     )
     def test_building_a_service_reads_once(

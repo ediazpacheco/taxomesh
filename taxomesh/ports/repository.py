@@ -145,7 +145,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_category(self, category_id: UUID) -> Category | None:
+    def find_category_by_id(self, category_id: UUID) -> Category | None:
         """Return the category with this identifier, or ``None``.
 
         Args:
@@ -225,7 +225,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_item(self, item_id: UUID) -> Item | None:
+    def find_item_by_id(self, item_id: UUID) -> Item | None:
         """Return the item with this identifier, or ``None``.
 
         Args:
@@ -289,7 +289,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_tag(self, tag_id: UUID) -> Tag | None:
+    def find_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return the tag with this identifier, or ``None``.
 
         Args:
@@ -892,7 +892,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
       listing whose order comes from storage. Without one, the service reads the full listing and
       slices it. The recursive item listing and the item listing filtered by a tag alone have an
       order that the service makes, so the service never calls ``list_items_page`` for them.
-    - ``list_placed_item_ids`` orders the identifiers of a page, and of a count, of the recursive item
+    - ``list_item_ids_in_categories`` orders the identifiers of a page, and of a count, of the recursive item
       listing. Without it, the service reads the full listing.
     - ``save_item_parent_links`` and ``save_category_parent_links`` store, in one call inside the
       ``atomic()`` block, every link that a ``reorder`` or a ``move`` orders. Without one, the
@@ -904,7 +904,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
     - ``count_items``, ``count_categories`` and ``count_tags`` count rows for ``count`` given no
       ``external_ids``, when the cache does not hold the listing, and for ``len()`` of a collection.
       Without one, the service reads the rows and counts them.
-    - ``list_categories_named`` finds the implicit root by its reserved name when a service is built.
+    - ``list_categories_with_name`` finds the implicit root by its reserved name when a service is built.
       Without it, the service lists every category.
 
     The service checks that each filter names a stored entity before it calls a member. It passes a
@@ -1004,7 +1004,9 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         """
         ...
 
-    def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]:
+    def list_item_ids_in_categories(
+        self, category_ids: Sequence[UUID], *, enabled: bool | None = True
+    ) -> Sequence[UUID]:
         """Return the identifiers of the items placed in these categories, each item once.
 
         The order is the order of ``category_ids``, then the ``(sort_index ASC, item_id ASC)`` of the
@@ -1146,7 +1148,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         """
         ...
 
-    def list_categories_named(self, name: str) -> Sequence[Category]:
+    def list_categories_with_name(self, name: str) -> Sequence[Category]:
         """Return the stored categories with this name, enabled or not, ordered by ``category_id``.
 
         A database may compare names under a collation that ignores case or accents, so the member

@@ -58,7 +58,7 @@ def _store(svc: TaxomeshService) -> Store:
     live = svc.tags.create("live")
     gone = svc.tags.create("gone")
     del svc.tags[gone]
-    root = svc.repository.find_category(svc._root_id)
+    root = svc.repository.find_category_by_id(svc._root_id)
     assert root is not None
     svc.repository.save_category(root.model_copy(update={"external_id": ROOT_KEY}))
     svc._cache.clear()

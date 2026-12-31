@@ -430,7 +430,7 @@ class TestTagCollection:
     """``svc.tags``: a container of tags, subscript included."""
 
     def test_subscript_reaches_the_ports_find_tag(self, service: TaxomeshService) -> None:
-        """``svc.tags[tag_id]`` answers the stored tag, read through the port's ``find_tag``."""
+        """``svc.tags[tag_id]`` answers the stored tag, read through the port's ``find_tag_by_id``."""
         created = service.tags.create("Blue")
 
         assert service.tags[created.tag_id] == created

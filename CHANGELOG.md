@@ -40,9 +40,10 @@ tagged or published.
 - **Breaking.** `TaxomeshOptionalRepositoryBase`, exported from `taxomesh`, replaces the six optional
   extensions of the port: `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`,
   `TaxomeshBatchRepositoryBase`, `TaxomeshLastLinkRepositoryBase`, `TaxomeshCountRepositoryBase` and
-  `TaxomeshCategoryNameRepositoryBase`. It declares their 11 members, with the same names, signatures
-  and contracts. The service looks for each member by its name when it is built, so a backend may
-  have any member without the others. A backend that has the members needs no change. Code that
+  `TaxomeshCategoryNameRepositoryBase`. It declares their 11 members, with the same signatures and
+  contracts; two of them have new names, below. The service looks for each member by its name when
+  it is built, so a backend may have any member without the others. A backend that has the members
+  renames those two, and needs no other change. Code that
   imports one of the six names changes: annotate with `TaxomeshOptionalRepositoryBase`, and ask
   `hasattr(repository, "list_items_page")`, with the name of the member, in place of `isinstance`. A
   class that gives a member through `__getattr__` no longer calls `register` for it, and a wrapper
@@ -63,6 +64,15 @@ tagged or published.
     index. `svc.items.list_relations` returns the links of one item by sort index, as before.
   - `add_item_tag_link(item_id, tag_id)` becomes `save_item_tag_link(link)`, which takes an
     `ItemTagLink`, as the other three writes of a link take theirs.
+- **Breaking.** Five members of the port have new names. Each keeps its parameters and its contract.
+  A backend of your own, and code that calls the port, rename them:
+  - `find_category`, `find_item` and `find_tag` become `find_category_by_id`, `find_item_by_id` and
+    `find_tag_by_id`. Every lookup of the port now names its key, as `find_item_by_slug` and
+    `map_items_by_id` do. A backend that keeps the old names is refused when the service is built,
+    with the names that it lacks.
+  - Of the optional members, `list_placed_item_ids` becomes `list_item_ids_in_categories`, and
+    `list_categories_named` becomes `list_categories_with_name`. The service finds an optional
+    member by its name, so a backend that keeps an old name still works, with the slower read.
 - The service looks for each member of `TaxomeshRepositoryBase` by its name when it is built, and no
   longer asks `isinstance`. For a repository that lacks some members, the `TypeError` names them:
   `repository must implement TaxomeshRepositoryBase: MyRepository lacks list_tags, save_tag`. A class

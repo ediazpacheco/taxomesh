@@ -393,13 +393,18 @@ SLICED_FORMS: tuple[str, ...] = ("items-tag", "items-tag-with-no-item")
 # The listings whose page is cut from identifiers that storage orders, with the reads of one page:
 # the check of each filter, the parent links, the tag links, the identifiers and the page's rows.
 RECURSIVE_FORMS: dict[str, list[str]] = {
-    "items-recursive": ["find_category", "list_category_parent_links", "list_placed_item_ids", "map_items_by_id"],
+    "items-recursive": [
+        "find_category_by_id",
+        "list_category_parent_links",
+        "list_item_ids_in_categories",
+        "map_items_by_id",
+    ],
     "items-recursive-tag": [
-        "find_category",
-        "find_tag",
+        "find_category_by_id",
+        "find_tag_by_id",
         "list_item_tag_links",
         "list_category_parent_links",
-        "list_placed_item_ids",
+        "list_item_ids_in_categories",
         "map_items_by_id",
     ],
 }
@@ -469,7 +474,7 @@ class TestReadPath:
             assert counting_service.reads.calls == reads
             assert counting_service.reads.rows_of("map_items_by_id") == 2
         else:
-            assert counting_service.reads.count_of("list_placed_item_ids") == 0
+            assert counting_service.reads.count_of("list_item_ids_in_categories") == 0
             assert counting_service.reads.rows_of("map_items_by_id") > 2
 
     def test_a_recursive_page_past_the_end_reads_no_row(self, counting_service: CountedService) -> None:
@@ -586,7 +591,7 @@ class TestAnotherWriter:
 
     @pytest.mark.parametrize("change", ["delete", "disable"])
     def test_the_page_leaves_the_item_out(self, service: TaxomeshService, change: str) -> None:
-        if not hasattr(service.repository, "list_placed_item_ids"):
+        if not hasattr(service.repository, "list_item_ids_in_categories"):
             pytest.skip("this backend serves the page from the cached listing")
         top = _store(service).top
         writer = TaxomeshService(service.repository)

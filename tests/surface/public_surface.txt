@@ -10,13 +10,13 @@ TaxomeshRepositoryBase.delete_item_relation_link(self, source_item_id: uuid.UUID
 TaxomeshRepositoryBase.delete_item_tag_link(self, item_id: uuid.UUID, tag_id: uuid.UUID) -> builtins.bool
 TaxomeshRepositoryBase.delete_tag(self, tag_id: uuid.UUID) -> builtins.bool
 TaxomeshRepositoryBase.describe(self) -> taxomesh.domain.info.RepositoryInfo
-TaxomeshRepositoryBase.find_category(self, category_id: uuid.UUID) -> taxomesh.domain.models.category.Category | None
 TaxomeshRepositoryBase.find_category_by_external_id(self, external_id: builtins.str) -> taxomesh.domain.models.category.Category | None
+TaxomeshRepositoryBase.find_category_by_id(self, category_id: uuid.UUID) -> taxomesh.domain.models.category.Category | None
 TaxomeshRepositoryBase.find_category_by_slug(self, slug: builtins.str) -> taxomesh.domain.models.category.Category | None
-TaxomeshRepositoryBase.find_item(self, item_id: uuid.UUID) -> taxomesh.domain.models.item.Item | None
 TaxomeshRepositoryBase.find_item_by_external_id(self, external_id: builtins.str) -> taxomesh.domain.models.item.Item | None
+TaxomeshRepositoryBase.find_item_by_id(self, item_id: uuid.UUID) -> taxomesh.domain.models.item.Item | None
 TaxomeshRepositoryBase.find_item_by_slug(self, slug: builtins.str) -> taxomesh.domain.models.item.Item | None
-TaxomeshRepositoryBase.find_tag(self, tag_id: uuid.UUID) -> taxomesh.domain.models.tag.Tag | None
+TaxomeshRepositoryBase.find_tag_by_id(self, tag_id: uuid.UUID) -> taxomesh.domain.models.tag.Tag | None
 TaxomeshRepositoryBase.in_transaction: property -> builtins.bool
 TaxomeshRepositoryBase.list_categories(self, *, enabled: bool | None = True) -> collections.abc.Sequence[taxomesh.domain.models.category.Category]
 TaxomeshRepositoryBase.list_category_parent_links(self, *, category_ids: collections.abc.Collection[uuid.UUID] | None = None, parent_category_ids: collections.abc.Collection[uuid.UUID] | None = None) -> collections.abc.Sequence[taxomesh.domain.models.category_parent_link.CategoryParentLink]
@@ -44,10 +44,10 @@ TaxomeshOptionalRepositoryBase.count_items(self, *, category_id: uuid.UUID | Non
 TaxomeshOptionalRepositoryBase.count_tags(self) -> builtins.int
 TaxomeshOptionalRepositoryBase.find_last_category_parent_link(self, parent_category_id: uuid.UUID) -> taxomesh.domain.models.category_parent_link.CategoryParentLink | None
 TaxomeshOptionalRepositoryBase.find_last_item_parent_link(self, category_id: uuid.UUID) -> taxomesh.domain.models.item_parent_link.ItemParentLink | None
-TaxomeshOptionalRepositoryBase.list_categories_named(self, name: builtins.str) -> collections.abc.Sequence[taxomesh.domain.models.category.Category]
 TaxomeshOptionalRepositoryBase.list_categories_page(self, *, parent_category_id: uuid.UUID | None = None, item_id: uuid.UUID | None = None, enabled: bool | None = True, offset: builtins.int = 0, limit: int | None = None) -> collections.abc.Sequence[taxomesh.domain.models.category.Category]
+TaxomeshOptionalRepositoryBase.list_categories_with_name(self, name: builtins.str) -> collections.abc.Sequence[taxomesh.domain.models.category.Category]
+TaxomeshOptionalRepositoryBase.list_item_ids_in_categories(self, category_ids: collections.abc.Sequence[uuid.UUID], *, enabled: bool | None = True) -> collections.abc.Sequence[uuid.UUID]
 TaxomeshOptionalRepositoryBase.list_items_page(self, *, category_id: uuid.UUID | None = None, tag_id: uuid.UUID | None = None, enabled: bool | None = True, offset: builtins.int = 0, limit: int | None = None) -> collections.abc.Sequence[taxomesh.domain.models.item.Item]
-TaxomeshOptionalRepositoryBase.list_placed_item_ids(self, category_ids: collections.abc.Sequence[uuid.UUID], *, enabled: bool | None = True) -> collections.abc.Sequence[uuid.UUID]
 TaxomeshOptionalRepositoryBase.save_category_parent_links(self, links: collections.abc.Collection[taxomesh.domain.models.category_parent_link.CategoryParentLink]) -> None
 TaxomeshOptionalRepositoryBase.save_item_parent_links(self, links: collections.abc.Collection[taxomesh.domain.models.item_parent_link.ItemParentLink]) -> None
 CategoryCollection.add_parent(self, category: CategoryRef, parent: CategoryRef, *, sort_index: int | None = None) -> CategoryParentLink

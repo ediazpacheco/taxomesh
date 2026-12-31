@@ -193,7 +193,7 @@ class TestMapCategoriesByIdConformance:
         """Three states, defaulting to unfiltered."""
         live = service.categories.create("Live")
         dark = service.categories.create("Dark")
-        dark_row = service.repository.find_category(dark.category_id)
+        dark_row = service.repository.find_category_by_id(dark.category_id)
         assert dark_row is not None
         service.repository.save_category(dark_row.model_copy(update={"enabled": False}))
         service._cache.clear()
@@ -318,7 +318,7 @@ class TestCategoriesListByParent:
         dark = service.categories.create("Dark Child")
         service.categories.add_parent(live.category_id, parent.category_id, sort_index=0)
         service.categories.add_parent(dark.category_id, parent.category_id, sort_index=1)
-        dark_row = service.repository.find_category(dark.category_id)
+        dark_row = service.repository.find_category_by_id(dark.category_id)
         assert dark_row is not None
         service.repository.save_category(dark_row.model_copy(update={"enabled": False}))
         service._cache.clear()
@@ -426,7 +426,7 @@ class TestCategoriesListItemIdFilter:
         dark = service.categories.create("Dark Holder")
         service.items.place_in(item.item_id, live.category_id, sort_index=0)
         service.items.place_in(item.item_id, dark.category_id, sort_index=1)
-        dark_row = service.repository.find_category(dark.category_id)
+        dark_row = service.repository.find_category_by_id(dark.category_id)
         assert dark_row is not None
         service.repository.save_category(dark_row.model_copy(update={"enabled": False}))
         service._cache.clear()

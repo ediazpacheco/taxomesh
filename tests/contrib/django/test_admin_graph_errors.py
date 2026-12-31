@@ -208,7 +208,7 @@ def test_a_storage_failure_as_the_move_reads_the_category_answers_500_in_json(
     svc, a, b = stored
     with (
         caplog.at_level(logging.ERROR, logger="taxomesh"),
-        patch.object(DjangoRepository, "find_category", side_effect=TaxomeshRepositoryError(SECRET)),
+        patch.object(DjangoRepository, "find_category_by_id", side_effect=TaxomeshRepositoryError(SECRET)),
     ):
         answer = _post(admin_client, REPARENT, _move(REPARENT, a, b))
 

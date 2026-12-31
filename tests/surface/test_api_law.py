@@ -363,7 +363,7 @@ class TestPortServiceSeparation:
 
         **The offender list is empty for a structural reason, not a measured one: read this
         before trusting it as evidence.** Every nullable port member is ``find_*``
-        (``find_category``, ``find_item``, ``find_tag``, ...) and the service has no ``find_*``
+        (``find_category_by_id``, ``find_item_by_id``, ``find_tag_by_id``, ...) and the service has no ``find_*``
         member at all, so the nullable sets of the two layers are disjoint and this probe cannot
         fire while the naming holds.
 

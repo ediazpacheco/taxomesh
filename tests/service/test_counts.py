@@ -113,14 +113,14 @@ class TestTheReadsOfACount:
         filters = form.filters(_store(svc))
         collection = svc.items if form.collection == "items" else svc.categories
         recursive = "category" in filters and "recursive" in filters
-        in_storage = hasattr(reads, "list_placed_item_ids" if recursive else "count_items")
+        in_storage = hasattr(reads, "list_item_ids_in_categories" if recursive else "count_items")
 
         counting_service.cold()
         collection.count(**untyped(filters))
 
         listed = [name for name in reads.calls if name in {"list_items", "list_categories", "map_items_by_id"}]
         assert (not listed) or not in_storage, reads.calls
-        counted = reads.count_of(f"count_{form.collection}") + reads.count_of("list_placed_item_ids")
+        counted = reads.count_of(f"count_{form.collection}") + reads.count_of("list_item_ids_in_categories")
         assert counted == int(in_storage)
 
     @pytest.mark.parametrize("form", FORMS, ids=lambda form: form.name)
@@ -159,7 +159,7 @@ class TestTheReadsOfACount:
         page = svc.items.list(category=top, recursive=True, limit=3)
 
         assert (counted, len(page)) == (len(svc.items.list(category=top, recursive=True)), 3)
-        assert reads.count_of("list_placed_item_ids") == int(hasattr(reads, "list_placed_item_ids"))
+        assert reads.count_of("list_item_ids_in_categories") == int(hasattr(reads, "list_item_ids_in_categories"))
 
     def test_len_reads_storage_on_every_call(self, counting_service: CountedService) -> None:
         svc, reads = counting_service.service, counting_service.reads

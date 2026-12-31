@@ -100,7 +100,7 @@ def _categories(svc: TaxomeshService) -> Stored[Category]:
         rows[str(key)] = svc.categories.create(f"category {key!r}", external_id=key)
     rows["c"] = svc.categories.update(rows["c"], enabled=False)
     svc.categories.create("no external id")
-    root = svc.repository.find_category(svc._root_id)
+    root = svc.repository.find_category_by_id(svc._root_id)
     assert root is not None
     svc.repository.save_category(root.model_copy(update={"external_id": ROOT_KEY}))
     svc._cache.clear()

@@ -2,7 +2,7 @@
 
 ``DjangoRepository`` has the optional members that find the last link, so a write finds the last position
 under a parent, or at the top level, without the other links. It has
-the optional member ``list_categories_named``, so a service finds the implicit root without the other
+the optional member ``list_categories_with_name``, so a service finds the implicit root without the other
 categories.
 """
 
@@ -84,7 +84,7 @@ def test_a_deleted_parent_moves_its_children_in_one_write() -> None:
     ("read", "index"),
     [
         (lambda r: r.find_last_category_parent_link(uuid4()), "taxomesh_catlink_par_sort_idx"),
-        (lambda r: r.list_categories_named(ROOT_CATEGORY_NAME), "taxomesh_category_name_idx"),
+        (lambda r: r.list_categories_with_name(ROOT_CATEGORY_NAME), "taxomesh_category_name_idx"),
     ],
     ids=["last link", "by name"],
 )
@@ -113,4 +113,4 @@ def test_a_database_error_is_a_repository_error() -> None:
         patch.object(repository._categories, "get_queryset", side_effect=django.db.DatabaseError("db down")),
         pytest.raises(TaxomeshRepositoryError, match="db down"),
     ):
-        repository.list_categories_named("Jazz")
+        repository.list_categories_with_name("Jazz")

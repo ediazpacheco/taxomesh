@@ -53,7 +53,7 @@ repository that lacks one, it raises `TypeError`, and the message names the miss
 
 | Group | Members |
 |---|---|
-| Single-row lookups, `X \| None` | `find_category`, `find_category_by_slug`, `find_category_by_external_id`, `find_item`, `find_item_by_slug`, `find_item_by_external_id`, `find_tag` |
+| Single-row lookups, `X \| None` | `find_category_by_id`, `find_category_by_slug`, `find_category_by_external_id`, `find_item_by_id`, `find_item_by_slug`, `find_item_by_external_id`, `find_tag_by_id` |
 | Keyed batch lookups, `Mapping` | `map_categories_by_id`, `map_categories_by_external_id`, `map_category_ids_by_external_id`, `map_items_by_id`, `map_items_by_external_id`, `map_item_ids_by_external_id`, `map_tags_by_id` |
 | Listings, `Sequence` | `list_categories`, `list_items`, `list_tags`, `list_category_parent_links`, `list_item_parent_links`, `list_item_tag_links`, `list_item_relation_links` |
 | Writes | `save_category`, `save_item`, `save_tag`, `save_category_parent_link`, `save_item_parent_link`, `save_item_relation_link`, `save_item_tag_link` |
@@ -104,11 +104,11 @@ time, or lists and counts, and gives the same result.
 | Members | The service uses them for | Shipped in |
 |---|---|---|
 | `list_items_page`, `list_categories_page` | A page of a listing whose order comes from storage | Django |
-| `list_placed_item_ids` | A page, or the count, of `items.list(category=…, recursive=True)` | Django |
+| `list_item_ids_in_categories` | A page, or the count, of `items.list(category=…, recursive=True)` | Django |
 | `save_item_parent_links`, `save_category_parent_links` | The links that `reorder` and `move` store | Django, YAML, JSON |
 | `find_last_item_parent_link`, `find_last_category_parent_link` | A new link with no `sort_index` | Django |
 | `count_items`, `count_categories`, `count_tags` | `count` and `len()` | Django, YAML, JSON |
-| `list_categories_named` | The implicit root, when a service is built | Django |
+| `list_categories_with_name` | The implicit root, when a service is built | Django |
 
 The service looks for each member by its name, once, when it is built. A callable attribute of that
 name is the member, as for the members of the port. The docstring of each member states its
@@ -136,7 +136,7 @@ A backend that can read one page of a listing in storage has `list_items_page`,
   the order of `items.list(category=…, recursive=True)` and of `items.list(tag=…)` without
   `category` itself, so it calls neither member for them.
 
-`list_placed_item_ids(category_ids, *, enabled=True)` serves a page of
+`list_item_ids_in_categories(category_ids, *, enabled=True)` serves a page of
 `items.list(category=…, recursive=True)`. It returns the identifiers of the items placed in the
 categories: in the order of `category_ids`, then by the sort index of the placement, then identifier.
 An item placed twice comes once, at its first placement, and `enabled` applies. The service gives it
@@ -180,12 +180,12 @@ counts what it holds in memory.
   never counts the implicit root.
 - The service checks that a filter names a stored entity before the call.
 - `len()` of a collection calls a member with `enabled=None`. The recursive item count calls none: it
-  uses `list_placed_item_ids` when the backend has it, and the listing when it does not.
+  uses `list_item_ids_in_categories` when the backend has it, and the listing when it does not.
 
 ### Find a category by name
 
 A service finds the implicit root by its reserved name, once, when it is built. A backend that can
-look up a name has `list_categories_named(name)`. It returns the categories of that name, enabled or
+look up a name has `list_categories_with_name(name)`. It returns the categories of that name, enabled or
 not, by identifier. It may also return a name that matches only when case is ignored: the service
 compares the names again. On a backend without it, the service lists every category.
 

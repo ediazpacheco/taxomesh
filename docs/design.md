@@ -326,7 +326,7 @@ A category listing *primes* the per-row cache: it puts each row that it reads in
 subscript, `get` and `in` read. It primes a row before it applies the `enabled` filter, so the
 cached row is the stored row. A filtered listing reads, in one batch, only the rows that the cache
 does not hold. So a tree walk, which passes each child as the `parent` of its next call, reads one
-category through `find_category`: the category it starts at.
+category through `find_category_by_id`: the category it starts at.
 
 Item listings do not prime, because the cache has no size bound. An entry for each item would make
 it grow with every item that a listing reads. So an item read after a listing costs one read.

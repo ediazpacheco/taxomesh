@@ -67,21 +67,21 @@ def _cases() -> list[tuple[str, Callable[[TaxomeshService], tuple[Update, Read]]
         row = _category(service)
         return (
             lambda s, fields: s.categories.update(row.category_id, **fields),
-            lambda s: s.repository.find_category(row.category_id),
+            lambda s: s.repository.find_category_by_id(row.category_id),
         )
 
     def items(service: TaxomeshService) -> tuple[Update, Read]:
         row = _item(service)
         return (
             lambda s, fields: s.items.update(row.item_id, **fields),
-            lambda s: s.repository.find_item(row.item_id),
+            lambda s: s.repository.find_item_by_id(row.item_id),
         )
 
     def tags(service: TaxomeshService) -> tuple[Update, Read]:
         row = _tag(service)
         return (
             lambda s, fields: s.tags.update(row.tag_id, **fields),
-            lambda s: s.repository.find_tag(row.tag_id),
+            lambda s: s.repository.find_tag_by_id(row.tag_id),
         )
 
     return [("categories", categories), ("items", items), ("tags", tags)]

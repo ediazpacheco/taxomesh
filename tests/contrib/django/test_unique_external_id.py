@@ -69,7 +69,7 @@ def test_save_item_resave_same_item_does_not_raise(repo: DjangoRepository) -> No
     item = Item(name="Item", external_id="dj-resave-ext")
     repo.save_item(item)
     repo.save_item(item.model_copy(update={"name": "Updated"}))
-    result = repo.find_item(item.item_id)
+    result = repo.find_item_by_id(item.item_id)
     assert result is not None
     assert result.name == "Updated"
 
@@ -98,7 +98,7 @@ def test_save_category_resave_same_category_does_not_raise(repo: DjangoRepositor
     cat = Category(name="Original", external_id="dj-resave-cat-ext")
     repo.save_category(cat)
     repo.save_category(cat.model_copy(update={"name": "Updated"}))
-    result = repo.find_category(cat.category_id)
+    result = repo.find_category_by_id(cat.category_id)
     assert result is not None
     assert result.name == "Updated"
 
@@ -119,7 +119,7 @@ def test_save_category_none_external_id_does_not_conflict(repo: DjangoRepository
 def test_item_none_external_id_round_trip(repo: DjangoRepository) -> None:
     item = Item(name="Item", external_id=None)
     repo.save_item(item)
-    result = repo.find_item(item.item_id)
+    result = repo.find_item_by_id(item.item_id)
     assert result is not None
     assert result.external_id is None
 
@@ -127,6 +127,6 @@ def test_item_none_external_id_round_trip(repo: DjangoRepository) -> None:
 def test_category_none_external_id_round_trip(repo: DjangoRepository) -> None:
     cat = Category(name="Test", external_id=None)
     repo.save_category(cat)
-    result = repo.find_category(cat.category_id)
+    result = repo.find_category_by_id(cat.category_id)
     assert result is not None
     assert result.external_id is None

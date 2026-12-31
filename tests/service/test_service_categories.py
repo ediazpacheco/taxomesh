@@ -191,7 +191,7 @@ def test_root_category_is_stored_after_init(service: TaxomeshService) -> None:
     The root is invisible to ``service.categories`` but stored, so ``_ensure_root`` creating the
     row is asserted below the service boundary the visibility rule applies at.
     """
-    root = service.repository.find_category(service._root_id)
+    root = service.repository.find_category_by_id(service._root_id)
     assert root is not None
     assert root.name == ROOT_CATEGORY_NAME
 

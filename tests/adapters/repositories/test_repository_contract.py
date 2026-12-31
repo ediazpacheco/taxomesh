@@ -78,17 +78,17 @@ def _store_items(repo: TaxomeshRepositoryBase, *numbers: int) -> None:
 
 
 class TestCategories:
-    """``save_category``, ``find_category``, ``list_categories`` and ``delete_category``."""
+    """``save_category``, ``find_category_by_id``, ``list_categories`` and ``delete_category``."""
 
     def test_a_saved_category_is_found(self, repo: TaxomeshRepositoryBase) -> None:
         stored = repo.save_category(
             Category(category_id=_uuid(1), name="Books", description="All books", slug="books")
         )
-        assert repo.find_category(_uuid(1)) == stored
+        assert repo.find_category_by_id(_uuid(1)) == stored
         assert (stored.name, stored.description, stored.slug) == ("Books", "All books", "books")
 
     def test_find_answers_none_for_an_unknown_category(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.find_category(_uuid(1)) is None
+        assert repo.find_category_by_id(_uuid(1)) is None
 
     def test_saving_again_replaces_the_row(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_category(_category(1, name="Original"))
@@ -105,22 +105,22 @@ class TestCategories:
     def test_delete_answers_true_and_the_row_is_gone(self, repo: TaxomeshRepositoryBase) -> None:
         _store_categories(repo, 1)
         assert repo.delete_category(_uuid(1)) is True
-        assert repo.find_category(_uuid(1)) is None
+        assert repo.find_category_by_id(_uuid(1)) is None
 
     def test_delete_answers_false_for_an_unknown_category(self, repo: TaxomeshRepositoryBase) -> None:
         assert repo.delete_category(_uuid(1)) is False
 
 
 class TestItems:
-    """``save_item``, ``find_item``, ``list_items`` and ``delete_item``."""
+    """``save_item``, ``find_item_by_id``, ``list_items`` and ``delete_item``."""
 
     def test_a_saved_item_is_found(self, repo: TaxomeshRepositoryBase) -> None:
         stored = repo.save_item(Item(item_id=_uuid(1), name="Lion", external_id="lion", slug="lion"))
-        assert repo.find_item(_uuid(1)) == stored
+        assert repo.find_item_by_id(_uuid(1)) == stored
         assert (stored.name, stored.external_id, stored.slug) == ("Lion", "lion", "lion")
 
     def test_find_answers_none_for_an_unknown_item(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.find_item(_uuid(1)) is None
+        assert repo.find_item_by_id(_uuid(1)) is None
 
     def test_saving_again_replaces_the_row(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_item(_item(1, name="Original"))
@@ -137,22 +137,22 @@ class TestItems:
     def test_delete_answers_true_and_the_row_is_gone(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 1)
         assert repo.delete_item(_uuid(1)) is True
-        assert repo.find_item(_uuid(1)) is None
+        assert repo.find_item_by_id(_uuid(1)) is None
 
     def test_delete_answers_false_for_an_unknown_item(self, repo: TaxomeshRepositoryBase) -> None:
         assert repo.delete_item(_uuid(1)) is False
 
 
 class TestTags:
-    """``save_tag``, ``find_tag``, ``list_tags``, ``map_tags_by_id`` and ``delete_tag``."""
+    """``save_tag``, ``find_tag_by_id``, ``list_tags``, ``map_tags_by_id`` and ``delete_tag``."""
 
     def test_a_saved_tag_is_found(self, repo: TaxomeshRepositoryBase) -> None:
         tag = Tag(tag_id=_uuid(1), name="fiction")
         repo.save_tag(tag)
-        assert repo.find_tag(_uuid(1)) == tag
+        assert repo.find_tag_by_id(_uuid(1)) == tag
 
     def test_find_answers_none_for_an_unknown_tag(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.find_tag(_uuid(1)) is None
+        assert repo.find_tag_by_id(_uuid(1)) is None
 
     def test_list_holds_every_tag(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_tag(Tag(tag_id=_uuid(1), name="a"))
@@ -165,7 +165,7 @@ class TestTags:
     def test_delete_answers_true_and_the_row_is_gone(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_tag(Tag(tag_id=_uuid(1), name="bye"))
         assert repo.delete_tag(_uuid(1)) is True
-        assert repo.find_tag(_uuid(1)) is None
+        assert repo.find_tag_by_id(_uuid(1)) is None
 
     def test_delete_answers_false_for_an_unknown_tag(self, repo: TaxomeshRepositoryBase) -> None:
         assert repo.delete_tag(_uuid(1)) is False
@@ -286,8 +286,8 @@ class TestExternalIds:
     def test_a_missing_external_id_is_stored_as_none(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_category(_category(1))
         repo.save_item(_item(1))
-        stored_category = repo.find_category(_uuid(1))
-        stored_item = repo.find_item(_uuid(1))
+        stored_category = repo.find_category_by_id(_uuid(1))
+        stored_item = repo.find_item_by_id(_uuid(1))
         assert stored_category is not None
         assert stored_item is not None
         assert (stored_category.external_id, stored_item.external_id) == (None, None)
@@ -309,8 +309,8 @@ class TestExternalIds:
         repo.save_item(_item(1, name="Original", external_id="kept"))
         repo.save_category(_category(1, name="Updated", external_id="kept"))
         repo.save_item(_item(1, name="Updated", external_id="kept"))
-        stored_category = repo.find_category(_uuid(1))
-        stored_item = repo.find_item(_uuid(1))
+        stored_category = repo.find_category_by_id(_uuid(1))
+        stored_item = repo.find_item_by_id(_uuid(1))
         assert stored_category is not None
         assert stored_item is not None
         assert (stored_category.name, stored_item.name) == ("Updated", "Updated")
@@ -446,7 +446,7 @@ class TestMapItemsById:
 
     def test_each_value_is_the_stored_row(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 7)
-        assert repo.map_items_by_id([_uuid(7)])[_uuid(7)] == repo.find_item(_uuid(7))
+        assert repo.map_items_by_id([_uuid(7)])[_uuid(7)] == repo.find_item_by_id(_uuid(7))
 
     @pytest.mark.parametrize(
         ("enabled", "expected"),
@@ -913,6 +913,13 @@ def test_no_repository_has_a_member_that_left_the_port(repo: TaxomeshRepositoryB
     assert not hasattr(repo, name)
 
 
+@pytest.mark.parametrize(
+    "name", ["find_category", "find_item", "find_tag", "list_placed_item_ids", "list_categories_named"]
+)
+def test_no_repository_has_a_member_under_a_name_that_it_lost(repo: TaxomeshRepositoryBase, name: str) -> None:
+    assert not hasattr(repo, name)
+
+
 # ---------------------------------------------------------------------------
 # The atomic boundary
 # ---------------------------------------------------------------------------
@@ -938,7 +945,7 @@ class TestAtomic:
     def test_a_write_inside_it_persists(self, repo: TaxomeshRepositoryBase) -> None:
         with repo.atomic():
             stored = repo.save_category(_category(1))
-        assert repo.find_category(_uuid(1)) == stored
+        assert repo.find_category_by_id(_uuid(1)) == stored
 
 
 class TestInTransaction:
@@ -1191,11 +1198,11 @@ class TestPagedListings:
 
 
 def test_the_backends_that_order_item_identifiers(repo: TaxomeshRepositoryBase) -> None:
-    assert _has(repo, "list_placed_item_ids") is (type(repo).__name__ == "DjangoRepository")
+    assert _has(repo, "list_item_ids_in_categories") is (type(repo).__name__ == "DjangoRepository")
 
 
 class TestPlacedItemIds:
-    """``list_placed_item_ids`` orders items by the place of their category, then by placement, each item once."""
+    """``list_item_ids_in_categories`` orders items by their category, then by their placement, each item once."""
 
     @pytest.fixture(params=PAGED_BACKEND_PARAMS)
     def ids_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> _FullRepository:
@@ -1217,7 +1224,7 @@ class TestPlacedItemIds:
             repo.save_item_parent_link(
                 ItemParentLink(item_id=_uuid(item), category_id=_uuid(category), sort_index=sort_index)
             )
-        assert _has(repo, "list_placed_item_ids")
+        assert _has(repo, "list_item_ids_in_categories")
         return repo
 
     @pytest.mark.parametrize(
@@ -1240,11 +1247,11 @@ class TestPlacedItemIds:
         enabled: bool | None,
         expected: tuple[int, ...],
     ) -> None:
-        answer = ids_repo.list_placed_item_ids([_uuid(n) for n in categories], enabled=enabled)
+        answer = ids_repo.list_item_ids_in_categories([_uuid(n) for n in categories], enabled=enabled)
         assert list(answer) == [_uuid(n) for n in expected]
 
     def test_enabled_is_true_by_default(self, ids_repo: _FullRepository) -> None:
-        assert _uuid(104) not in ids_repo.list_placed_item_ids([_uuid(1)])
+        assert _uuid(104) not in ids_repo.list_item_ids_in_categories([_uuid(1)])
 
 
 # ---------------------------------------------------------------------------
@@ -1464,7 +1471,7 @@ CATEGORY_NAME_BACKEND_PARAMS = (DJANGO_PARAM,)
 
 
 def test_the_backends_that_find_categories_by_name(repo: TaxomeshRepositoryBase) -> None:
-    assert _has(repo, "list_categories_named") is (type(repo).__name__ == "DjangoRepository")
+    assert _has(repo, "list_categories_with_name") is (type(repo).__name__ == "DjangoRepository")
 
 
 @pytest.fixture(params=CATEGORY_NAME_BACKEND_PARAMS)
@@ -1476,7 +1483,7 @@ def named_repo(request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshReposi
 def test_the_categories_of_a_name(named_repo: TaxomeshRepositoryBase) -> None:
     """Every category of the name comes, disabled ones and the implicit root included, by identifier."""
     repo = named_repo
-    assert _has(repo, "list_categories_named")
+    assert _has(repo, "list_categories_with_name")
     rows = [
         repo.save_category(Category(category_id=_uuid(n), name=name, enabled=enabled))
         for n, name, enabled in (
@@ -1487,9 +1494,9 @@ def test_the_categories_of_a_name(named_repo: TaxomeshRepositoryBase) -> None:
         )
     ]
 
-    assert repo.list_categories_named("Jazz") == [rows[1], rows[0]]
-    assert repo.list_categories_named(ROOT_CATEGORY_NAME) == [rows[3]]
-    assert repo.list_categories_named("Jaz") == []
+    assert repo.list_categories_with_name("Jazz") == [rows[1], rows[0]]
+    assert repo.list_categories_with_name(ROOT_CATEGORY_NAME) == [rows[3]]
+    assert repo.list_categories_with_name("Jaz") == []
 
 
 # ---------------------------------------------------------------------------

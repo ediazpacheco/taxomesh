@@ -26,7 +26,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
 
     The tag reads and writes are here: subscript and :meth:`get`, :meth:`get_many`, ``in`` and
     ``len()``, listing, creation, update and deletion. Subscript and :meth:`get` read one tag
-    through the port's ``find_tag``.
+    through the port's ``find_tag_by_id``.
 
     No member here takes an ``enabled`` filter. ``Tag`` has no ``enabled`` field, and the port's
     ``list_tags()`` takes no filter. So a signature with the filter would promise a choice that
@@ -55,7 +55,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
             TypeError: If ``key`` is neither a ``Tag`` nor a ``UUID``.
 
         Note:
-            This method calls the port's ``find_tag`` directly, with no cache, and turns its
+            This method calls the port's ``find_tag_by_id`` directly, with no cache, and turns its
             ``None`` into the error.
         """
         return self._require_stored(tag_id_of(key))
@@ -68,7 +68,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
         return self._optional.repository.count_tags() if self._optional.count_tags else None
 
     def _find(self, tag_id: UUID, /) -> Tag | None:
-        return self._repo.find_tag(tag_id)
+        return self._repo.find_tag_by_id(tag_id)
 
     def get_many(self, tags: TagRef | Collection[TagRef], /, *, strict: bool = False) -> Mapping[UUID, Tag]:
         """Return the tags these name, keyed by identifier.
