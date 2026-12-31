@@ -49,8 +49,8 @@ def _build(service: TaxomeshService) -> _Taxonomy:
 
     on = service.items.create(name="Tango On")
     off = service.items.create(name="Tango Off")
-    service.items.place_in(on.item_id, child.category_id)
-    service.items.place_in(off.item_id, child.category_id)
+    service.items.add_to_category(on.item_id, child.category_id)
+    service.items.add_to_category(off.item_id, child.category_id)
     service.items.update(off.item_id, enabled=False)
 
     return _Taxonomy(

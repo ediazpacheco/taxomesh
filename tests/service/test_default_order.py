@@ -33,10 +33,10 @@ def test_a_parents_children_list_in_the_order_they_were_added(service: TaxomeshS
     assert [node.category.name for node in service.graph()[top].children] == NAMES
 
 
-def test_a_categorys_items_list_in_the_order_they_were_placed(service: TaxomeshService) -> None:
+def test_a_categorys_items_list_in_the_order_they_were_added(service: TaxomeshService) -> None:
     shelf = service.categories.create("Shelf")
     for name in NAMES:
-        service.items.place_in(service.items.create(name), shelf)
+        service.items.add_to_category(service.items.create(name), shelf)
 
     assert [item.name for item in service.items.list(category=shelf)] == NAMES
     assert [item.name for item in service.graph()[shelf].items] == NAMES
@@ -45,7 +45,7 @@ def test_a_categorys_items_list_in_the_order_they_were_placed(service: TaxomeshS
 def test_an_items_relations_list_in_the_order_they_were_made(service: TaxomeshService) -> None:
     source = service.items.create("Source")
     for n, name in enumerate(NAMES):
-        service.items.relate(source, service.items.create(name), "covers" if n % 2 else "quotes")
+        service.items.add_relation(source, service.items.create(name), "covers" if n % 2 else "quotes")
 
     assert [item.name for item in service.items.list_related(source)] == NAMES
     assert [link.sort_index for link in service.items.list_relation_links(source)] == list(range(len(NAMES)))
@@ -54,12 +54,12 @@ def test_an_items_relations_list_in_the_order_they_were_made(service: TaxomeshSe
 def test_a_position_that_is_given_still_wins(service: TaxomeshService) -> None:
     shelf = service.categories.create("Shelf")
     first, second, third = (service.items.create(name) for name in ("first", "second", "third"))
-    service.items.place_in(first, shelf)
-    service.items.place_in(second, shelf)
-    service.items.place_in(third, shelf, sort_index=-1)
+    service.items.add_to_category(first, shelf)
+    service.items.add_to_category(second, shelf)
+    service.items.add_to_category(third, shelf, sort_index=-1)
 
     assert [item.name for item in service.items.list(category=shelf)] == ["third", "first", "second"]
-    assert service.items.place_in(service.items.create("fourth"), shelf).sort_index == 2
+    assert service.items.add_to_category(service.items.create("fourth"), shelf).sort_index == 2
 
 
 def test_after_the_last_is_after_the_largest_position(service: TaxomeshService) -> None:
@@ -78,13 +78,13 @@ def test_after_the_last_is_after_a_negative_largest_position(service: TaxomeshSe
         service.items.create("s"),
     )
     service.categories.add_parent(service.categories.create("far"), top, sort_index=-5)
-    service.items.place_in(service.items.create("far"), shelf, sort_index=-5)
-    service.items.relate(source, service.items.create("far"), "r", sort_index=-5)
+    service.items.add_to_category(service.items.create("far"), shelf, sort_index=-5)
+    service.items.add_relation(source, service.items.create("far"), "r", sort_index=-5)
 
     positions = (
         service.categories.add_parent(service.categories.create("next"), top).sort_index,
-        service.items.place_in(service.items.create("next"), shelf).sort_index,
-        service.items.relate(source, service.items.create("next"), "r").sort_index,
+        service.items.add_to_category(service.items.create("next"), shelf).sort_index,
+        service.items.add_relation(source, service.items.create("next"), "r").sort_index,
     )
 
     assert positions == (-4, -4, -4)
@@ -93,10 +93,10 @@ def test_after_the_last_is_after_a_negative_largest_position(service: TaxomeshSe
 def test_a_link_that_is_stored_keeps_its_position(service: TaxomeshService) -> None:
     shelf = service.categories.create("Shelf")
     first, second = (service.items.create(name) for name in ("first", "second"))
-    service.items.place_in(first, shelf)
-    service.items.place_in(second, shelf)
+    service.items.add_to_category(first, shelf)
+    service.items.add_to_category(second, shelf)
 
-    again = service.items.place_in(first, shelf)
+    again = service.items.add_to_category(first, shelf)
 
     assert again.sort_index == 0
     assert [item.name for item in service.items.list(category=shelf)] == ["first", "second"]
@@ -104,10 +104,10 @@ def test_a_link_that_is_stored_keeps_its_position(service: TaxomeshService) -> N
 
 def test_a_relation_that_is_stored_keeps_its_position_and_takes_its_new_metadata(service: TaxomeshService) -> None:
     source, a, b = (service.items.create(name) for name in ("source", "a", "b"))
-    service.items.relate(source, a, "covers")
-    service.items.relate(source, b, "covers")
+    service.items.add_relation(source, a, "covers")
+    service.items.add_relation(source, b, "covers")
 
-    again = service.items.relate(source, a, "covers", metadata={"year": 1941})
+    again = service.items.add_relation(source, a, "covers", metadata={"year": 1941})
 
     assert (again.sort_index, again.metadata) == (0, {"year": 1941})
     assert [link.metadata for link in service.items.list_relation_links(source)] == [{"year": 1941}, {}]

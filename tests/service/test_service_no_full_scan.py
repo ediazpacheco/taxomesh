@@ -127,8 +127,8 @@ def test_related_items_no_full_scan(spy: RecordingRepository, spy_service: Taxom
     target_b = spy_service.items.create("Target B")
     target_c = spy_service.items.create("Target C")
     spy_service.items.create("Unrelated")
-    spy_service.items.relate(source.item_id, target_b.item_id, "covers")
-    spy_service.items.relate(source.item_id, target_c.item_id, "performed_by")
+    spy_service.items.add_relation(source.item_id, target_b.item_id, "covers")
+    spy_service.items.add_relation(source.item_id, target_c.item_id, "performed_by")
     spy.calls.clear()
 
     result = spy_service.items.get_many_related([source.item_id])
@@ -157,7 +157,7 @@ def test_related_items_disabled_target_filtered_without_a_warning(
     """A disabled target is filtered out, as a listing filters, and nothing is logged."""
     source = spy_service.items.create("Source")
     target = spy_service.items.create("Target")
-    spy_service.items.relate(source.item_id, target.item_id, "covers")
+    spy_service.items.add_relation(source.item_id, target.item_id, "covers")
     spy_service.items.update(target.item_id, enabled=False)
 
     with caplog.at_level(logging.WARNING, logger=SERVICE_LOGGER):
@@ -174,7 +174,7 @@ def test_related_items_disabled_target_returned_unfiltered(
     """``enabled=None`` returns a disabled target: it is stored, so it is no error."""
     source = spy_service.items.create("Source")
     target = spy_service.items.create("Target")
-    spy_service.items.relate(source.item_id, target.item_id, "covers")
+    spy_service.items.add_relation(source.item_id, target.item_id, "covers")
     disabled = spy_service.items.update(target.item_id, enabled=False)
 
     result = spy_service.items.get_many_related([source.item_id], enabled=None)
@@ -198,8 +198,8 @@ def test_related_items_incoming_two_calls_no_full_scan(spy: RecordingRepository,
     src_b = spy_service.items.create("Source B")
     src_c = spy_service.items.create("Source C")
     spy_service.items.create("Unrelated")
-    spy_service.items.relate(src_b.item_id, tgt.item_id, "covers")
-    spy_service.items.relate(src_c.item_id, tgt.item_id, "performed_by")
+    spy_service.items.add_relation(src_b.item_id, tgt.item_id, "covers")
+    spy_service.items.add_relation(src_c.item_id, tgt.item_id, "performed_by")
     spy.calls.clear()
 
     result = spy_service.items.get_many_related([tgt.item_id], direction="incoming")
@@ -224,7 +224,7 @@ def test_related_items_incoming_call_count_constant_in_input_size(
     targets = [spy_service.items.create(f"T{n}") for n in range(5)]
     for t in targets:
         s = spy_service.items.create(f"S-for-{t.name}")
-        spy_service.items.relate(s.item_id, t.item_id, "covers")
+        spy_service.items.add_relation(s.item_id, t.item_id, "covers")
     spy.calls.clear()
 
     spy_service.items.get_many_related([t.item_id for t in targets], direction="incoming")
@@ -238,8 +238,8 @@ def test_related_items_both_two_calls(spy: RecordingRepository, spy_service: Tax
     mid = spy_service.items.create("Mid")
     out_tgt = spy_service.items.create("OutTarget")
     in_src = spy_service.items.create("InSource")
-    spy_service.items.relate(mid.item_id, out_tgt.item_id, "covers")
-    spy_service.items.relate(in_src.item_id, mid.item_id, "covers")
+    spy_service.items.add_relation(mid.item_id, out_tgt.item_id, "covers")
+    spy_service.items.add_relation(in_src.item_id, mid.item_id, "covers")
     spy.calls.clear()
 
     result = spy_service.items.get_many_related([mid.item_id], direction="both")
@@ -260,8 +260,8 @@ def test_related_items_both_call_count_constant_in_input_size(
     for m in mids:
         out_t = spy_service.items.create(f"out-{m.name}")
         in_s = spy_service.items.create(f"in-{m.name}")
-        spy_service.items.relate(m.item_id, out_t.item_id, "covers")
-        spy_service.items.relate(in_s.item_id, m.item_id, "covers")
+        spy_service.items.add_relation(m.item_id, out_t.item_id, "covers")
+        spy_service.items.add_relation(in_s.item_id, m.item_id, "covers")
     spy.calls.clear()
 
     spy_service.items.get_many_related([m.item_id for m in mids], direction="both")
@@ -280,9 +280,9 @@ def test_categories_by_item_uses_item_filter(spy: RecordingRepository, spy_servi
     cat_b = spy_service.categories.create("Cat B")
     item = spy_service.items.create("Item")
     other = spy_service.items.create("Other")
-    spy_service.items.place_in(item.item_id, cat_b.category_id, sort_index=0)
-    spy_service.items.place_in(item.item_id, cat_a.category_id, sort_index=1)
-    spy_service.items.place_in(other.item_id, cat_a.category_id, sort_index=0)
+    spy_service.items.add_to_category(item.item_id, cat_b.category_id, sort_index=0)
+    spy_service.items.add_to_category(item.item_id, cat_a.category_id, sort_index=1)
+    spy_service.items.add_to_category(other.item_id, cat_a.category_id, sort_index=0)
     spy.calls.clear()
 
     result = spy_service.categories.list(item=item.item_id)
@@ -316,7 +316,7 @@ def _uuid(n: int) -> UUID:
 def _seed_tree(spy: RecordingRepository) -> TaxomeshService:
     """Parent category (1) with child (2); items 11/12 in parent, 12/13 in child, 14 outside.
 
-    Item 12 is placed in BOTH categories (dedup case); the service is created
+    Item 12 is in BOTH categories (dedup case); the service is created
     after seeding so no memoized state predates the data.
     """
     spy.save_category(Category(category_id=_uuid(1), name="parent"))
@@ -407,7 +407,7 @@ def test_items_list_in_category_uses_category_filter(spy: RecordingRepository) -
 
 
 def test_items_list_in_category_dangling_link_raises(spy: RecordingRepository) -> None:
-    """A placement naming an absent item makes the non-recursive listing raise the item's not-found."""
+    """A category link naming an absent item makes the non-recursive listing raise the item's not-found."""
     svc = _seed_tree(spy)
     spy.save_item_category_link(ItemCategoryLink(item_id=_uuid(99), category_id=_uuid(1), sort_index=9))
 
@@ -461,7 +461,7 @@ def test_related_items_disabled_source_is_named_in_the_warning(
 
 
 # ---------------------------------------------------------------------------
-# Site 5 — the three placement read paths
+# Site 5 — the three category link read paths
 # ---------------------------------------------------------------------------
 #
 # These assert the *shape* of the calls the service makes: one batch resolve,
@@ -477,7 +477,7 @@ def test_items_list_by_category_resolves_in_one_batch(spy: RecordingRepository, 
     category = spy_service.categories.create("Jazz")
     placed = [spy_service.items.create(f"Album {i}") for i in range(4)]
     for index, item in enumerate(placed):
-        spy_service.items.place_in(item.item_id, category.category_id, sort_index=index)
+        spy_service.items.add_to_category(item.item_id, category.category_id, sort_index=index)
     spy_service.items.create("Elsewhere")
     spy.reset()
 
@@ -500,7 +500,7 @@ def test_items_list_by_category_checks_existence_exactly_once(
     """Listing a category checks that it exists, and that check costs exactly one read."""
     category = spy_service.categories.create("Rock")
     item = spy_service.items.create("Album")
-    spy_service.items.place_in(item.item_id, category.category_id)
+    spy_service.items.add_to_category(item.item_id, category.category_id)
     spy.reset()
 
     spy_service.items.list(category=category.category_id)
@@ -568,7 +568,7 @@ def test_categories_list_by_item_resolves_in_one_batch(spy: RecordingRepository,
     item = spy_service.items.create("Placed")
     categories = [spy_service.categories.create(f"Cat {i}") for i in range(4)]
     for index, category in enumerate(categories):
-        spy_service.items.place_in(item.item_id, category.category_id, sort_index=index)
+        spy_service.items.add_to_category(item.item_id, category.category_id, sort_index=index)
     spy.reset()
 
     result = spy_service.categories.list(item=item.item_id)

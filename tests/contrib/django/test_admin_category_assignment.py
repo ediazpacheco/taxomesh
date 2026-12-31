@@ -2,9 +2,9 @@
 
 The pages are driven through Django's test client, with the URLs of ``_consumer_admin``: a group
 stands for a record of the site, and its primary key is the external id of an item. The item is
-placed in an enabled category and in a disabled one. The field offers the enabled categories only.
+in an enabled category and in a disabled one. The field offers the enabled categories only.
 
-A save is judged by the stored placements, read from the ORM.
+A save is judged by the stored category links, read from the ORM.
 """
 
 from dataclasses import dataclass
@@ -34,9 +34,9 @@ class _Record:
 
     group: Group
     item_id: UUID
-    news: UUID  # enabled; the item is placed in it
-    archive: UUID  # disabled; the item is placed in it
-    sport: UUID  # enabled; the item is not placed in it
+    news: UUID  # enabled; the item is in it
+    archive: UUID  # disabled; the item is in it
+    sport: UUID  # enabled; the item is not in it
 
 
 @pytest.fixture
@@ -47,14 +47,14 @@ def record() -> _Record:
     news = svc.categories.create("News")
     archive = svc.categories.create("Archive")
     sport = svc.categories.create("Sport")
-    svc.items.place_in(item, news)
-    svc.items.place_in(item, archive)
+    svc.items.add_to_category(item, news)
+    svc.items.add_to_category(item, archive)
     svc.categories.update(archive, enabled=False)
     return _Record(group, item.item_id, news.category_id, archive.category_id, sport.category_id)
 
 
-def _placements(record: _Record) -> set[str]:
-    """The names of the categories that the stored placements of the record's item name."""
+def _item_category_links(record: _Record) -> set[str]:
+    """The names of the categories that the stored category links of the record's item name."""
     links = ItemCategoryLinkModel.objects.filter(item_id=record.item_id)
     return set(links.values_list("category__name", flat=True))
 
@@ -113,7 +113,7 @@ class TestTheFieldIsOnThePage:
 
         assert f'name="{CATEGORIES_FIELD}"' in page
 
-    def test_it_selects_the_placements_it_offers(self, admin_client: Client, record: _Record) -> None:
+    def test_it_selects_the_item_category_links_it_offers(self, admin_client: Client, record: _Record) -> None:
         posted = _as_the_page_posts(admin_client, _change_url(record))
 
         assert posted[CATEGORIES_FIELD] == [str(record.news)]
@@ -130,10 +130,10 @@ class TestTheFieldIsOnThePage:
         assert "Categories" not in response.content.decode()
 
 
-class TestASaveChangesThePlacementsTheFieldOffers:
-    """A save changes placements only when the page shows the field, and only in the categories it offers."""
+class TestASaveChangesTheItemCategoryLinksTheFieldOffers:
+    """A save changes category links only when the page shows the field, and only in the categories it offers."""
 
-    def test_a_save_of_the_page_as_it_renders_keeps_every_placement(
+    def test_a_save_of_the_page_as_it_renders_keeps_every_item_category_link(
         self, admin_client: Client, record: _Record
     ) -> None:
         url = _change_url(record)
@@ -141,15 +141,17 @@ class TestASaveChangesThePlacementsTheFieldOffers:
         response = admin_client.post(url, _as_the_page_posts(admin_client, url, name="Article edited"))
 
         assert response.status_code == 302
-        assert _placements(record) == {"News", "Archive"}
+        assert _item_category_links(record) == {"News", "Archive"}
 
-    def test_a_save_that_posts_no_field_keeps_every_placement(self, admin_client: Client, record: _Record) -> None:
+    def test_a_save_that_posts_no_field_keeps_every_item_category_link(
+        self, admin_client: Client, record: _Record
+    ) -> None:
         response = admin_client.post(_change_url(record), {"name": "Article edited"})
 
         assert response.status_code == 302
-        assert _placements(record) == {"News", "Archive"}
+        assert _item_category_links(record) == {"News", "Archive"}
 
-    def test_a_save_places_the_item_in_a_selected_category_and_removes_it_from_another(
+    def test_a_save_adds_the_item_to_a_selected_category_and_removes_it_from_another(
         self, admin_client: Client, record: _Record
     ) -> None:
         url = _change_url(record)
@@ -158,7 +160,7 @@ class TestASaveChangesThePlacementsTheFieldOffers:
         response = admin_client.post(url, posted)
 
         assert response.status_code == 302
-        assert _placements(record) == {"Sport", "Archive"}
+        assert _item_category_links(record) == {"Sport", "Archive"}
 
     def test_a_save_with_no_category_selected_keeps_the_one_the_field_does_not_offer(
         self, admin_client: Client, record: _Record
@@ -169,9 +171,9 @@ class TestASaveChangesThePlacementsTheFieldOffers:
         response = admin_client.post(url, posted)
 
         assert response.status_code == 302
-        assert _placements(record) == {"Archive"}
+        assert _item_category_links(record) == {"Archive"}
 
-    def test_an_admin_whose_fields_leave_it_out_changes_no_placement(
+    def test_an_admin_whose_fields_leave_it_out_changes_no_item_category_link(
         self, admin_client: Client, record: _Record
     ) -> None:
         url = _change_url(record, site="fields_admin")
@@ -183,4 +185,4 @@ class TestASaveChangesThePlacementsTheFieldOffers:
         response = admin_client.post(url, posted)
 
         assert response.status_code == 302
-        assert _placements(record) == {"News", "Archive"}
+        assert _item_category_links(record) == {"News", "Archive"}

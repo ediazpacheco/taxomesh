@@ -46,7 +46,7 @@ def test_the_migrations_create_every_table() -> None:
         "taxomesh_item",
         "taxomesh_tag",
         "taxomesh_category_parent_link",
-        "taxomesh_item_parent_link",
+        "taxomesh_item_category_link",
         "taxomesh_item_tag_link",
         "taxomesh_item_relation_link",
     }

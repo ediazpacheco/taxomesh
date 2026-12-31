@@ -173,7 +173,7 @@ class TestTheEditorReadsNoModelClassName:
     def test_the_item_page_names_its_tag_links(self, admin_client: Client) -> None:
         svc = TaxomeshService(DjangoRepository())
         track = svc.items.create("Track")
-        svc.items.tag(track, svc.tags.create("featured"))
+        svc.items.add_tag(track, svc.tags.create("featured"))
 
         page = admin_client.get(f"/admin/taxomesh_contrib_django/itemmodel/{track.item_id}/change/")
 
@@ -258,7 +258,7 @@ class TestGraphAdminView:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="LinkTestCat")
         item = svc.items.create(name="LinkTestItem")
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
         url = reverse("admin:taxomesh_contrib_django_graph")
         response = admin_client.get(url)
         assert b"<a href=" in response.content
@@ -413,10 +413,10 @@ class TestSlugAdminConfig:
     def test_category_admin_list_filter_includes_has_slug_filter(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin, HasSlugFilter  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryModelAdmin, HasSlugListFilter  # noqa: PLC0415
 
         admin_obj = CategoryModelAdmin(CategoryModel, AdminSite())
-        assert HasSlugFilter in admin_obj.list_filter
+        assert HasSlugListFilter in admin_obj.list_filter
 
     def test_item_admin_fields_includes_slug(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
@@ -437,10 +437,10 @@ class TestSlugAdminConfig:
     def test_item_admin_list_filter_includes_has_slug_filter(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import HasSlugFilter, ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import HasSlugListFilter, ItemModelAdmin  # noqa: PLC0415
 
         admin_obj = ItemModelAdmin(ItemModel, AdminSite())
-        assert HasSlugFilter in admin_obj.list_filter
+        assert HasSlugListFilter in admin_obj.list_filter
 
     @pytest.mark.django_db
     def test_has_slug_filter_yes_returns_only_slugged(self) -> None:
@@ -448,12 +448,12 @@ class TestSlugAdminConfig:
 
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin, HasSlugFilter  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryModelAdmin, HasSlugListFilter  # noqa: PLC0415
 
         CategoryModel.objects.create(name="With Slug", slug="w")
         CategoryModel.objects.create(name="No Slug", slug="")
 
-        f = HasSlugFilter(
+        f = HasSlugListFilter(
             MagicMock(spec=HttpRequest),
             {"has_slug": ["yes"]},
             CategoryModel,
@@ -470,12 +470,12 @@ class TestSlugAdminConfig:
 
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin, HasSlugFilter  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryModelAdmin, HasSlugListFilter  # noqa: PLC0415
 
         CategoryModel.objects.create(name="With Slug", slug="w")
         CategoryModel.objects.create(name="No Slug", slug="")
 
-        f = HasSlugFilter(
+        f = HasSlugListFilter(
             MagicMock(spec=HttpRequest),
             {"has_slug": ["no"]},
             CategoryModel,
@@ -803,9 +803,9 @@ class TestAutocompleteInlines:
         assert ItemTagLinkInline.autocomplete_fields == ["tag"]
 
     def test_outgoing_relation_inline_uses_autocomplete(self) -> None:
-        from taxomesh.contrib.django.admin import OutgoingRelationInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import OutgoingRelationLinkInline  # noqa: PLC0415
 
-        assert OutgoingRelationInline.autocomplete_fields == ["target_item"]
+        assert OutgoingRelationLinkInline.autocomplete_fields == ["target_item"]
 
     @pytest.mark.django_db
     def test_root_exclusion_still_applied(self) -> None:

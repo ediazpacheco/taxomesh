@@ -2,7 +2,7 @@
 
 It has three groups of commands, ``category``, ``item`` and ``tag``, one for each collection of
 the service. Each command is the name of the collection member that it calls, with ``_`` written
-``-``: ``taxomesh item place-in`` calls ``svc.items.place_in``. Each command calls one member. The
+``-``: ``taxomesh item add-to-category`` calls ``svc.items.add_to_category``. Each command calls one member. The
 configuration is ``taxomesh.toml`` in the working directory, or the file that ``--config`` names.
 """
 
@@ -80,7 +80,7 @@ STATE_FILTERS: Final[Mapping[EnabledState, bool | None]] = {
 
 app = typer.Typer(no_args_is_help=True)
 category_app = typer.Typer(no_args_is_help=True, help="Read and change categories, and their parents.")
-item_app = typer.Typer(no_args_is_help=True, help="Read and change items: their placements, tags and relations.")
+item_app = typer.Typer(no_args_is_help=True, help="Read and change items: their category links, tags and relations.")
 tag_app = typer.Typer(no_args_is_help=True, help="Read and change tags.")
 
 app.add_typer(category_app, name="category")
@@ -190,12 +190,12 @@ def main(
 def category_list(
     ctx: typer.Context,
     parent_id: UUID | None = typer.Option(None, "--parent-id", help="Only this parent's children"),
-    item_id: UUID | None = typer.Option(None, "--item-id", help="Only the categories this item is placed in"),
+    item_id: UUID | None = typer.Option(None, "--item-id", help="Only the categories this item is in"),
     state: EnabledState = typer.Option(EnabledState.ENABLED, "--state", help=CATEGORY_STATE_HELP),
     limit: int | None = typer.Option(None, "--limit", help=LIMIT_HELP),
     offset: int = typer.Option(0, "--offset", help=OFFSET_HELP),
 ) -> None:
-    """List categories: every one, the children of a parent, or the categories an item is placed in."""
+    """List categories: every one, the children of a parent, or the categories an item is in."""
     svc = _service(ctx)
     with _cli_errors():
         categories = svc.categories.list(
@@ -382,8 +382,8 @@ def item_delete(
         typer.echo(f"Deleted item {item_id}")
 
 
-@item_app.command("place-in")
-def item_place_in(
+@item_app.command("add-to-category")
+def item_add_to_category(
     ctx: typer.Context,
     item_id: UUID = typer.Argument(..., help="Identifier of the item"),
     category_id: UUID = typer.Option(..., "--category-id", help="Identifier of the category"),
@@ -391,48 +391,48 @@ def item_place_in(
         None, "--sort-index", help="Sort index within the category (by default, after the last item)"
     ),
 ) -> None:
-    """Place an item in a category (idempotent)."""
+    """Add an item to a category (idempotent)."""
     svc = _service(ctx)
     with _cli_errors():
-        link = svc.items.place_in(item_id, category_id, sort_index=sort_index)
-        typer.echo(f"Placed item {link.item_id} in category {link.category_id} at sort index {link.sort_index}")
+        link = svc.items.add_to_category(item_id, category_id, sort_index=sort_index)
+        typer.echo(f"Added item {link.item_id} to category {link.category_id} at sort index {link.sort_index}")
 
 
-@item_app.command("remove-from")
-def item_remove_from(
+@item_app.command("remove-from-category")
+def item_remove_from_category(
     ctx: typer.Context,
     item_id: UUID = typer.Argument(..., help="Identifier of the item"),
     category_id: UUID = typer.Option(..., "--category-id", help="Identifier of the category"),
 ) -> None:
-    """Remove an item from one category. Its other placements stay (idempotent).
+    """Remove an item from one category. Its other category links stay (idempotent).
 
     \f
     Args:
         ctx: Typer context carrying verbose flag and config path.
-        item_id: The item losing a placement.
+        item_id: The item losing a category link.
         category_id: The category to remove it from.
     """
     svc = _service(ctx)
     with _cli_errors():
-        svc.items.remove_from(item_id, category_id)
+        svc.items.remove_from_category(item_id, category_id)
         typer.echo(f"Item {item_id} is not in category {category_id}")
 
 
-@item_app.command("tag")
-def item_tag(
+@item_app.command("add-tag")
+def item_add_tag(
     ctx: typer.Context,
     item_id: UUID = typer.Argument(..., help="Identifier of the item"),
     tag_id: UUID = typer.Option(..., "--tag-id", help="Identifier of the tag"),
 ) -> None:
-    """Tag an item (idempotent)."""
+    """Add a tag to an item (idempotent)."""
     svc = _service(ctx)
     with _cli_errors():
-        svc.items.tag(item_id, tag_id)
+        svc.items.add_tag(item_id, tag_id)
         typer.echo(f"Added tag {tag_id} to item {item_id}")
 
 
-@item_app.command("untag")
-def item_untag(
+@item_app.command("remove-tag")
+def item_remove_tag(
     ctx: typer.Context,
     item_id: UUID = typer.Argument(..., help="Identifier of the item"),
     tag_id: UUID = typer.Option(..., "--tag-id", help="Identifier of the tag"),
@@ -447,7 +447,7 @@ def item_untag(
     """
     svc = _service(ctx)
     with _cli_errors():
-        svc.items.untag(item_id, tag_id)
+        svc.items.remove_tag(item_id, tag_id)
         typer.echo(f"Item {item_id} has no tag {tag_id}")
 
 
@@ -462,8 +462,8 @@ def _parse_metadata(raw: list[str]) -> dict[str, str]:
     return result
 
 
-@item_app.command("relate")
-def item_relate(
+@item_app.command("add-relation")
+def item_add_relation(
     ctx: typer.Context,
     source_item_id: UUID = typer.Argument(..., help="Identifier of the source item"),
     target_item_id: UUID = typer.Argument(..., help="Identifier of the target item"),
@@ -481,12 +481,14 @@ def item_relate(
     svc = _service(ctx)
     meta = _parse_metadata(metadata or [])
     with _cli_errors():
-        link = svc.items.relate(source_item_id, target_item_id, relation_type, sort_index=sort_index, metadata=meta)
+        link = svc.items.add_relation(
+            source_item_id, target_item_id, relation_type, sort_index=sort_index, metadata=meta
+        )
         typer.echo(f"Stored relation: {link.source_item_id} --[{link.relation_type}]--> {link.target_item_id}")
 
 
-@item_app.command("unrelate")
-def item_unrelate(
+@item_app.command("remove-relation")
+def item_remove_relation(
     ctx: typer.Context,
     source_item_id: UUID = typer.Argument(..., help="Identifier of the source item"),
     target_item_id: UUID = typer.Argument(..., help="Identifier of the target item"),
@@ -495,7 +497,7 @@ def item_unrelate(
     """Remove a directed relation between two items (idempotent)."""
     svc = _service(ctx)
     with _cli_errors():
-        svc.items.unrelate(source_item_id, target_item_id, relation_type)
+        svc.items.remove_relation(source_item_id, target_item_id, relation_type)
         typer.echo(f"No relation {source_item_id} --[{relation_type}]--> {target_item_id}")
 
 

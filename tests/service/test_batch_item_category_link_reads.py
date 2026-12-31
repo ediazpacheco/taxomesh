@@ -1,6 +1,6 @@
-"""Behaviour tests for the batched placement read paths.
+"""Behaviour tests for the batched category link read paths.
 
-Resolving placements in one batch rather than one row at a time must be invisible
+Resolving category links in one batch rather than one row at a time must be invisible
 to callers. These tests pin that behaviour: ordering (including the tie-breaks that
 exist because of a stable re-sort), the empty and not-found paths, and the policy
 for a link whose endpoint row is gone.
@@ -26,7 +26,7 @@ from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshItemNotFo
 
 
 class TestItemsListOrdering:
-    """A category's items come back in placement order: by sort index, ties by link order."""
+    """A category's items come back in category link order: by sort index, ties by link order."""
 
     def test_ascending_sort_index(self, service: TaxomeshService) -> None:
         category = service.categories.create("Ordered")
@@ -34,9 +34,9 @@ class TestItemsListOrdering:
         second = service.items.create(name="Second")
         third = service.items.create(name="Third")
         # Placed out of order on purpose — sort_index decides, not insertion.
-        service.items.place_in(third.item_id, category.category_id, sort_index=2)
-        service.items.place_in(first.item_id, category.category_id, sort_index=0)
-        service.items.place_in(second.item_id, category.category_id, sort_index=1)
+        service.items.add_to_category(third.item_id, category.category_id, sort_index=2)
+        service.items.add_to_category(first.item_id, category.category_id, sort_index=0)
+        service.items.add_to_category(second.item_id, category.category_id, sort_index=1)
         service._cache.clear()
 
         result = service.items.list(category=category.category_id)
@@ -48,9 +48,9 @@ class TestItemsListOrdering:
         below = service.items.create(name="Below")
         zero = service.items.create(name="Zero")
         above = service.items.create(name="Above")
-        service.items.place_in(zero.item_id, category.category_id, sort_index=0)
-        service.items.place_in(above.item_id, category.category_id, sort_index=7)
-        service.items.place_in(below.item_id, category.category_id, sort_index=-5)
+        service.items.add_to_category(zero.item_id, category.category_id, sort_index=0)
+        service.items.add_to_category(above.item_id, category.category_id, sort_index=7)
+        service.items.add_to_category(below.item_id, category.category_id, sort_index=-5)
         service._cache.clear()
 
         result = service.items.list(category=category.category_id)
@@ -67,8 +67,8 @@ class TestItemsListOrdering:
         category = service.categories.create("Ties")
         for index in range(5):
             item = service.items.create(name=f"Tied {index}")
-            # Every placement shares a sort_index — order comes entirely from the tie-break.
-            service.items.place_in(item.item_id, category.category_id, sort_index=1)
+            # Every category link shares a sort_index — order comes entirely from the tie-break.
+            service.items.add_to_category(item.item_id, category.category_id, sort_index=1)
         service._cache.clear()
 
         links = sorted(
@@ -79,12 +79,12 @@ class TestItemsListOrdering:
 
         assert [item.item_id for item in result] == [link.item_id for link in links]
 
-    def test_a_placement_with_no_sort_index_goes_after_the_last(self, service: TaxomeshService) -> None:
-        """Placements made without a sort_index take the positions 0, 1, 2, so the list keeps their order."""
+    def test_an_item_category_link_with_no_sort_index_goes_after_the_last(self, service: TaxomeshService) -> None:
+        """Category links made without a sort_index take the positions 0, 1, 2, so the list keeps their order."""
         category = service.categories.create("Defaults")
         for index in range(3):
             item = service.items.create(name=f"Default {index}")
-            service.items.place_in(item.item_id, category.category_id)
+            service.items.add_to_category(item.item_id, category.category_id)
         service._cache.clear()
 
         result = service.items.list(category=category.category_id)
@@ -100,7 +100,7 @@ class TestItemsListOrdering:
 
 
 class TestItemsListEdges:
-    def test_category_with_no_placements_returns_empty(self, service: TaxomeshService) -> None:
+    def test_category_with_no_item_category_links_returns_empty(self, service: TaxomeshService) -> None:
         """A category holding no item lists none."""
         category = service.categories.create("Barren")
         service._cache.clear()
@@ -121,8 +121,8 @@ class TestItemsListEdges:
 # ---------------------------------------------------------------------------
 
 
-class TestDanglingPlacementEndpoint:
-    """A placement naming an item that is not stored raises when a listing meets it.
+class TestDanglingItemCategoryLinkEndpoint:
+    """A category link naming an item that is not stored raises when a listing meets it.
 
     Deletes take their links with them, so such a link comes only from a write straight through
     the port, which the file backends store without checking its ends.
@@ -384,7 +384,7 @@ class TestCategoriesListItemIdFilter:
         categories = [service.categories.create(f"Holder {i}") for i in range(5)]
         by_id = sorted(categories, key=lambda category: str(category.category_id))
         for rank, category in enumerate(reversed(by_id)):
-            service.items.place_in(item.item_id, category.category_id, sort_index=rank)
+            service.items.add_to_category(item.item_id, category.category_id, sort_index=rank)
         service._cache.clear()
 
         raw_links = service.repository.list_item_category_links(item_ids=[item.item_id])
@@ -396,10 +396,10 @@ class TestCategoriesListItemIdFilter:
         assert expected != [link.category_id for link in raw_links]
 
     def test_ties_fall_back_to_the_link_order(self, service: TaxomeshService) -> None:
-        item = service.items.create(name="Tied Placements")
+        item = service.items.create(name="Tied Category links")
         for index in range(4):
             category = service.categories.create(f"Tied Holder {index}")
-            service.items.place_in(item.item_id, category.category_id, sort_index=3)
+            service.items.add_to_category(item.item_id, category.category_id, sort_index=3)
         service._cache.clear()
 
         raw_links = service.repository.list_item_category_links(item_ids=[item.item_id])
@@ -407,7 +407,7 @@ class TestCategoriesListItemIdFilter:
 
         assert [category.category_id for category in result] == [link.category_id for link in raw_links]
 
-    def test_unplaced_item_returns_empty(self, service: TaxomeshService) -> None:
+    def test_an_item_in_no_category_returns_empty(self, service: TaxomeshService) -> None:
         item = service.items.create(name="Homeless")
         service._cache.clear()
 
@@ -421,11 +421,11 @@ class TestCategoriesListItemIdFilter:
             service.categories.list(item=missing)
 
     def test_enabled_filtering(self, service: TaxomeshService) -> None:
-        item = service.items.create(name="Mixed Placements")
+        item = service.items.create(name="Mixed Category links")
         live = service.categories.create("Live Holder")
         dark = service.categories.create("Dark Holder")
-        service.items.place_in(item.item_id, live.category_id, sort_index=0)
-        service.items.place_in(item.item_id, dark.category_id, sort_index=1)
+        service.items.add_to_category(item.item_id, live.category_id, sort_index=0)
+        service.items.add_to_category(item.item_id, dark.category_id, sort_index=1)
         dark_row = service.repository.find_category_by_id(dark.category_id)
         assert dark_row is not None
         service.repository.save_category(dark_row.model_copy(update={"enabled": False}))
@@ -437,7 +437,7 @@ class TestCategoriesListItemIdFilter:
 
     @pytest.mark.parametrize("backend", ["json", "yaml"])
     def test_missing_category_row_raises(self, backend: str, tmp_path: Path) -> None:
-        """A placement naming a category that is not stored raises; it is not skipped."""
+        """A category link naming a category that is not stored raises; it is not skipped."""
         repository = (
             JsonRepository(tmp_path / "dangling.json")
             if backend == "json"

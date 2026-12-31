@@ -52,15 +52,15 @@ def scene() -> Scene:
         svc.categories.add_parent(child, top, sort_index=LIMIT + 2 - n)
     items = [svc.items.create(f"item {n}", external_id=f"i-{n}").item_id for n in range(ITEMS)]
     for n, item in enumerate(items):
-        svc.items.place_in(item, top, sort_index=ITEMS - n)
-        svc.items.place_in(item, children[n % len(children)], sort_index=n)
+        svc.items.add_to_category(item, top, sort_index=ITEMS - n)
+        svc.items.add_to_category(item, children[n % len(children)], sort_index=n)
     svc.items.update(items[3], enabled=False)
     tags = [svc.tags.create(f"tag {n}").tag_id for n in range(3)]
     for n, item in enumerate(items):
-        svc.items.tag(item, tags[n % len(tags)])
+        svc.items.add_tag(item, tags[n % len(tags)])
     for n in range(ITEMS - 1):
-        svc.items.relate(items[n], items[n + 1], "next" if n % 2 else "after", sort_index=ITEMS - n)
-        svc.items.relate(items[n + 1], items[0], "first", sort_index=n)
+        svc.items.add_relation(items[n], items[n + 1], "next" if n % 2 else "after", sort_index=ITEMS - n)
+        svc.items.add_relation(items[n + 1], items[0], "first", sort_index=n)
     return Scene(top, [top, *children], items, tags, [uuid4() for _ in range(LIMIT)])
 
 
@@ -152,7 +152,7 @@ def test_a_category_that_holds_more_items_than_the_limit_lists_them_all_in_order
         lambda r, s: r.list_category_parent_links(category_ids=[s.categories[1]] * (LIMIT + 1)),
         lambda r, s: r.list_item_tag_links(item_ids=[s.items[0]] * (LIMIT + 1)),
     ],
-    ids=["placements", "parent links", "tag links"],
+    ids=["category links", "parent links", "tag links"],
 )
 def test_a_value_repeated_across_the_parts_of_a_read_returns_each_link_once(
     read: Read, scene: Scene, monkeypatch: pytest.MonkeyPatch

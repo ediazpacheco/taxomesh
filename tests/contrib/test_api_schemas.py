@@ -8,10 +8,10 @@ from pydantic import BaseModel, ValidationError
 
 from taxomesh.contrib.api.schemas import (
     AddCategoryParentRequest,
+    AddItemToCategoryRequest,
     CreateCategoryRequest,
     CreateItemRequest,
     CreateTagRequest,
-    PlaceItemRequest,
     SearchCategoriesRequest,
     SearchItemsRequest,
     UpdateCategoryRequest,
@@ -282,13 +282,13 @@ class TestAddCategoryParentRequest:
         assert req.sort_index == 5
 
 
-class TestPlaceItemRequest:
-    """Tests for PlaceItemRequest schema."""
+class TestAddItemToCategoryRequest:
+    """Tests for AddItemToCategoryRequest schema."""
 
     def test_valid(self) -> None:
         """category_id is accepted, and with no sort_index the item goes last: the field is None."""
         uid = UUID("12345678-1234-5678-1234-567812345678")
-        req = PlaceItemRequest(category_id=uid)
+        req = AddItemToCategoryRequest(category_id=uid)
         assert req.category_id == uid
         assert req.sort_index is None
 

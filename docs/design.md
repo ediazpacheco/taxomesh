@@ -94,7 +94,7 @@ A type's name says what kind of thing it is:
 | The collection of one kind of entity | ends in `Collection` | `CategoryCollection` |
 | A storage adapter | ends in `Repository`; an acronym is written as a word | `YamlRepository`, `JsonRepository` |
 | The service | ends in `Service` | `TaxomeshService` |
-| An error | `Taxomesh`, what failed, then `Error` | `TaxomeshCyclicDependencyError` |
+| An error | `Taxomesh`, what failed, then `Error` | `TaxomeshCycleError` |
 | An HTTP request schema | ends in `Request` | `CreateCategoryRequest` |
 | An HTTP handler | `<namespace>_<member>`, after the member it calls | `categories_get_by_slug` |
 
@@ -108,13 +108,41 @@ Two more rules apply to a member's name:
 - `_by_` names the field of the row that a member finds rows by. For a lookup it is a unique key:
   `_by_id`, `_by_slug` or `_by_external_id`. A field that several rows can share, the name, is
   for a listing alone: the port's `list_categories_by_name`. `_by_` never names a filter over a
-  relation: the categories an item is placed in are `categories.list(item=…)`.
+  relation: the categories an item is in are `categories.list(item=…)`.
 - The first word of a name tells what the member returns. `list` returns a sequence. `get`, and the
   port's `find`, return one row or `None`. `get_many`, and the port's `map`, return a mapping.
   `count` returns an `int`. A sequence of rows comes from a `list` member alone, or from `search`:
   the top level is `categories.list_roots()`.
 
-`tests/surface/test_api_law.py` asserts the three rules.
+- A link is added and removed: `add_parent` and `remove_parent`, `add_to_category` and
+  `remove_from_category`, `add_tag` and `remove_tag`, `add_relation` and `remove_relation`. Each
+  `add_` member has its `remove_`. The words after the verb give the direction: the item goes into
+  the category, so the member is `add_to_category`, and the tag goes onto the item, so it is
+  `add_tag`.
+- One concept has one name, in the service, the port, the models, the Django integration, the
+  commands, the HTTP schemas and the docs. An item in a category is an `ItemCategoryLink`, a
+  "category link" in the docs, stored in `taxomesh_item_category_link` and under `item_category_links`.
+  "Parent" is for the parent of a category alone.
+
+`tests/surface/test_api_law.py` asserts the first three rules, and `tests/surface/test_names.py` and
+`tests/surface/test_item_category_link_names.py` the last two.
+
+### Choosing a name
+
+Before a public name is added or changed:
+
+1. Write the call as a sentence, with its arguments. `items.add_to_category(item, category)` reads
+   "add the item to the category". `items.add_category(item, category)` would read "add a category
+   to the item", which is the other direction, so that name is wrong. A name is not right because
+   it has the shape of its neighbors.
+2. Compare it with the name that Python and Django give the same thing: `set.add` and
+   `list.remove`, `QuerySet.order_by`, `SimpleListFilter`.
+3. Prefer the explicit name to the short one: `_in_`, `_to_`, `_from_`, `_by_<field>`.
+   `list_item_ids_in_categories` needs no glossary. A participle such as "placed" or "named" does.
+4. Check the family and the [terminology](../CONTRIBUTING.md#terminology): the concept keeps the
+   name that it already has, everywhere.
+5. A name that fails these steps is renamed in a major release, and the changelog gives the old
+   name and the new one. The cost of the rename to callers is not a reason to keep it.
 
 <a id="the-law-subscript-raises-get-never-does"></a>
 
@@ -137,11 +165,11 @@ an example.
 - `list*` returns a tuple and `get_many*` a new dict, so a name never hides the container type.
   `get_by_<key>` names a unique key and returns the row or `None`.
 - **Filters and options are keyword-only.** A positional parameter is an entity that the member
-  acts on, as in `items.tag(item, tag)`. It can also be a key, the `name` of a new row, a search
+  acts on, as in `items.add_tag(item, tag)`. It can also be a key, the `name` of a new row, a search
   `query` or the type of a relation. `get` takes its default positionally, as `dict.get` does.
 - **The member is on the collection of the entity it changes.** An operation that joins two
   entities is a member of the collection of the entity that it changes, and that entity comes
-  first: `items.tag(item, tag)`.
+  first: `items.add_tag(item, tag)`.
 - `enabled` is one filter with one meaning on every member that takes it as a filter.
   [The enabled filter](python-api.md#the-enabled-filter) says what each value selects and which
   default each member has.
@@ -400,14 +428,14 @@ absence of logic in a handler, or the imports of `contrib/api`.
   it is given. `move` reads the links of the category or parent that it joins, because it stores each
   of them again. `tests/service/test_ordering_reads.py` asserts it, and the ancestors above.
 - **A new link with no position reads one link at most, when the backend can find the last one.**
-  `items.place_in` and `add_parent` read the stored link of the pair or, when there is none, the last
+  `items.add_to_category` and `add_parent` read the stored link of the pair or, when there is none, the last
   one of the category. A write that puts a category at the top level reads the last one there. On a
   backend without `find_last_item_category_link` or `find_last_category_parent_link`, they read the
   links of the category.
-  `tests/service/test_place_last.py` and `tests/contrib/django/test_django_category_writes.py` assert it.
+  `tests/service/test_add_item_last.py` and `tests/contrib/django/test_django_category_writes.py` assert it.
 - **A count lists no row when the backend can count.** `count` and `len()` use `count_items`,
   `count_categories` and `count_tags`. The recursive item count reads the identifiers of the listing, as a
-  recursive page does, because an item placed twice counts once. A `count` whose listing the cache
+  recursive page does, because an item in two of the categories counts once. A `count` whose listing the cache
   holds reads nothing. `tests/service/test_counts.py` asserts it, and
   `tests/contrib/django/test_django_counts.py` asserts one query on Django at any size.
 - **A parent link carries its own order.** A parent link is `(category_id, parent_category_id,
@@ -443,7 +471,7 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | Entity or identifier | `tests/service/test_entity_or_id.py` |
 | One value where a lookup takes several | `tests/service/test_single_values.py` |
 | Idempotent removal, and unstored subjects | `tests/service/test_removal_idempotent.py`, `tests/service/test_unknown_subjects.py` |
-| A listing's wrong address | `tests/service/test_batch_placement_reads.py`, `tests/service/test_unknown_subjects.py` |
+| A listing's wrong address | `tests/service/test_batch_item_category_link_reads.py`, `tests/service/test_unknown_subjects.py` |
 | The root invariant | `tests/service/test_root_invariant.py`, `tests/service/test_root_invisible.py` |
 | The per-service cache | `tests/service/test_service_cache.py`, `tests/utils/test_memoize.py` |
 | A reorder, and an item move, read only the links they order | `tests/service/test_ordering_reads.py` |
@@ -453,7 +481,7 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | A page is a slice of its listing | `tests/service/test_list_pages.py` |
 | A Django read of many rows builds no Django model object | `tests/contrib/django/test_django_row_reads.py` |
 | A Django page builds only its rows | `tests/contrib/django/test_django_page_queries.py` |
-| A placement with no position gives the same position on every backend, and on Django costs the same in a category of any size | `tests/service/test_place_last.py`, `tests/contrib/django/test_django_place_last.py` |
+| A category link with no position gives the same position on every backend, and on Django costs the same in a category of any size | `tests/service/test_add_item_last.py`, `tests/contrib/django/test_django_add_item_last.py` |
 | An index that serves an ordered listing ends in its identifier | `tests/contrib/django/test_django_ordering_indexes.py` |
 | `strict` raises for a key that the answer leaves out | `tests/service/test_strict.py`, `tests/surface/test_api_law.py` |
 | Cascades on delete | `tests/service/test_delete_cascade.py` |

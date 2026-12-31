@@ -54,7 +54,7 @@ def _store(svc: TaxomeshService) -> Store:
     category_a = svc.categories.create("Category a", external_id="a")
     category_c = svc.categories.update(svc.categories.create("Category c", external_id="c"), enabled=False)
     jazz = svc.categories.create("Jazz")
-    svc.items.place_in(item_a, jazz)
+    svc.items.add_to_category(item_a, jazz)
     live = svc.tags.create("live")
     gone = svc.tags.create("gone")
     del svc.tags[gone]

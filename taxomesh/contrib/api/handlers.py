@@ -13,12 +13,12 @@ returns ``None`` on a miss. The consuming application turns that ``None`` into i
 
 Every handler takes its arguments in the same way. ``service`` and the **subject** of the
 operation are the only positional parameters, and every other parameter is keyword-only. So two
-identifiers of the same type cannot change places without an error. ``items_tag(service, item_id,
+identifiers of the same type cannot change places without an error. ``items_add_tag(service, item_id,
 tag_id=...)`` fails the type check with its arguments in the other order. Two bare ``UUID``
 positionals would pass it.
 
 The subject is an entity of the collection that has the member: the item comes first in
-``items_tag``, as in ``service.items.tag``. HTTP names an entity by its identifier, so the
+``items_add_tag``, as in ``service.items.add_tag``. HTTP names an entity by its identifier, so the
 parameters keep their ``_id`` names. The handler passes each one to the member's parameter that the
 noun names.
 
@@ -37,10 +37,10 @@ from uuid import UUID
 from taxomesh.application.service import TaxomeshService
 from taxomesh.contrib.api.schemas import (
     AddCategoryParentRequest,
+    AddItemToCategoryRequest,
     CreateCategoryRequest,
     CreateItemRequest,
     CreateTagRequest,
-    PlaceItemRequest,
     SearchCategoriesRequest,
     SearchItemsRequest,
     UpdateCategoryRequest,
@@ -65,13 +65,13 @@ def categories_list(  # noqa: PLR0913
     limit: int | None = None,
     offset: int = 0,
 ) -> Sequence[Category]:
-    """List categories: every one, or the children of a parent, or those that an item is placed in.
+    """List categories: every one, or the children of a parent, or those that an item is in.
 
     Args:
         service: The service to call.
         parent_id: When given, only the children of this parent, ordered by their ``sort_index``.
-        item_id: When given, only the categories that this item is placed in, ordered by the
-            ``sort_index`` of each placement.
+        item_id: When given, only the categories that this item is in, ordered by the
+            ``sort_index`` of each category link.
         enabled: ``True`` (the default) returns only the enabled categories, ``False`` only the
             disabled ones, and ``None`` all of them.
         limit: The most categories that the page holds. ``None`` (the default) is no limit.
@@ -235,7 +235,7 @@ def categories_add_parent(
 
     Raises:
         TaxomeshCategoryNotFoundError: If either category is not stored.
-        TaxomeshCyclicDependencyError: If the parent link would make a cycle.
+        TaxomeshCycleError: If the parent link would make a cycle.
     """
     return service.categories.add_parent(
         category=category_id,
@@ -300,9 +300,9 @@ def items_list(  # noqa: PLR0913
 
     Args:
         service: The service to call.
-        category_id: When given, only the items placed in this category, ordered by the
-            ``sort_index`` of each placement.
-        recursive: With ``category_id``, also the items placed in the descendants of the category.
+        category_id: When given, only the items in this category, ordered by the
+            ``sort_index`` of each category link.
+        recursive: With ``category_id``, also the items in the descendants of the category.
             Without ``category_id``, it has no effect.
         tag_id: When given, only the items that have this tag, ordered by name. With
             ``category_id``, the items of the category that have the tag, in the order of the
@@ -432,13 +432,13 @@ def items_delete(service: TaxomeshService, item_id: UUID) -> None:
     service.items.delete(item_id)
 
 
-def items_place_in(
+def items_add_to_category(
     service: TaxomeshService,
     item_id: UUID,
     *,
-    body: PlaceItemRequest,
+    body: AddItemToCategoryRequest,
 ) -> ItemCategoryLink:
-    """Place an item in a category.
+    """Add an item to a category.
 
     Args:
         service: The service to call.
@@ -446,21 +446,21 @@ def items_place_in(
         body: The validated request, with ``category_id`` and ``sort_index``.
 
     Returns:
-        The placement.
+        The category link.
 
     Raises:
         TaxomeshItemNotFoundError: If the item is not stored.
         TaxomeshCategoryNotFoundError: If the category is not stored.
     """
-    return service.items.place_in(
+    return service.items.add_to_category(
         item=item_id,
         category=body.category_id,
         sort_index=body.sort_index,
     )
 
 
-def items_remove_from(service: TaxomeshService, item_id: UUID, *, category_id: UUID) -> None:
-    """Remove an item from one category. Removing a placement that it does not have does nothing.
+def items_remove_from_category(service: TaxomeshService, item_id: UUID, *, category_id: UUID) -> None:
+    """Remove an item from one category. Removing a category link that it does not have does nothing.
 
     Args:
         service: The service to call.
@@ -471,10 +471,10 @@ def items_remove_from(service: TaxomeshService, item_id: UUID, *, category_id: U
         TaxomeshItemNotFoundError: If the item is not stored.
         TaxomeshCategoryNotFoundError: If the category is not stored.
     """
-    service.items.remove_from(item=item_id, category=category_id)
+    service.items.remove_from_category(item=item_id, category=category_id)
 
 
-def items_tag(service: TaxomeshService, item_id: UUID, *, tag_id: UUID) -> ItemTagLink:
+def items_add_tag(service: TaxomeshService, item_id: UUID, *, tag_id: UUID) -> ItemTagLink:
     """Tag an item. Tagging it again with the same tag changes nothing.
 
     Args:
@@ -489,10 +489,10 @@ def items_tag(service: TaxomeshService, item_id: UUID, *, tag_id: UUID) -> ItemT
         TaxomeshTagNotFoundError: If the tag is not stored.
         TaxomeshItemNotFoundError: If the item is not stored.
     """
-    return service.items.tag(item=item_id, tag=tag_id)
+    return service.items.add_tag(item=item_id, tag=tag_id)
 
 
-def items_untag(service: TaxomeshService, item_id: UUID, *, tag_id: UUID) -> None:
+def items_remove_tag(service: TaxomeshService, item_id: UUID, *, tag_id: UUID) -> None:
     """Remove a tag from an item. Removing a tag that it does not have does nothing.
 
     Args:
@@ -504,7 +504,7 @@ def items_untag(service: TaxomeshService, item_id: UUID, *, tag_id: UUID) -> Non
         TaxomeshTagNotFoundError: If the tag is not stored.
         TaxomeshItemNotFoundError: If the item is not stored.
     """
-    service.items.untag(item=item_id, tag=tag_id)
+    service.items.remove_tag(item=item_id, tag=tag_id)
 
 
 def items_search(service: TaxomeshService, *, params: SearchItemsRequest) -> Sequence[Item]:

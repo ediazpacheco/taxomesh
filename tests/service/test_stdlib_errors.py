@@ -29,7 +29,7 @@ from taxomesh.domain.constants import (
     MAX_TAG_NAME_LENGTH,
     RELATION_TYPE_MAX_LENGTH,
 )
-from taxomesh.exceptions import TaxomeshError, TaxomeshRelationError, TaxomeshValidationError
+from taxomesh.exceptions import TaxomeshError, TaxomeshInvalidRelationError, TaxomeshValidationError
 
 type Select = Callable[[TaxomeshService], EntityCollectionBase[object, UUID]]
 
@@ -140,7 +140,7 @@ REFUSALS: list[RefusalCase] = [
     ),
     RefusalCase(
         "relation type too long",
-        lambda svc: svc.items.relate(_item(svc, "A"), _item(svc, "B"), "t" * (RELATION_TYPE_MAX_LENGTH + 1)),
+        lambda svc: svc.items.add_relation(_item(svc, "A"), _item(svc, "B"), "t" * (RELATION_TYPE_MAX_LENGTH + 1)),
         "relation_type",
     ),
     RefusalCase("category search limit 0", lambda svc: svc.categories.search("x", limit=0), None),
@@ -151,7 +151,7 @@ REFUSALS: list[RefusalCase] = [
         None,
     ),
     RefusalCase(
-        "item reorder with an item placed elsewhere",
+        "item reorder with an item of another category",
         lambda svc: svc.items.reorder(_category(svc), [uuid4()]),
         None,
     ),
@@ -161,8 +161,8 @@ REFUSALS: list[RefusalCase] = [
         "sort_index",
     ),
     RefusalCase(
-        "place_in with a sort index that is no number",
-        lambda svc: svc.items.place_in(_item(svc), _category(svc), sort_index=untyped("ten")),
+        "add_to_category with a sort index that is no number",
+        lambda svc: svc.items.add_to_category(_item(svc), _category(svc), sort_index=untyped("ten")),
         "sort_index",
     ),
     RefusalCase(
@@ -219,13 +219,13 @@ class TestARelationKeepsItsOwnError:
 
     def test_a_self_relation(self, service: TaxomeshService) -> None:
         item_id = _item(service)
-        with pytest.raises(TaxomeshRelationError, match="An item cannot be related to itself") as caught:
-            service.items.relate(item_id, item_id, "loop")
+        with pytest.raises(TaxomeshInvalidRelationError, match="An item cannot be related to itself") as caught:
+            service.items.add_relation(item_id, item_id, "loop")
         assert isinstance(caught.value.__cause__, ValidationError)
 
     def test_a_blank_relation_type(self, service: TaxomeshService) -> None:
-        with pytest.raises(TaxomeshRelationError, match="empty") as caught:
-            service.items.relate(_item(service, "A"), _item(service, "B"), "   ")
+        with pytest.raises(TaxomeshInvalidRelationError, match="empty") as caught:
+            service.items.add_relation(_item(service, "A"), _item(service, "B"), "   ")
         assert isinstance(caught.value.__cause__, ValidationError)
 
 
@@ -233,10 +233,10 @@ def _pair(svc: TaxomeshService) -> tuple[UUID, UUID]:
     return _item(svc, "A"), _item(svc, "B")
 
 
-def _reorder_placed(svc: TaxomeshService, order: Callable[[UUID], object]) -> None:
-    """Reorder the one item placed in a category, passing the order ``order`` builds from it."""
+def _reorder_items_in_category(svc: TaxomeshService, order: Callable[[UUID], object]) -> None:
+    """Reorder the one item in a category, passing the order ``order`` builds from it."""
     category, item = _category(svc), _item(svc)
-    svc.items.place_in(item, category)
+    svc.items.add_to_category(item, category)
     svc.items.reorder(category, untyped(order(item)))
 
 
@@ -334,11 +334,15 @@ WRONG_TYPES: list[WrongTypeCase] = [
     WrongTypeCase(
         "category reorder, an iterator", lambda svc: svc.categories.reorder(None, untyped(iter([_category(svc)])))
     ),
-    WrongTypeCase("item reorder, a set", lambda svc: _reorder_placed(svc, lambda item: {item})),
-    WrongTypeCase("item reorder, a dict", lambda svc: _reorder_placed(svc, lambda item: {item: 0})),
+    WrongTypeCase("item reorder, a set", lambda svc: _reorder_items_in_category(svc, lambda item: {item})),
+    WrongTypeCase("item reorder, a dict", lambda svc: _reorder_items_in_category(svc, lambda item: {item: 0})),
     # A relation type is text, and so is each of the relation types a read filters by.
-    WrongTypeCase("relate, a relation type that is no str", lambda svc: svc.items.relate(*_pair(svc), untyped(5))),
-    WrongTypeCase("unrelate, a None relation type", lambda svc: svc.items.unrelate(*_pair(svc), untyped(None))),
+    WrongTypeCase(
+        "add_relation, a relation type that is no str", lambda svc: svc.items.add_relation(*_pair(svc), untyped(5))
+    ),
+    WrongTypeCase(
+        "remove_relation, a None relation type", lambda svc: svc.items.remove_relation(*_pair(svc), untyped(None))
+    ),
     WrongTypeCase(
         "list_relation_links, a relation type that is no str",
         lambda svc: svc.items.list_relation_links(_item(svc), relation_types=untyped([5])),

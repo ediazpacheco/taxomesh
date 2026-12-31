@@ -60,7 +60,7 @@ class TestGraphToDictRootWithItems:
         """items list contains dicts equal to item.model_dump()."""
         cat = service.categories.create(name="Jazz")
         item = service.items.create(name="Kind of Blue")
-        service.items.place_in(item.item_id, cat.category_id)
+        service.items.add_to_category(item.item_id, cat.category_id)
         graph = service.graph()
         result = graph_to_dict(graph)
         node = result["roots"][0]
@@ -134,7 +134,7 @@ class TestGraphToDictItemsAndChildren:
         child = service.categories.create(name="Physics")
         service.categories.add_parent(child.category_id, parent.category_id)
         item = service.items.create(name="Principia")
-        service.items.place_in(item.item_id, parent.category_id)
+        service.items.add_to_category(item.item_id, parent.category_id)
         graph = service.graph()
         result = graph_to_dict(graph)
         root_node = result["roots"][0]
@@ -158,7 +158,7 @@ class TestGraphToDictJsonSerializable:
         child = service.categories.create(name="Ancient")
         service.categories.add_parent(child.category_id, cat.category_id)
         item = service.items.create(name="Sapiens")
-        service.items.place_in(item.item_id, cat.category_id)
+        service.items.add_to_category(item.item_id, cat.category_id)
         result = graph_to_dict(service.graph())
         json.dumps(result)  # must not raise
 

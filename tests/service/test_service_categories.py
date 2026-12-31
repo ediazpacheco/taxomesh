@@ -7,7 +7,7 @@ import pytest
 
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
-from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshCyclicDependencyError, TaxomeshReservedNameError
+from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshCycleError, TaxomeshReservedNameError
 
 
 def test_categories_create_returns_category_with_id(service: TaxomeshService) -> None:
@@ -74,7 +74,7 @@ def test_categories_add_parent_returns_link(service: TaxomeshService) -> None:
 
 
 def test_categories_add_parent_cyclic_raises(service: TaxomeshService) -> None:
-    """A → B → A must raise TaxomeshCyclicDependencyError."""
+    """A → B → A must raise TaxomeshCycleError."""
     cat_a = service.categories.create(name="A")
     cat_b = service.categories.create(name="B")
     service.categories.add_parent(cat_a.category_id, cat_b.category_id)  # A → B (valid)
@@ -82,7 +82,7 @@ def test_categories_add_parent_cyclic_raises(service: TaxomeshService) -> None:
         f"Category 'B' ({cat_b.category_id}) cannot have the parent 'A' ({cat_a.category_id}): "
         "the parent link makes a cycle"
     )
-    with pytest.raises(TaxomeshCyclicDependencyError, match=re.escape(message)):
+    with pytest.raises(TaxomeshCycleError, match=re.escape(message)):
         service.categories.add_parent(cat_b.category_id, cat_a.category_id)  # B → A → cycle!
 
 
@@ -94,14 +94,14 @@ def test_a_move_that_makes_a_cycle_names_both_categories(service: TaxomeshServic
         f"Category 'Music' ({music.category_id}) cannot have the parent 'Jazz' ({jazz.category_id}): "
         "the parent link makes a cycle"
     )
-    with pytest.raises(TaxomeshCyclicDependencyError, match=re.escape(message)):
+    with pytest.raises(TaxomeshCycleError, match=re.escape(message)):
         service.categories.move(music, from_parent=None, to_parent=jazz)
 
 
 def test_categories_add_parent_self_loop_raises(service: TaxomeshService) -> None:
     """A → A is an immediate cycle."""
     cat_a = service.categories.create(name="A")
-    with pytest.raises(TaxomeshCyclicDependencyError):
+    with pytest.raises(TaxomeshCycleError):
         service.categories.add_parent(cat_a.category_id, cat_a.category_id)
 
 
@@ -112,7 +112,7 @@ def test_categories_add_parent_longer_cycle_raises(service: TaxomeshService) -> 
     cat_c = service.categories.create(name="C")
     service.categories.add_parent(cat_a.category_id, cat_b.category_id)  # A → B
     service.categories.add_parent(cat_b.category_id, cat_c.category_id)  # B → C
-    with pytest.raises(TaxomeshCyclicDependencyError):
+    with pytest.raises(TaxomeshCycleError):
         service.categories.add_parent(cat_c.category_id, cat_a.category_id)  # C → A → cycle!
 
 

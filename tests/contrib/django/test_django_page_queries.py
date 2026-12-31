@@ -49,13 +49,13 @@ class Corpus:
 
     service: TaxomeshService
     holder: UUID
-    """A category with ``size`` items placed in it."""
+    """A category with ``size`` items in it."""
     tag: UUID
     """A tag on every second item of ``holder``."""
     parent: UUID
     """A category with ``size`` children."""
     probe: UUID
-    """An item placed in ``size`` categories."""
+    """An item in ``size`` categories."""
     size: int
 
 
@@ -235,7 +235,7 @@ def test_a_category_named_like_the_root_that_has_a_parent_is_in_every_page() -> 
     for n in range(3):
         child = service.categories.create(f"Child {n}")
         service.categories.add_parent(child, parent, sort_index=n)
-        service.items.place_in(item, child, sort_index=n)
+        service.items.add_to_category(item, child, sort_index=n)
     namesake = CategoryModel.objects.create(name=ROOT_CATEGORY_NAME)
     CategoryParentLinkModel.objects.create(category=namesake, parent_category_id=parent.category_id, sort_index=1)
     ItemCategoryLinkModel.objects.create(item_id=item.item_id, category=namesake, sort_index=1)
@@ -376,7 +376,7 @@ def subtree(request: pytest.FixtureRequest) -> Subtree:
         [
             ItemCategoryLinkModel(item=item, category_id=children[(n + extra) % 4].category_id, sort_index=n // 2)
             for n, item in enumerate(items)
-            for extra in range(1 + (n % 5 == 0))  # every fifth item is placed twice
+            for extra in range(1 + (n % 5 == 0))  # every fifth item is in two categories
         ]
     )
     return Subtree(service=service, top=top.category_id, size=size)
@@ -412,7 +412,7 @@ def test_a_later_recursive_page_makes_one_query(subtree: Subtree) -> None:
     assert len(queries.captured_queries) == 1
 
 
-def test_the_placed_identifiers_build_no_row(subtree: Subtree) -> None:
+def test_the_item_ids_in_categories_build_no_row(subtree: Subtree) -> None:
     children = [category.category_id for category in subtree.service.categories.list(parent=subtree.top)]
 
     with rows_built() as built, CaptureQueriesContext(connection) as queries:
@@ -423,7 +423,9 @@ def test_the_placed_identifiers_build_no_row(subtree: Subtree) -> None:
     assert not built
 
 
-def test_the_placed_identifiers_keep_their_order_when_the_categories_need_several_queries(subtree: Subtree) -> None:
+def test_the_item_ids_in_categories_keep_their_order_when_the_categories_need_several_queries(
+    subtree: Subtree,
+) -> None:
     children = [category.category_id for category in subtree.service.categories.list(parent=subtree.top)]
     repository = DjangoRepository()
     expected = repository.list_item_ids_in_categories(children)

@@ -1,7 +1,7 @@
 [project]
 name = "taxomesh"
 version = "1.2.0"
-description = "Multi-parent category graphs for Python with dict-like collections, ordered item placements, and typed relations."
+description = "Multi-parent category graphs for Python with dict-like collections, ordered items per category, and typed relations."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

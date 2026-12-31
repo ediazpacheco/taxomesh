@@ -82,12 +82,12 @@ def stored() -> None:
     service.items.create("No external id")
     tag = service.tags.create("Live", metadata=METADATA)
     for n, (category, item) in enumerate(zip(categories, items, strict=True)):
-        service.items.place_in(item, category, sort_index=SIZE - n)
-        service.items.place_in(item, categories[0], sort_index=SIZE - n)
-        service.items.tag(item, tag)
+        service.items.add_to_category(item, category, sort_index=SIZE - n)
+        service.items.add_to_category(item, categories[0], sort_index=SIZE - n)
+        service.items.add_tag(item, tag)
         if n:
             service.categories.add_parent(category, categories[0], sort_index=SIZE - n)
-            service.items.relate(items[0], item, "covers", sort_index=SIZE - n, metadata=METADATA)
+            service.items.add_relation(items[0], item, "covers", sort_index=SIZE - n, metadata=METADATA)
     service.items.update(items[0], name="Item renamed")
     service.items.update(items[1], enabled=False)
     service.categories.update(categories[1], enabled=False)
@@ -115,7 +115,7 @@ def by_key[R: ModelBase](answer: Mapping[UUID, R] | Mapping[str, R], key: str) -
 CATEGORIES = CategoryModel.objects.order_by("name", "category_id")
 ITEMS = ItemModel.objects.order_by("name", "item_id")
 PARENT_LINKS = CategoryParentLinkModel.objects.order_by("parent_category_id", "sort_index", "category_id")
-PLACEMENTS = ItemCategoryLinkModel.objects.order_by("category_id", "sort_index", "item_id")
+ITEM_CATEGORY_LINKS = ItemCategoryLinkModel.objects.order_by("category_id", "sort_index", "item_id")
 RELATIONS = ItemRelationLinkModel.objects.order_by("source_item_id", "relation_type", "sort_index", "target_item_id")
 
 # Each read, the type of its rows, and the query that gives the same rows as model objects.
@@ -149,7 +149,7 @@ READS: dict[str, tuple[Read, type[ModelBase], "models.QuerySet[models.Model]"]] 
     "list_tags": (lambda r: r.list_tags(), Tag, TagModel.objects.all()),
     "map_tags_by_id": (lambda r: by_key(r.map_tags_by_id(ids(TagModel)), "tag_id"), Tag, TagModel.objects.all()),
     "list_category_parent_links": (lambda r: r.list_category_parent_links(), CategoryParentLink, PARENT_LINKS),
-    "list_item_category_links": (lambda r: r.list_item_category_links(), ItemCategoryLink, PLACEMENTS),
+    "list_item_category_links": (lambda r: r.list_item_category_links(), ItemCategoryLink, ITEM_CATEGORY_LINKS),
     "list_item_relation_links": (
         lambda r: r.list_item_relation_links(ids(ItemModel)),
         ItemRelationLink,

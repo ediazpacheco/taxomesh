@@ -23,10 +23,10 @@ from taxomesh.application.collections.items import ItemCollection
 from taxomesh.application.collections.tags import TagCollection
 from taxomesh.contrib.api.schemas import (
     AddCategoryParentRequest,
+    AddItemToCategoryRequest,
     CreateCategoryRequest,
     CreateItemRequest,
     CreateTagRequest,
-    PlaceItemRequest,
     SearchCategoriesRequest,
     SearchItemsRequest,
     UpdateCategoryRequest,
@@ -42,7 +42,7 @@ SCHEMA_MEMBERS: list[tuple[type[BaseModel], Callable[..., object], str | None]] 
     (SearchCategoriesRequest, CategoryCollection.search, None),
     (CreateItemRequest, ItemCollection.create, None),
     (UpdateItemRequest, ItemCollection.update, "item"),
-    (PlaceItemRequest, ItemCollection.place_in, "item"),
+    (AddItemToCategoryRequest, ItemCollection.add_to_category, "item"),
     (SearchItemsRequest, ItemCollection.search, None),
     (CreateTagRequest, TagCollection.create, None),
     (UpdateTagRequest, TagCollection.update, "tag"),

@@ -6,7 +6,7 @@ top-level category, or a relation query per item plus one lookup per relation, w
 cost grow with the page, and no other test would notice: every other test asserts what renders,
 never what it cost.
 
-Nothing else gates the admin's query count. ``test_django_placement_queries.py`` gates three
+Nothing else gates the admin's query count. ``test_django_item_category_link_queries.py`` gates three
 *service* methods against its own corpus and cannot see this file's subject.
 
 The views are called through ``RequestFactory`` rather than ``admin_client`` deliberately:
@@ -85,12 +85,12 @@ def corpus(request: pytest.FixtureRequest) -> Corpus:
     for i in range(size):
         item = service.items.create(name=f"item-{size}-{i}")
         item_names.append(item.name)
-        service.items.place_in(item.item_id, holder_id, sort_index=i)
+        service.items.add_to_category(item.item_id, holder_id, sort_index=i)
         # Distinct targets per item: shared ones would be served from the per-item cache and
         # would hide a per-relation resolution behind it.
         for t in range(2):
             target = service.items.create(name=f"target-{size}-{i}-{t}")
-            service.items.relate(item.item_id, target.item_id, "covers")
+            service.items.add_relation(item.item_id, target.item_id, "covers")
 
     return Corpus(
         holder_id=holder_id,

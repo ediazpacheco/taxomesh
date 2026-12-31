@@ -276,9 +276,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         return self._repo.list_category_parent_links()
 
     def delete(self, key: CategoryRef, /) -> None:
-        """Delete a category, with its links to its parents and its children and its placements.
+        """Delete a category, with its links to its parents and its children and its category links.
 
-        The method does not delete the items that were placed in it, or the categories under it. A
+        The method does not delete the items that were in it, or the categories under it. A
         child left with no other parent moves to the top level, after its last category, in the
         same ``atomic()`` block.
 
@@ -461,8 +461,8 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             parent: When given, this parent's children, ordered by sort index. The category or
                 its identifier. ``None`` (the default) is no filter, not the top level, which
                 :meth:`list_roots` lists.
-            item: When given, the categories this item is placed in, ordered by the sort index
-                of each placement. The item or its identifier.
+            item: When given, the categories this item is in, ordered by the sort index
+                of each category link. The item or its identifier.
             external_ids: When given, the categories of these external ids, in this order: a
                 sequence, such as a ``list``, a ``tuple`` or a ``range``. Each element is converted
                 as a write converts it, so ``42`` and ``"42"`` are one key, which keeps the place of
@@ -494,7 +494,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
                 ``parent`` or ``item``, naming the first of them.
             TaxomeshCategoryNotFoundError: If ``parent`` is given and names a category that is not
                 stored, or the implicit root, even for a page past the end. Also if a parent link or
-                a placement names a category that is not stored, as when another writer deletes it
+                a category link names a category that is not stored, as when another writer deletes it
                 during the call. Also when ``strict`` is true and the listing leaves out a key of
                 ``external_ids``.
             TaxomeshItemNotFoundError: If ``item`` is given and names an item that is not stored,
@@ -681,13 +681,13 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             # The links of one item come ordered by category_id. This STABLE sort by sort_index
             # gives the order that callers see: sort_index, then category_id. Without it, the
             # order of the ties would change, and no error would show it.
-            placements = sorted(
+            item_category_links = sorted(
                 self._repo.list_item_category_links(item_ids=[item_id]), key=lambda lnk: lnk.sort_index
             )
-            # Stored data can place an item in the implicit root, and that placement is not a
-            # category that the caller placed it in. It is left out before the rows are read, so
+            # Stored data can hold an item in the implicit root, and that category link is not a
+            # category that the caller added it to. It is left out before the rows are read, so
             # it is not primed either.
-            ordered_ids = [lnk.category_id for lnk in placements if not self._is_root(lnk.category_id)]
+            ordered_ids = [lnk.category_id for lnk in item_category_links if not self._is_root(lnk.category_id)]
         elif parent_id is not None:
             self[parent_id]
             ordered_ids = self._child_ids(parent_id)
@@ -1012,7 +1012,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             TaxomeshCategoryNotFoundError: If either category is not stored, or if either
                 identifier is that of the implicit root. Every member treats its identifier as that
                 of a category that is not stored.
-            TaxomeshCyclicDependencyError: If the link would make a cycle. A category given as its
+            TaxomeshCycleError: If the link would make a cycle. A category given as its
                 own parent is one, and the method refuses it before it looks up either identifier.
             TaxomeshValidationError: If ``sort_index`` is a value the link refuses, such as text
                 that is not a number.
@@ -1096,7 +1096,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         Raises:
             TaxomeshCategoryNotFoundError: If the category, a given parent or a given ``before`` is
                 not stored, or is the implicit root.
-            TaxomeshCyclicDependencyError: If ``to_parent`` is the category or one of its
+            TaxomeshCycleError: If ``to_parent`` is the category or one of its
                 descendants.
             TaxomeshValidationError: If ``to_parent`` is ``None`` and the category keeps another
                 parent: a category with a parent is not at the top level. Also if ``before`` is the

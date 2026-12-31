@@ -142,7 +142,7 @@ def _leaf_commands(group: click.Group, path: tuple[str, ...]) -> Iterator[tuple[
 
 
 def cli_command_paths() -> list[tuple[str, ...]]:
-    """Every command of the application, as the words that name it: ``("item", "place-in")``."""
+    """Every command of the application, as the words that name it: ``("item", "add-to-category")``."""
     return [path for path, _ in _leaf_commands(cli_root(), ())]
 
 

@@ -1,10 +1,10 @@
-"""Multi-parent category graphs for Python with dict-like collections, ordered item placements, and typed relations.
+"""Multi-parent category graphs for Python with dict-like collections, ordered items per category, and typed relations.
 
 taxomesh gives a multi-parent category graph a Python stdlib-style interface: categories, items and
 tags take subscript, get, in, len and del as a dict does. The graph is stored in a YAML file, a JSON
 file, the Django ORM or a backend of your own.
 
-You place items in categories, tag them, and relate them to other items. A category has its own sort
+You add items to categories, and add tags and relations to them. A category has its own sort
 index under each parent, and an item under each category. A storage backend of your own implements
 ``TaxomeshRepositoryBase``. It may also implement any of the optional members that
 ``TaxomeshOptionalRepositoryBase`` declares, such as a page read or a count in storage.
@@ -31,13 +31,13 @@ from taxomesh.domain.types import UNSET, Direction, ExternalId, UnsetType
 from taxomesh.exceptions import (
     TaxomeshCategoryNotFoundError,
     TaxomeshConfigError,
-    TaxomeshCyclicDependencyError,
+    TaxomeshCycleError,
     TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
     TaxomeshError,
+    TaxomeshInvalidRelationError,
     TaxomeshItemNotFoundError,
     TaxomeshNotFoundError,
-    TaxomeshRelationError,
     TaxomeshRepositoryError,
     TaxomeshReservedNameError,
     TaxomeshTagNotFoundError,
@@ -62,10 +62,10 @@ __all__ = [
     "TaxomeshItemNotFoundError",
     "TaxomeshTagNotFoundError",
     "TaxomeshValidationError",
-    "TaxomeshCyclicDependencyError",
+    "TaxomeshCycleError",
     "TaxomeshDuplicateSlugError",
     "TaxomeshDuplicateExternalIdError",
-    "TaxomeshRelationError",
+    "TaxomeshInvalidRelationError",
     "TaxomeshRepositoryError",
     "TaxomeshConfigError",
     "TaxomeshReservedNameError",

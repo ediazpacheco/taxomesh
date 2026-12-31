@@ -44,7 +44,7 @@ class Scene:
     """The rows stored before a race, by identifier, and the name each identifier shows as.
 
     Categories A, B, P, X, Y and Z are at the top level; C and D are the children of P, with no other
-    parent. Item I is placed in X, and J and K in Y, in that order. T is a tag on no item.
+    parent. Item I is in X, and J and K in Y, in that order. T is a tag on no item.
     """
 
     a: UUID
@@ -73,9 +73,9 @@ def build_scene(svc: TaxomeshService) -> Scene:
     svc.categories.add_parent(categories["C"], categories["P"])
     svc.categories.add_parent(categories["D"], categories["P"])
     items = {name: svc.items.create(name).item_id for name in "IJK"}
-    svc.items.place_in(items["I"], categories["X"])
-    svc.items.place_in(items["J"], categories["Y"], sort_index=0)
-    svc.items.place_in(items["K"], categories["Y"], sort_index=1)
+    svc.items.add_to_category(items["I"], categories["X"])
+    svc.items.add_to_category(items["J"], categories["Y"], sort_index=0)
+    svc.items.add_to_category(items["K"], categories["Y"], sort_index=1)
     tag = svc.tags.create("T").tag_id
     root = next(c.category_id for c in svc.repository.list_categories(enabled=None) if c.name == ROOT_CATEGORY_NAME)
     names = {uid: name for name, uid in (*categories.items(), *items.items())} | {tag: "T", root: ROOT_CATEGORY_NAME}
@@ -115,7 +115,7 @@ def snapshot(repository: TaxomeshRepositoryBase, scene: Scene) -> set[str]:
     """Return every stored row, and every stored link between rows of the scene, by name, read through the port.
 
     A row reads ``"I = 'I'"``, with its slug and external id when it has them. A parent link reads
-    ``"C -> P"``, a placement ``"I in X"``, a relation ``"I covers J"`` and a tag link ``"I tagged T"``.
+    ``"C -> P"``, a category link ``"I in X"``, a relation ``"I covers J"`` and a tag link ``"I tagged T"``.
     A row of the scene shows under its name in the scene, and a row that a write created under its own
     name. A link to a row that was deleted after the scene was built keeps that row's name, so a link
     left behind by a delete shows.
@@ -202,7 +202,7 @@ def _links_above_b(scene: Scene) -> Read:
 
 # The first write makes A a child of B, so the second write, which would make B a child of A, is a
 # cycle; A leaves the top level.
-_CYCLE_REFUSED: Final = _ended(second="TaxomeshCyclicDependencyError", added=("A -> B",), removed=("A -> __root__",))
+_CYCLE_REFUSED: Final = _ended(second="TaxomeshCycleError", added=("A -> B",), removed=("A -> __root__",))
 
 SCHEDULES: Final[tuple[Schedule, ...]] = (
     Schedule(
@@ -241,36 +241,36 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
         expected=_ended(added=("C -> __root__",), removed=("C -> P",)),
     ),
     Schedule(
-        name="items.move/remove_from",
+        name="items.move/remove_from_category",
         first=lambda svc, s: svc.items.move(s.i, from_category=s.x, to_category=s.y),
         after=lambda s: _call("list_item_category_links", category_ids=[s.y]),
-        second=lambda svc, s: svc.items.remove_from(s.j, s.y),
+        second=lambda svc, s: svc.items.remove_from_category(s.j, s.y),
         expected=_ended(added=("I in Y",), removed=("I in X", "J in Y")),
     ),
     Schedule(
-        name="items.reorder/remove_from",
+        name="items.reorder/remove_from_category",
         first=lambda svc, s: svc.items.reorder(s.y, [s.k, s.j]),
         after=lambda s: _call("list_item_category_links", item_ids={s.j, s.k}, category_ids=[s.y]),
-        second=lambda svc, s: svc.items.remove_from(s.j, s.y),
+        second=lambda svc, s: svc.items.remove_from_category(s.j, s.y),
         expected=_ended(removed=("J in Y",)),
     ),
     Schedule(
-        name="place_in/categories.delete",
-        first=lambda svc, s: svc.items.place_in(s.i, s.z),
+        name="add_to_category/categories.delete",
+        first=lambda svc, s: svc.items.add_to_category(s.i, s.z),
         after=lambda s: _call("find_category_by_id", s.z),
         second=lambda svc, s: svc.categories.delete(s.z),
         expected=_ended(removed=("Z = 'Z'", "Z -> __root__")),
     ),
     Schedule(
-        name="relate/items.delete",
-        first=lambda svc, s: svc.items.relate(s.i, s.j, "covers"),
+        name="add_relation/items.delete",
+        first=lambda svc, s: svc.items.add_relation(s.i, s.j, "covers"),
         after=lambda s: _call("find_item_by_id", s.j),
         second=lambda svc, s: svc.items.delete(s.j),
         expected=_ended(removed=("J = 'J'", "J in Y")),
     ),
     Schedule(
-        name="tag/items.delete",
-        first=lambda svc, s: svc.items.tag(s.i, s.t),
+        name="add_tag/items.delete",
+        first=lambda svc, s: svc.items.add_tag(s.i, s.t),
         after=lambda s: _call("find_item_by_id", s.i),
         second=lambda svc, s: svc.items.delete(s.i),
         expected=_ended(removed=("I = 'I'", "I in X")),

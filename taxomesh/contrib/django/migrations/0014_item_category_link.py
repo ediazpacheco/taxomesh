@@ -1,12 +1,14 @@
 """Migration 0014: the model of an item in a category is ``ItemCategoryLinkModel``.
 
-The model was ``ItemParentLinkModel``. The migration renames it, and Django renames its content
-type with it. The table keeps its name and every row, so the migration changes no stored link.
+The model was ``ItemParentLinkModel``, in the table ``taxomesh_item_parent_link``. The migration
+renames the model, and Django renames its content type with it. Then it renames the table to
+``taxomesh_item_category_link``. A rename moves no row, so the migration changes no stored link.
+The index and the unique constraint of the table keep their names.
 
 Django does not rename the four permissions of a renamed model: it makes four new ones, and a user
 who had an old one loses the right. So the migration gives each stored permission the codename and
 the name of the new model, and the users and groups that had it keep it. Migrating back to
-``0013_indexes_end_in_identifier`` gives the model and the permissions their earlier names.
+``0013_indexes_end_in_identifier`` gives the model, the table and the permissions their earlier names.
 """
 
 from django.apps.registry import Apps
@@ -49,7 +51,7 @@ def restore_permissions(apps: Apps, schema_editor: BaseDatabaseSchemaEditor | No
 
 
 class Migration(migrations.Migration):
-    """Rename the model, then its permissions."""
+    """Rename the model, then its table, then its permissions."""
 
     dependencies = [
         ("taxomesh_contrib_django", "0013_indexes_end_in_identifier"),
@@ -57,5 +59,6 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.RenameModel(old_name="ItemParentLinkModel", new_name="ItemCategoryLinkModel"),
+        migrations.AlterModelTable(name="ItemCategoryLinkModel", table="taxomesh_item_category_link"),
         migrations.RunPython(rename_permissions, restore_permissions),
     ]

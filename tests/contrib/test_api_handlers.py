@@ -17,10 +17,10 @@ from taxomesh.contrib.api import handlers, serializers
 from taxomesh.contrib.api.errors import to_status_and_body
 from taxomesh.contrib.api.schemas import (
     AddCategoryParentRequest,
+    AddItemToCategoryRequest,
     CreateCategoryRequest,
     CreateItemRequest,
     CreateTagRequest,
-    PlaceItemRequest,
     SearchCategoriesRequest,
     SearchItemsRequest,
     UpdateCategoryRequest,
@@ -72,11 +72,11 @@ class TestCategoriesList:
         assert [c.name for c in handlers.categories_list(service, parent_id=parent.category_id)] == ["Child"]
 
     def test_item_id_lists_the_categories_holding_the_item(self, service: TaxomeshService) -> None:
-        """``item_id`` selects the categories the item is placed in, as the member's ``item`` does."""
+        """``item_id`` selects the categories the item is in, as the member's ``item`` does."""
         holding = service.categories.create(name="Holding")
         service.categories.create(name="Other")
         item = service.items.create(name="Thing")
-        service.items.place_in(item, holding)
+        service.items.add_to_category(item, holding)
         assert [c.name for c in handlers.categories_list(service, item_id=item.item_id)] == ["Holding"]
 
     def test_unknown_item_id_raises(self, service: TaxomeshService) -> None:
@@ -365,7 +365,7 @@ class TestItemsList:
         tagged = service.items.create(name="Tagged")
         service.items.create(name="Plain")
         live = service.tags.create(name="live")
-        service.items.tag(tagged, live)
+        service.items.add_tag(tagged, live)
         assert [i.name for i in handlers.items_list(service, tag_id=live.tag_id)] == ["Tagged"]
 
     def test_tag_id_composes_with_category_id(self, service: TaxomeshService) -> None:
@@ -374,9 +374,9 @@ class TestItemsList:
         inside = service.items.create(name="Inside")
         outside = service.items.create(name="Outside")
         live = service.tags.create(name="live")
-        service.items.place_in(inside, shelf)
-        service.items.tag(inside, live)
-        service.items.tag(outside, live)
+        service.items.add_to_category(inside, shelf)
+        service.items.add_tag(inside, live)
+        service.items.add_tag(outside, live)
         found = handlers.items_list(service, category_id=shelf.category_id, tag_id=live.tag_id)
         assert [i.name for i in found] == ["Inside"]
 
@@ -386,7 +386,7 @@ class TestItemsList:
         child = service.categories.create(name="Child")
         service.categories.add_parent(child, parent)
         deep = service.items.create(name="Deep")
-        service.items.place_in(deep, child)
+        service.items.add_to_category(deep, child)
         assert handlers.items_list(service, category_id=parent.category_id) == ()
         found = handlers.items_list(service, category_id=parent.category_id, recursive=True)
         assert [i.name for i in found] == ["Deep"]
@@ -545,7 +545,7 @@ class TestTagsList:
         item = service.items.create(name="Thing")
         live = service.tags.create(name="live")
         service.tags.create(name="studio")
-        service.items.tag(item, live)
+        service.items.add_tag(item, live)
         assert [t.name for t in handlers.tags_list(service, item_id=item.item_id)] == ["live"]
 
     def test_unknown_item_id_raises(self, service: TaxomeshService) -> None:
@@ -667,71 +667,73 @@ class TestCategoriesRemoveParent:
         assert child.category_id in {category.category_id for category in service.categories.list_roots()}
 
 
-class TestItemsPlaceIn:
-    """Tests for handlers.items_place_in."""
+class TestItemsAddToCategory:
+    """Tests for handlers.items_add_to_category."""
 
     def test_returns_link(self, service: TaxomeshService) -> None:
-        """Returns an ItemCategoryLink for the placement."""
+        """Returns an ItemCategoryLink for the category link."""
         cat = service.categories.create(name="Shelf")
         item = service.items.create(name="Book")
-        body = PlaceItemRequest(category_id=cat.category_id, sort_index=2)
-        result = handlers.items_place_in(service, item.item_id, body=body)
+        body = AddItemToCategoryRequest(category_id=cat.category_id, sort_index=2)
+        result = handlers.items_add_to_category(service, item.item_id, body=body)
         assert isinstance(result, ItemCategoryLink)
         assert result.category_id == cat.category_id
         assert result.sort_index == 2
 
-    def test_a_request_with_no_position_places_the_item_last(self, service: TaxomeshService) -> None:
+    def test_a_request_with_no_position_adds_the_item_last(self, service: TaxomeshService) -> None:
         cat = service.categories.create(name="Shelf")
-        service.items.place_in(service.items.create(name="First"), cat, sort_index=4)
+        service.items.add_to_category(service.items.create(name="First"), cat, sort_index=4)
 
-        result = handlers.items_place_in(
-            service, service.items.create(name="Next").item_id, body=PlaceItemRequest(category_id=cat.category_id)
+        result = handlers.items_add_to_category(
+            service,
+            service.items.create(name="Next").item_id,
+            body=AddItemToCategoryRequest(category_id=cat.category_id),
         )
 
         assert result.sort_index == 5
 
 
 class TestItemsRemoveFrom:
-    """Tests for handlers.items_remove_from."""
+    """Tests for handlers.items_remove_from_category."""
 
-    def test_removes_placement(self, service: TaxomeshService) -> None:
-        """Item placement is removed without error."""
+    def test_removes_item_category_link(self, service: TaxomeshService) -> None:
+        """Category link is removed without error."""
         cat = service.categories.create(name="Bin")
         item = service.items.create(name="Junk")
-        service.items.place_in(item.item_id, cat.category_id)
-        handlers.items_remove_from(service, item.item_id, category_id=cat.category_id)
+        service.items.add_to_category(item.item_id, cat.category_id)
+        handlers.items_remove_from_category(service, item.item_id, category_id=cat.category_id)
         items_in_cat = service.items.list(category=cat.category_id)
         assert item.item_id not in [i.item_id for i in items_in_cat]
 
 
-class TestItemsTag:
-    """Tests for handlers.items_tag."""
+class TestItemsAddTag:
+    """Tests for handlers.items_add_tag."""
 
     def test_assigns_tag(self, service: TaxomeshService) -> None:
         """The tag is on the item once, however many times it is assigned."""
         tag = service.tags.create(name="hot")
         item = service.items.create(name="Product")
-        handlers.items_tag(service, item.item_id, tag_id=tag.tag_id)
-        handlers.items_tag(service, item.item_id, tag_id=tag.tag_id)
+        handlers.items_add_tag(service, item.item_id, tag_id=tag.tag_id)
+        handlers.items_add_tag(service, item.item_id, tag_id=tag.tag_id)
         assert list(service.tags.list(item=item)) == [tag]
 
     def test_returns_the_link_the_member_returns(self, service: TaxomeshService) -> None:
         tag = service.tags.create(name="warm")
         item = service.items.create(name="Product")
-        assert handlers.items_tag(service, item.item_id, tag_id=tag.tag_id) == ItemTagLink(
+        assert handlers.items_add_tag(service, item.item_id, tag_id=tag.tag_id) == ItemTagLink(
             item_id=item.item_id, tag_id=tag.tag_id
         )
 
 
-class TestItemsUntag:
-    """Tests for handlers.items_untag."""
+class TestItemsRemoveTag:
+    """Tests for handlers.items_remove_tag."""
 
     def test_removes_tag(self, service: TaxomeshService) -> None:
         """The tag is no longer on the item, and the tag itself stays."""
         tag = service.tags.create(name="cool")
         item = service.items.create(name="Thing")
-        service.items.tag(item.item_id, tag.tag_id)
-        handlers.items_untag(service, item.item_id, tag_id=tag.tag_id)
+        service.items.add_tag(item.item_id, tag.tag_id)
+        handlers.items_remove_tag(service, item.item_id, tag_id=tag.tag_id)
         assert list(service.tags.list(item=item)) == []
         assert service.tags.get(tag.tag_id) == tag
 
@@ -794,7 +796,7 @@ class TestItemsSearch:
         child = service.categories.create(name="Music Sub")
         service.categories.add_parent(child.category_id, parent.category_id)
         item = service.items.create(name="Troilo Bandoneón")
-        service.items.place_in(item.item_id, child.category_id)
+        service.items.add_to_category(item.item_id, child.category_id)
 
         params_recursive = SearchItemsRequest(query="Troilo", category_id=parent.category_id, recursive=True)
         result_recursive = handlers.items_search(service, params=params_recursive)
@@ -971,10 +973,10 @@ class TestHandlerNames:
             "items_create",
             "items_update",
             "items_delete",
-            "items_place_in",
-            "items_remove_from",
-            "items_tag",
-            "items_untag",
+            "items_add_to_category",
+            "items_remove_from_category",
+            "items_add_tag",
+            "items_remove_tag",
             "items_search",
             "tags_list",
             "tags_get",
@@ -1001,11 +1003,11 @@ class TestListingPages:
 
     @pytest.fixture
     def shelf(self, service: TaxomeshService) -> Category:
-        """A category with five children and five items placed in it."""
+        """A category with five children and five items in it."""
         shelf = service.categories.create(name="Shelf")
         for n in range(5):
             service.categories.add_parent(service.categories.create(name=f"Child {n}"), shelf)
-            service.items.place_in(service.items.create(name=f"Item {n}"), shelf, sort_index=n)
+            service.items.add_to_category(service.items.create(name=f"Item {n}"), shelf, sort_index=n)
         return shelf
 
     def test_items_list_returns_the_services_page(self, service: TaxomeshService, shelf: Category) -> None:

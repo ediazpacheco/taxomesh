@@ -43,7 +43,7 @@ def rows() -> _Rows:
     child = svc.categories.create("Child", external_id=2)
     svc.categories.add_parent(child, category)
     item = svc.items.create("Linked item", external_id=1)
-    svc.items.place_in(item, category)
+    svc.items.add_to_category(item, category)
     return _Rows(category.category_id, child.category_id, item.item_id)
 
 

@@ -66,10 +66,10 @@ def _store(svc: TaxomeshService) -> Store:
     - ``left`` and ``right`` are under ``top`` at the same sort index, and ``off``, a disabled
       category, is under it too.
     - ``shared`` is under both ``left`` and ``right``: the subtree of ``top`` reaches it twice.
-    - Eight items are placed in ``top``, at sort indexes that tie in pairs; one of them is
+    - Eight items are in ``top``, at sort indexes that tie in pairs; one of them is
       disabled. Three items share a name, and the names mix upper and lower case.
-    - ``twice`` is placed in ``left`` and in ``shared``, so the recursive listing meets it twice.
-    - ``multi`` is placed in five categories, two of them at the same sort index.
+    - ``twice`` is in ``left`` and in ``shared``, so the recursive listing meets it twice.
+    - ``multi`` is in five categories, two of them at the same sort index.
     - ``hot`` tags items inside and outside ``top``; ``cold`` tags no item.
     """
     top = svc.categories.create("Top")
@@ -89,21 +89,21 @@ def _store(svc: TaxomeshService) -> Store:
     items = [svc.items.create(name) for name in names]
     svc.items.update(items[5], enabled=False)
     for n, item in enumerate(items[:8]):
-        svc.items.place_in(item, top, sort_index=n // 2)
+        svc.items.add_to_category(item, top, sort_index=n // 2)
     twice = items[8]
-    svc.items.place_in(twice, left)
-    svc.items.place_in(twice, shared)
-    svc.items.place_in(items[9], shared)
-    svc.items.place_in(items[0], right)
+    svc.items.add_to_category(twice, left)
+    svc.items.add_to_category(twice, shared)
+    svc.items.add_to_category(items[9], shared)
+    svc.items.add_to_category(items[0], right)
 
     multi = svc.items.create("Multi")
     for category, sort_index in ((top, 9), (left, 0), (right, 0), (shared, 2), (off, 1)):
-        svc.items.place_in(multi, category, sort_index=sort_index)
+        svc.items.add_to_category(multi, category, sort_index=sort_index)
 
     hot = svc.tags.create("hot")
     cold = svc.tags.create("cold")
     for item in (items[0], items[2], items[3], twice, items[11], multi):
-        svc.items.tag(item, hot)
+        svc.items.add_tag(item, hot)
     return Store(
         top=top,
         left=left,
@@ -579,7 +579,7 @@ class TestPageLifetime:
             first = service.items.list(category=top, recursive=True, limit=1)[0]  # t = 0
             clock[0] = 4.0
             service.items.list(category=top, recursive=True, limit=1, offset=1)
-            writer.items.remove_from(first, top)
+            writer.items.remove_from_category(first, top)
             clock[0] = 6.0
 
             page = service.items.list(category=top, recursive=True, limit=1, offset=1)

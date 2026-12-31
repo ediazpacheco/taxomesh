@@ -1,4 +1,4 @@
-"""Query-count gates for the three placement read paths.
+"""Query-count gates for the three category link read paths.
 
 The point of this module is not that the paths are *fast* but that their cost is
 **constant**: the same number of queries for 5 rows as for 200. A regression to
@@ -44,11 +44,11 @@ class Corpus:
 
     service: TaxomeshService
     category_id: UUID
-    """A category holding ``size`` item placements."""
+    """A category holding ``size`` category links."""
     parent_id: UUID
     """A category holding ``size`` child categories."""
     item_id: UUID
-    """An item placed in ``size`` distinct categories."""
+    """An item in ``size`` distinct categories."""
     size: int
 
 
@@ -63,11 +63,11 @@ def corpus(request: pytest.FixtureRequest) -> Corpus:
 
     for i in range(size):
         placed = service.items.create(name=f"item-{size}-{i}")
-        service.items.place_in(placed.item_id, holder.category_id, sort_index=i)
+        service.items.add_to_category(placed.item_id, holder.category_id, sort_index=i)
 
         child = service.categories.create(f"child-{size}-{i}", slug=f"child-{size}-{i}")
         service.categories.add_parent(child.category_id, parent.category_id, sort_index=i)
-        service.items.place_in(probe.item_id, child.category_id, sort_index=i)
+        service.items.add_to_category(probe.item_id, child.category_id, sort_index=i)
 
     return Corpus(
         service=service,
@@ -99,13 +99,13 @@ def test_items_list_by_category_costs_a_constant_number_of_queries(corpus: Corpu
     """The canonical 'show me this category's contents' call must not scale in queries."""
     count = count_queries(corpus.service, lambda: corpus.service.items.list(category=corpus.category_id))
     assert count == EXPECTED_QUERIES, (
-        f"items.list(category=…) issued {count} queries for {corpus.size} placements; "
+        f"items.list(category=…) issued {count} queries for {corpus.size} category links; "
         f"expected a constant {EXPECTED_QUERIES}. A count near {corpus.size + 2} means "
         "per-row resolution has returned."
     )
 
 
-def test_items_list_by_category_returns_every_placement(corpus: Corpus) -> None:
+def test_items_list_by_category_returns_every_item_category_link(corpus: Corpus) -> None:
     """Guard against a query count that is constant only because rows went missing."""
     corpus.service._cache.clear()
     assert len(corpus.service.items.list(category=corpus.category_id)) == corpus.size
@@ -203,17 +203,17 @@ def test_categories_list_of_a_leaf_skips_the_batch_resolve(corpus: Corpus) -> No
 def test_categories_list_by_item_costs_a_constant_number_of_queries(corpus: Corpus) -> None:
     count = count_queries(corpus.service, lambda: corpus.service.categories.list(item=corpus.item_id))
     assert count == EXPECTED_QUERIES, (
-        f"categories.list(item=…) issued {count} queries for {corpus.size} placements; "
+        f"categories.list(item=…) issued {count} queries for {corpus.size} category links; "
         f"expected a constant {EXPECTED_QUERIES}."
     )
 
 
-def test_categories_list_by_item_returns_every_placement(corpus: Corpus) -> None:
+def test_categories_list_by_item_returns_every_item_category_link(corpus: Corpus) -> None:
     corpus.service._cache.clear()
     assert len(corpus.service.categories.list(item=corpus.item_id)) == corpus.size
 
 
-def test_categories_list_of_an_unplaced_item_skips_the_batch_resolve(corpus: Corpus) -> None:
+def test_categories_list_of_an_item_in_no_category_skips_the_batch_resolve(corpus: Corpus) -> None:
     loose = corpus.service.items.create(name=f"loose-{corpus.size}")
     count = count_queries(corpus.service, lambda: corpus.service.categories.list(item=loose.item_id))
     assert count == EXPECTED_QUERIES_EMPTY

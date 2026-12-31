@@ -25,7 +25,7 @@ pytestmark = pytest.mark.django_db
 
 @dataclass(frozen=True)
 class Rows:
-    """The rows the cases name: categories c and p, items i and j, j placed in p, and tag t."""
+    """The rows the cases name: categories c and p, items i and j, j in p, and tag t."""
 
     c: Category
     p: Category
@@ -63,14 +63,14 @@ _CASES: dict[str, _Case] = {
     "items.search": lambda s, r: s.items.search("i"),
     "items.create": lambda s, r: s.items.create(name="n"),
     "items.update": lambda s, r: s.items.update(r.i, name="i2"),
-    "items.place_in": lambda s, r: s.items.place_in(r.i, r.p),
-    "items.remove_from": lambda s, r: s.items.remove_from(r.j, r.p),
+    "items.add_to_category": lambda s, r: s.items.add_to_category(r.i, r.p),
+    "items.remove_from_category": lambda s, r: s.items.remove_from_category(r.j, r.p),
     "items.move": lambda s, r: s.items.move(r.j, from_category=r.p, to_category=r.c),
     "items.reorder": lambda s, r: s.items.reorder(r.p, [r.j]),
-    "items.tag": lambda s, r: s.items.tag(r.i, r.t),
-    "items.untag": lambda s, r: s.items.untag(r.i, r.t),
-    "items.relate": lambda s, r: s.items.relate(r.i, r.j, "x"),
-    "items.unrelate": lambda s, r: s.items.unrelate(r.i, r.j, "x"),
+    "items.add_tag": lambda s, r: s.items.add_tag(r.i, r.t),
+    "items.remove_tag": lambda s, r: s.items.remove_tag(r.i, r.t),
+    "items.add_relation": lambda s, r: s.items.add_relation(r.i, r.j, "x"),
+    "items.remove_relation": lambda s, r: s.items.remove_relation(r.i, r.j, "x"),
     "items.list_relation_links": lambda s, r: s.items.list_relation_links(r.i),
     "items.list_related": lambda s, r: s.items.list_related(r.i),
     "items.get_many_related": lambda s, r: s.items.get_many_related([r.i]),
@@ -97,7 +97,7 @@ def rows(service: TaxomeshService) -> Rows:
     i = service.items.create(name="i")
     j = service.items.create(name="j")
     t = service.tags.create(name="t")
-    service.items.place_in(j, p)
+    service.items.add_to_category(j, p)
     return Rows(c=c, p=p, i=i, j=j, t=t)
 
 

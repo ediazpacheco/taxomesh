@@ -15,18 +15,18 @@ def normalise_root_links(
     """Return a store's links with the top-level invariant restored.
 
     A category holds a link to the implicit root exactly when it holds no other parent link, and no
-    item is placed in the root. So the function drops a root link that a category holds beside
+    item is in the root. So the function drops a root link that a category holds beside
     another parent link. It gives a category that holds no parent link a root link at sort index 0.
-    It drops each item placement in the root. Links that already keep the invariant come back
+    It drops each category link in the root. Links that already keep the invariant come back
     equal, in their order.
 
     Args:
         categories: Every stored category, the root included, keyed by identifier.
         category_links: Every stored parent link.
-        item_links: Every stored item placement.
+        item_links: Every stored category link.
 
     Returns:
-        The parent links and the item placements, in that order. A store holding no category named
+        The parent links and the category links, in that order. A store holding no category named
         as the root comes back unchanged, since nothing links to a root that is not stored.
     """
     root_id = next((cid for cid, category in categories.items() if category.name == ROOT_CATEGORY_NAME), None)

@@ -166,7 +166,7 @@ def _create_sorted_categories() -> tuple[str, str, str]:
     cat_mid = svc.categories.create(name="SortMid")
     cat_high = svc.categories.create(name="SortHigh")
 
-    # Set explicit sort_index values via reorder (after placing under root)
+    # Set explicit sort_index values via reorder (after adding under root)
     # Use list_category_parent_links to find root link and set sort_index
     from taxomesh.contrib.django.models import CategoryParentLinkModel  # noqa: PLC0415
     from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: PLC0415

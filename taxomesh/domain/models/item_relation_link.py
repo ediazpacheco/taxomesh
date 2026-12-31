@@ -8,7 +8,7 @@ from pydantic import Field, field_validator, model_validator
 from taxomesh.domain.constants import RELATION_TYPE_MAX_LENGTH
 from taxomesh.domain.models.base import MetadataModelBase
 from taxomesh.domain.types import FrozenDict, Metadata, normalise_relation_type
-from taxomesh.exceptions import TaxomeshRelationError
+from taxomesh.exceptions import TaxomeshInvalidRelationError
 
 
 class ItemRelationLink(MetadataModelBase):
@@ -54,13 +54,13 @@ class ItemRelationLink(MetadataModelBase):
 
         Raises:
             TypeError: If the value is not a string.
-            TaxomeshRelationError: If the string is empty after stripping whitespace.
+            TaxomeshInvalidRelationError: If the string is empty after stripping whitespace.
         """
         if not isinstance(v, str):
             raise TypeError(f"relation_type must be a str, not {type(v).__name__}")
         normalised = normalise_relation_type(v)
         if not normalised:
-            raise TaxomeshRelationError("relation_type must not be empty or whitespace-only")
+            raise TaxomeshInvalidRelationError("relation_type must not be empty or whitespace-only")
         return normalised
 
     @model_validator(mode="after")
@@ -71,10 +71,10 @@ class ItemRelationLink(MetadataModelBase):
             This link, when it is valid.
 
         Raises:
-            TaxomeshRelationError: If ``source_item_id`` equals ``target_item_id``.
+            TaxomeshInvalidRelationError: If ``source_item_id`` equals ``target_item_id``.
         """
         if self.source_item_id == self.target_item_id:
-            raise TaxomeshRelationError(
+            raise TaxomeshInvalidRelationError(
                 "An item cannot be related to itself: source_item_id and target_item_id are both "
                 f"{self.source_item_id}"
             )

@@ -122,13 +122,13 @@ class TestServiceReadMethodsCaching:
 
 
 # ---------------------------------------------------------------------------
-# Write-invalidation bug fixes: items.relate, items.unrelate
+# Write-invalidation bug fixes: items.add_relation, items.remove_relation
 # ---------------------------------------------------------------------------
 
 
 class TestRelationWriteInvalidation:
-    def test_relate_invalidates_cache(self) -> None:
-        """items.relate clears the service's cache, so the next read is fresh."""
+    def test_add_relation_invalidates_cache(self) -> None:
+        """items.add_relation clears the service's cache, so the next read is fresh."""
         from taxomesh.domain.models import ItemRelationLink  # noqa: PLC0415
 
         repo = _mock_repo()
@@ -146,7 +146,7 @@ class TestRelationWriteInvalidation:
 
         # Write — must invalidate. It reads the source's relations itself, to find its position.
         repo.list_item_relation_links.return_value = [link]
-        svc.items.relate(src_id, tgt_id, "covers")
+        svc.items.add_relation(src_id, tgt_id, "covers")
         written = repo.list_item_relation_links.call_count
 
         # Next read must hit repo again (cache was cleared)
@@ -154,8 +154,8 @@ class TestRelationWriteInvalidation:
         assert repo.list_item_relation_links.call_count == written + 1
         assert len(result) == 1
 
-    def test_unrelate_invalidates_cache(self) -> None:
-        """items.unrelate clears the service's cache, so the next read is fresh."""
+    def test_remove_relation_invalidates_cache(self) -> None:
+        """items.remove_relation clears the service's cache, so the next read is fresh."""
         from taxomesh.domain.models import ItemRelationLink  # noqa: PLC0415
 
         repo = _mock_repo()
@@ -172,7 +172,7 @@ class TestRelationWriteInvalidation:
 
         # Write — must invalidate
         repo.list_item_relation_links.return_value = []
-        svc.items.unrelate(src_id, tgt_id, "covers")
+        svc.items.remove_relation(src_id, tgt_id, "covers")
 
         # Next read must hit repo again
         result = svc.items.list_relation_links(src_id)
@@ -463,10 +463,10 @@ class TestBatchRelatedItemsCaching:
             tgt_id: Item(name="Item", external_id="tgt", item_id=tgt_id),
             new_tgt: Item(name="Item", external_id="new-tgt", item_id=new_tgt),
         }
-        svc.items.relate(src_id, new_tgt, "performs")
+        svc.items.add_relation(src_id, new_tgt, "performs")
 
         second = svc.items.get_many_related([src_id])
-        # The two batched reads, and the read that `relate` makes of the source's relations.
+        # The two batched reads, and the read that `add_relation` makes of the source's relations.
         assert repo.list_item_relation_links.call_count == 3
         assert set(second[src_id].relation_types) == {"covers", "performs"}
 
@@ -568,8 +568,8 @@ class TestListRelatedBulkResolution:
         repo.map_items_by_id.assert_not_called()
 
 
-class TestPlacementReadCaching:
-    """Batching the placement reads must not change their cache behaviour.
+class TestItemCategoryLinkReadCaching:
+    """Batching the category link reads must not change their cache behaviour.
 
     Results stay cached for the TTL and stay invalidated on write. These
     run against a real in-memory backend rather than a mock, because what is being
@@ -577,16 +577,16 @@ class TestPlacementReadCaching:
     """
 
     @staticmethod
-    def _service_with_one_placement() -> tuple[TaxomeshService, UUID, UUID]:
+    def _service_with_one_item_category_link() -> tuple[TaxomeshService, UUID, UUID]:
         service = TaxomeshService(repository=InMemoryRepository())
         category = service.categories.create("Cached")
         item = service.items.create(name="Cached Item")
-        service.items.place_in(item.item_id, category.category_id)
+        service.items.add_to_category(item.item_id, category.category_id)
         service._cache.clear()
         return service, category.category_id, item.item_id
 
     def test_items_list_by_category_is_served_from_cache_on_repeat(self) -> None:
-        service, category_id, _ = self._service_with_one_placement()
+        service, category_id, _ = self._service_with_one_item_category_link()
 
         first = service.items.list(category=category_id)
         with patch.object(service.repository, "list_item_category_links") as spy:
@@ -596,19 +596,19 @@ class TestPlacementReadCaching:
         assert [item.item_id for item in first] == [item.item_id for item in second]
 
     def test_items_list_by_category_is_invalidated_by_a_write(self) -> None:
-        service, category_id, _ = self._service_with_one_placement()
+        service, category_id, _ = self._service_with_one_item_category_link()
         assert len(service.items.list(category=category_id)) == 1
 
         added = service.items.create(name="Added Later")
-        service.items.place_in(added.item_id, category_id, sort_index=1)
+        service.items.add_to_category(added.item_id, category_id, sort_index=1)
 
         assert len(service.items.list(category=category_id)) == 2, "a write did not invalidate the cache"
 
     def test_items_list_by_category_reflects_a_removal(self) -> None:
-        service, category_id, item_id = self._service_with_one_placement()
+        service, category_id, item_id = self._service_with_one_item_category_link()
         assert len(service.items.list(category=category_id)) == 1
 
-        service.items.remove_from(item_id, category_id)
+        service.items.remove_from_category(item_id, category_id)
 
         assert service.items.list(category=category_id) == ()
 
@@ -662,9 +662,9 @@ def _store(service: TaxomeshService) -> _Stored:
     item = service.items.create("Tango", slug="tango", external_id="item-ext")
     related = service.items.create("Milonga")
     tag = service.tags.create("classic")
-    service.items.place_in(item, category)
-    service.items.tag(item, tag)
-    service.items.relate(item, related, "cover")
+    service.items.add_to_category(item, category)
+    service.items.add_tag(item, tag)
+    service.items.add_relation(item, related, "cover")
     return _Stored(category=category, item=item, related=related, tag=tag)
 
 

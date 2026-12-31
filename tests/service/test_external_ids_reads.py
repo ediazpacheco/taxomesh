@@ -117,7 +117,7 @@ class TestCountsWithoutKeysShareTheListing:
         svc, reads = counting_service.service, counting_service.reads
         holder = svc.categories.create("Holder")
         for key in STORED:
-            svc.items.place_in(svc.items.create(f"item {key}"), holder)
+            svc.items.add_to_category(svc.items.create(f"item {key}"), holder)
         for first, second in (("count", "list"), ("list", "count")):
             counting_service.cold()
             getattr(svc.items, first)(category=holder)

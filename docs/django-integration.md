@@ -60,9 +60,9 @@ a strict Content Security Policy, those pages cannot edit `metadata`. The admin 
   - `TaxomeshItemCategoriesMixin` adds a *categories* field, which offers the enabled categories, to
     a model whose primary key is the external id of an item. To use another attribute than the
     primary key, set `taxomesh_external_id_attr`. With `fields` or `fieldsets`, the page shows the
-    field only where they name it. Without them, it shows the field last. A save changes placements
-    only when the page shows the field. It changes no placement in a category that the field does
-    not offer: a placement in a disabled category stays.
+    field only where they name it. Without them, it shows the field last. A save changes category links
+    only when the page shows the field. It changes no category link in a category that the field does
+    not offer: a category link in a disabled category stays.
 
 **Permissions and URLs.** The app label is `taxomesh_contrib_django`. Under the admin's URL, the
 graph is at `taxomesh_contrib_django/categorymodel/graph/` and the debug page at

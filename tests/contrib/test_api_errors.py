@@ -13,13 +13,13 @@ from taxomesh.contrib.api.errors import GENERIC_SERVER_ERROR_DETAIL, TaxomeshGra
 from taxomesh.exceptions import (
     TaxomeshCategoryNotFoundError,
     TaxomeshConfigError,
-    TaxomeshCyclicDependencyError,
+    TaxomeshCycleError,
     TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
     TaxomeshError,
+    TaxomeshInvalidRelationError,
     TaxomeshItemNotFoundError,
     TaxomeshNotFoundError,
-    TaxomeshRelationError,
     TaxomeshRepositoryError,
     TaxomeshReservedNameError,
     TaxomeshTagNotFoundError,
@@ -92,8 +92,8 @@ class TestToTuple:
         assert "detail" in body
 
     def test_cyclic_dependency_is_422(self) -> None:
-        """TaxomeshCyclicDependencyError (subclass of Validation) → 422."""
-        status, _ = to_status_and_body(TaxomeshCyclicDependencyError("cycle"))
+        """TaxomeshCycleError (subclass of Validation) → 422."""
+        status, _ = to_status_and_body(TaxomeshCycleError("cycle"))
         assert status == 422
 
     def test_repository_error_is_500(self) -> None:
@@ -192,7 +192,7 @@ class TestClientErrorMessagesArePreserved:
 
     @pytest.mark.parametrize(
         "error_type",
-        [TaxomeshValidationError, TaxomeshCyclicDependencyError, TaxomeshRelationError, TaxomeshReservedNameError],
+        [TaxomeshValidationError, TaxomeshCycleError, TaxomeshInvalidRelationError, TaxomeshReservedNameError],
         ids=lambda c: c.__name__,
     )
     def test_validation_messages_survive_verbatim(self, error_type: type[TaxomeshError]) -> None:
@@ -242,7 +242,7 @@ class TestServerErrorLogging:
             TaxomeshDuplicateExternalIdError,
             TaxomeshVersionConflictError,
             TaxomeshValidationError,
-            TaxomeshCyclicDependencyError,
+            TaxomeshCycleError,
             TaxomeshReservedNameError,
         ],
         ids=lambda c: c.__name__,
@@ -302,7 +302,7 @@ class TestToTupleBodyShape:
             TaxomeshNotFoundError("a"),
             TaxomeshDuplicateSlugError("b"),
             TaxomeshValidationError("c"),
-            TaxomeshCyclicDependencyError("d"),
+            TaxomeshCycleError("d"),
             TaxomeshRepositoryError("e"),
             TaxomeshError("f"),
         ]
@@ -322,8 +322,8 @@ EXPECTED_STATUS: dict[type[TaxomeshError], int] = {
     TaxomeshCategoryNotFoundError: 404,
     TaxomeshTagNotFoundError: 404,
     TaxomeshValidationError: 422,
-    TaxomeshCyclicDependencyError: 422,
-    TaxomeshRelationError: 422,
+    TaxomeshCycleError: 422,
+    TaxomeshInvalidRelationError: 422,
     TaxomeshDuplicateSlugError: 409,
     TaxomeshDuplicateExternalIdError: 409,
     TaxomeshVersionConflictError: 409,

@@ -17,7 +17,7 @@ from django.core.exceptions import ValidationError  # noqa: E402
 from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
-from taxomesh import TaxomeshCyclicDependencyError, TaxomeshService  # noqa: E402
+from taxomesh import TaxomeshCycleError, TaxomeshService  # noqa: E402
 from taxomesh.contrib.django.admin import CategoryChildLinkForm, CategoryParentLinkForm  # noqa: E402
 from taxomesh.contrib.django.models import CategoryModel  # noqa: E402
 from taxomesh.repositories import DjangoRepository  # noqa: E402
@@ -43,7 +43,7 @@ class TestOneWordingForACategoryAsItsOwnParent:
         service = TaxomeshService(repository=DjangoRepository())
         category = service.categories.create("Jazz")
 
-        with pytest.raises(TaxomeshCyclicDependencyError) as raised:
+        with pytest.raises(TaxomeshCycleError) as raised:
             service.categories.add_parent(category, category)
 
         assert str(raised.value) == _expected(category.category_id)
@@ -52,7 +52,7 @@ class TestOneWordingForACategoryAsItsOwnParent:
         service = TaxomeshService(repository=DjangoRepository())
         category = service.categories.create("Jazz")
 
-        with pytest.raises(TaxomeshCyclicDependencyError) as raised:
+        with pytest.raises(TaxomeshCycleError) as raised:
             service.categories.move(category, from_parent=None, to_parent=category)
 
         assert str(raised.value) == _expected(category.category_id)

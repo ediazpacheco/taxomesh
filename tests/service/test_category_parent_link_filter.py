@@ -59,7 +59,7 @@ class TestCategoryIdsFilter:
 
         assert {link.category_id for link in links} == {wanted.category_id}
 
-    def test_a_multi_parent_child_returns_every_placement(self, service: TaxomeshService) -> None:
+    def test_a_multi_parent_child_returns_every_item_category_link(self, service: TaxomeshService) -> None:
         """The filter names a child, not an edge — a child under two parents yields two links.
 
         Categories form a DAG, so this is the normal case, not a corner one. Both named parents

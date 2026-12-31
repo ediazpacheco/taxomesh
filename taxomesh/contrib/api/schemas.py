@@ -137,8 +137,8 @@ class AddCategoryParentRequest(BaseModel):
     sort_index: int | None = None
 
 
-class PlaceItemRequest(BaseModel):
-    """Request body for placing an item in a category. With no ``sort_index``, the item goes last."""
+class AddItemToCategoryRequest(BaseModel):
+    """Request body for adding an item to a category. With no ``sort_index``, the item goes last."""
 
     category_id: UUID
     sort_index: int | None = None

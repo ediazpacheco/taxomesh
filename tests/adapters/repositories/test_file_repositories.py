@@ -30,7 +30,7 @@ from taxomesh.domain.models import (
     ItemTagLink,
     Tag,
 )
-from taxomesh.exceptions import TaxomeshCyclicDependencyError, TaxomeshRepositoryError
+from taxomesh.exceptions import TaxomeshCycleError, TaxomeshRepositoryError
 from taxomesh.ports.repository import TaxomeshRepositoryBase
 from tests.surface._surface import public_names
 
@@ -167,12 +167,49 @@ class TestEveryWriteReachesTheFile:
             ItemRelationLink(source_item_id=_uuid(2), target_item_id=_uuid(3), relation_type="covers")
         )
         document = _read(kind, path)
-        assert len(document["item_parent_links"]) == 1
+        assert len(document["item_category_links"]) == 1
         assert len(document["item_tag_links"]) == 1
         assert [link["relation_type"] for link in document["item_relation_links"]] == ["covers"]
 
         repo.delete_item_tag_link(_uuid(2), _uuid(4))
         assert _read(kind, path)["item_tag_links"] == []
+
+
+class TestAStoreWrittenByAnEarlierVersion:
+    """Until 2.0 a store kept an item's category links under ``item_parent_links``."""
+
+    def _earlier(self, kind: FileKind, path: Path) -> None:
+        repo = _open(kind, path)
+        repo.save_category(Category(category_id=_uuid(1), name="C"))
+        repo.save_item(Item(item_id=_uuid(2), name="A"))
+        repo.save_item_category_link(ItemCategoryLink(item_id=_uuid(2), category_id=_uuid(1), sort_index=7))
+        document = _read(kind, path)
+        document["item_parent_links"] = document.pop("item_category_links")
+        path.write_text(_dump(kind, document), encoding="utf-8")
+
+    def test_its_links_are_read(self, kind: FileKind, path: Path) -> None:
+        self._earlier(kind, path)
+
+        links = _open(kind, path).list_item_category_links()
+
+        assert [(link.item_id, link.category_id, link.sort_index) for link in links] == [(_uuid(2), _uuid(1), 7)]
+
+    def test_a_write_stores_them_under_the_new_key_alone(self, kind: FileKind, path: Path) -> None:
+        self._earlier(kind, path)
+
+        _open(kind, path).save_item(Item(item_id=_uuid(3), name="B"))
+
+        document = _read(kind, path)
+        assert "item_parent_links" not in document
+        assert [link["sort_index"] for link in document["item_category_links"]] == [7]
+
+    def test_a_read_alone_leaves_the_file_as_it_is(self, kind: FileKind, path: Path) -> None:
+        self._earlier(kind, path)
+        text = path.read_text(encoding="utf-8")
+
+        _open(kind, path).list_item_category_links()
+
+        assert path.read_text(encoding="utf-8") == text
 
 
 class TestAReopenedStore:
@@ -216,9 +253,9 @@ class TestAReopenedStore:
         author = svc.items.create(name="Author")
         peer = svc.items.create(name="Peer")
         work = svc.items.create(name="Work")
-        svc.items.relate(author.item_id, peer.item_id, "worked_with", sort_index=1)
-        svc.items.relate(author.item_id, peer.item_id, "worked_with", sort_index=7, metadata={"k": "v"})
-        svc.items.relate(work.item_id, author.item_id, "lyrics_by")
+        svc.items.add_relation(author.item_id, peer.item_id, "worked_with", sort_index=1)
+        svc.items.add_relation(author.item_id, peer.item_id, "worked_with", sort_index=7, metadata={"k": "v"})
+        svc.items.add_relation(work.item_id, author.item_id, "lyrics_by")
 
         reopened = TaxomeshService(repository=_open(kind, path))
         both = reopened.items.list_relation_links(author.item_id, direction="both")
@@ -233,7 +270,7 @@ class TestAReopenedStore:
         svc = TaxomeshService(repository=_open(kind, path))
         source = svc.items.create(name="A")
         target = svc.items.create(name="B")
-        svc.items.relate(source.item_id, target.item_id, "covers")
+        svc.items.add_relation(source.item_id, target.item_id, "covers")
         svc.items.delete(source.item_id)
 
         reopened = TaxomeshService(repository=_open(kind, path))
@@ -246,7 +283,7 @@ class TestAReopenedStore:
         svc.categories.add_parent(child.category_id, parent.category_id)
 
         reopened = TaxomeshService(repository=_open(kind, path))
-        with pytest.raises(TaxomeshCyclicDependencyError):
+        with pytest.raises(TaxomeshCycleError):
             reopened.categories.add_parent(parent.category_id, child.category_id)
 
 

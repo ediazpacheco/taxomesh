@@ -54,7 +54,7 @@ from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.dag import check_no_cycle
 from taxomesh.domain.models import Category, Item
 from taxomesh.exceptions import (
-    TaxomeshCyclicDependencyError,
+    TaxomeshCycleError,
     TaxomeshError,
     TaxomeshValidationError,
 )
@@ -251,7 +251,7 @@ def _fields_with_link(fields: _FieldGroups, setting_name: str) -> _FieldGroups:
 
 
 def _item_entry(item: Item, *, depth: int, parent_uuid: str, sort_index: int) -> GraphEntry:
-    """Return the graph entry of an item that is placed in the category ``parent_uuid`` names."""
+    """Return the graph entry of an item that is in the category ``parent_uuid`` names."""
     return GraphEntry(
         depth=depth,
         kind=DRAG_KIND_ITEM,
@@ -442,7 +442,7 @@ class TaxomeshLinkedFKMixin(_ModelAdminMixinBase):
 
 # Any: obj is a row of the consumer's own model, which taxomesh does not know.
 def _get_item_category_ids(obj: Any, external_id_attr: str) -> list[UUID]:
-    """Return the identifiers of the categories that the item of a record is placed in.
+    """Return the identifiers of the categories that the item of a record is in.
 
     Args:
         obj: Your record: an object of your own model, whose ``external_id_attr`` is the external id
@@ -491,11 +491,11 @@ class _CategoriesWidget(FilteredSelectMultiple):
 
 # Any: obj is a row of the consumer's own model, and form the admin form django-stubs types as Any.
 def _reconcile_categories(obj: Any, form: Any, external_id_attr: str) -> None:
-    """Place the item of a record in the selected categories, and remove it from the others that the field offers.
+    """Add the item of a record to the selected categories, and remove it from the others that the field offers.
 
     The service makes the changes. The function changes nothing when the form has no ``categories``
     field, or when the data does not come from a form that showed the field. It also changes
-    nothing when no item has the external id. A placement in a category that the field does not
+    nothing when no item has the external id. A category link in a category that the field does not
     offer, such as a disabled category, stays.
 
     Args:
@@ -518,9 +518,9 @@ def _reconcile_categories(obj: Any, form: Any, external_id_attr: str) -> None:
     # The categories that the item is in and the field offers: only these can be deselected.
     offered_ids = set(field.queryset.filter(category_id__in=current_ids).values_list("category_id", flat=True))
     for cat_id in selected - current_ids:
-        svc.items.place_in(item.item_id, cat_id)
+        svc.items.add_to_category(item.item_id, cat_id)
     for cat_id in offered_ids - selected:
-        svc.items.remove_from(item.item_id, cat_id)
+        svc.items.remove_from_category(item.item_id, cat_id)
 
 
 # ---------------------------------------------------------------------------
@@ -552,14 +552,14 @@ class TaxomeshCategoryListFilter(admin.SimpleListFilter):
 
     # Any: a list filter is handed a queryset of whichever model the admin lists, as django-stubs types it.
     def queryset(self, request: HttpRequest, queryset: models.QuerySet[Any]) -> models.QuerySet[Any]:
-        """Keep the records whose item is placed in the selected category.
+        """Keep the records whose item is in the selected category.
 
         Args:
             request: The current HTTP request.
             queryset: The queryset to filter.
 
         Returns:
-            The records whose item is placed in the selected category, or the queryset as it is
+            The records whose item is in the selected category, or the queryset as it is
             when no category is selected.
         """
         value = self.value()
@@ -583,13 +583,13 @@ class TaxomeshItemCategoriesMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
 
     Each record of your model stands for the taxomesh item whose external id is the record's
     ``taxomesh_external_id_attr``, its primary key by default. The field offers the enabled
-    categories, and places that item in the selected ones.
+    categories, and adds that item to the selected ones.
 
     The page shows the field last when your admin declares no ``fields`` or ``fieldsets``, unless
     the user may only view the record. When your admin declares them, the page shows the field
     where they name ``categories``, and not at all when they do not name it. A save changes the
-    placements only when its page showed the field. It removes the item only from categories that
-    the field offers, so a placement in a disabled category stays.
+    category links only when its page showed the field. It removes the item only from categories that
+    the field offers, so a category link in a disabled category stays.
 
     Usage::
 
@@ -684,11 +684,11 @@ class TaxomeshItemCategoriesMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
     # Any: the mixin serves the consumer's own ModelAdmin, whose model taxomesh does not know; django-stubs
     # types the form as Any.
     def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
-        """Save the record, then place its item in the selected categories through the service.
+        """Save the record, then add its item to the selected categories through the service.
 
         ``super().save_model()`` stores the record first. When the page showed the ``categories``
-        field, the method then makes two changes. ``items.place_in`` places the item in each
-        selected category that it is not in. ``items.remove_from`` removes it from each category
+        field, the method then makes two changes. ``items.add_to_category`` adds the item to each
+        selected category that it is not in. ``items.remove_from_category`` removes it from each category
         that the field offers and that is not selected.
 
         Args:
@@ -737,7 +737,7 @@ class _CategoryLinkForm(_CategoryParentLinkFormBase):
             names = {cat_id: category.name, parent_id: parent_category.name}
             try:
                 check_no_cycle(cat_id, parent_id, DjangoRepository().list_category_parent_links(), names)
-            except TaxomeshCyclicDependencyError as exc:
+            except TaxomeshCycleError as exc:
                 raise forms.ValidationError(str(exc)) from exc
         return cleaned_data
 
@@ -860,7 +860,7 @@ class CategoryChildLinkInline(_CategoryLinkInline):
 
 
 class ItemCategoryLinkInline(_LinkInlineMixin, _ItemCategoryLinkTabular):
-    """The inline of the placements of an item, on the item page."""
+    """The inline of the category links of an item, on the item page."""
 
     model = ItemCategoryLinkModel
     verbose_name = "Category"
@@ -880,9 +880,9 @@ class ItemTagLinkInline(_LinkInlineMixin, _ItemTagLinkTabular):
 
 
 class CategoryItemLinkInline(_LinkInlineMixin, _CategoryItemLinkTabular):
-    """The inline of the placements in a category, on the category page.
+    """The inline of the category links in a category, on the category page.
 
-    It lists the items placed in the category, and an admin can place an item there or remove one
+    It lists the items in the category, and an admin can add an item there or remove one
     on the category page.
     """
 
@@ -939,7 +939,7 @@ class _FilledFilter(admin.SimpleListFilter):
         return queryset
 
 
-class HasSlugFilter(_FilledFilter):
+class HasSlugListFilter(_FilledFilter):
     """Filter the list by whether the slug is empty: 'Has slug' or 'No slug'."""
 
     title = "has slug"
@@ -1017,7 +1017,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         "updated_at",
     )
     search_fields = ("name", "slug", "category_id")
-    list_filter = ("enabled", HasSlugFilter, HasLinkedObjectListFilter)
+    list_filter = ("enabled", HasSlugListFilter, HasLinkedObjectListFilter)
     fields = (
         "name",
         "slug",
@@ -1212,7 +1212,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
                     to_parent=new_parent_uuid,
                     before=insert_before_uuid,
                 )
-        except TaxomeshCyclicDependencyError as exc:
+        except TaxomeshCycleError as exc:
             return JsonResponse({"error": f"Cycle detected: {exc}"}, status=HTTPStatus.BAD_REQUEST)
         except Exception as exc:
             return _graph_view_error(exc)
@@ -1543,7 +1543,7 @@ class _ItemRelationInlineBase(_LinkInlineMixin, _ItemRelationLinkTabular):
     extra = 0
 
 
-class OutgoingRelationInline(_ItemRelationInlineBase):
+class OutgoingRelationLinkInline(_ItemRelationInlineBase):
     """The inline of the relations from the item of the page: those whose ``source_item`` is that item."""
 
     verbose_name = "Relation from this item"
@@ -1552,7 +1552,7 @@ class OutgoingRelationInline(_ItemRelationInlineBase):
     autocomplete_fields = ["target_item"]
 
 
-class IncomingRelationInline(_ItemRelationInlineBase):
+class IncomingRelationLinkInline(_ItemRelationInlineBase):
     """The inline of the relations to the item of the page: those whose ``target_item`` is that item."""
 
     verbose_name = "Relation to this item"
@@ -1572,7 +1572,7 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
 
     list_display = ("name", "external_id_with_link", "slug", "enabled", "version", "created_at", "updated_at")
     search_fields = ("name", "external_id", "slug", "item_id")
-    list_filter = ("enabled", HasSlugFilter)
+    list_filter = ("enabled", HasSlugListFilter)
     fields = (
         "name",
         ("external_id", _LINKED_OBJECT_FIELD),
@@ -1582,7 +1582,7 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
         ("created_at", "updated_at", "version"),
     )
     readonly_fields = (_LINKED_OBJECT_FIELD, "created_at", "updated_at", "version")
-    inlines = [ItemCategoryLinkInline, OutgoingRelationInline, IncomingRelationInline, ItemTagLinkInline]
+    inlines = [ItemCategoryLinkInline, OutgoingRelationLinkInline, IncomingRelationLinkInline, ItemTagLinkInline]
     formfield_overrides = _JSON_EDITOR_OVERRIDES
 
     def get_fields(self, request: HttpRequest, obj: ItemModel | None = None) -> _FieldGroups:
@@ -1667,11 +1667,11 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
 
         Django's default ``save_formset`` calls ``formset.save()``, which writes through the ORM and
         not through the service. For the outgoing and the incoming relation inlines, this method
-        calls ``items.relate`` and ``items.unrelate`` instead.
+        calls ``items.add_relation`` and ``items.remove_relation`` instead.
 
         The method saves each line on its own, the deleted lines first. For a line whose stored key
         changed, the method stores the new relation, then removes the old one. A refused line
-        therefore keeps the relation that it had. The method compares the key that ``relate``
+        therefore keeps the relation that it had. The method compares the key that ``add_relation``
         stores. A relation type that changes only in case or in the spaces around it is therefore
         the same relation.
 
@@ -1691,11 +1691,11 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
         instances = formset.save(commit=False)
         for obj in formset.deleted_objects:
             with self._reported(request):
-                svc.items.unrelate(obj.source_item_id, obj.target_item_id, obj.relation_type)
+                svc.items.remove_relation(obj.source_item_id, obj.target_item_id, obj.relation_type)
         for obj in instances:
             original = None if obj.pk is None else ItemRelationLinkModel.objects.filter(pk=obj.pk).first()
             with self._reported(request):
-                link = svc.items.relate(
+                link = svc.items.add_relation(
                     obj.source_item_id,
                     obj.target_item_id,
                     obj.relation_type,
@@ -1707,7 +1707,7 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
                     original.target_item_id,
                     original.relation_type,
                 ) != (link.source_item_id, link.target_item_id, link.relation_type):
-                    svc.items.unrelate(original.source_item_id, original.target_item_id, original.relation_type)
+                    svc.items.remove_relation(original.source_item_id, original.target_item_id, original.relation_type)
 
 
 # ---------------------------------------------------------------------------

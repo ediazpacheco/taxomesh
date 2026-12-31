@@ -21,11 +21,11 @@ tagged or published.
   without the member, its recursive pages are read as before.
 - `TaxomeshBatchRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
   backend that implements it stores many placements or parent links in one write, through
-  `save_item_category_links` and `save_category_parent_links`. The three shipped repositories implement
+  `save_item_parent_links` and `save_category_parent_links`. The three shipped repositories implement
   it. A backend that does not needs no change: the service stores its links one at a time, as before.
 - `TaxomeshLastLinkRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
   backend that implements it finds the last item and the last child of a category in storage, through
-  `find_last_item_category_link` and `find_last_category_parent_link`. `DjangoRepository` implements it.
+  `find_last_item_parent_link` and `find_last_category_parent_link`. `DjangoRepository` implements it.
   The port does not change, so a backend written for 1.2.0 keeps working.
 - `TaxomeshCountRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
   backend that implements it counts items, categories and tags without listing them, through
@@ -94,6 +94,34 @@ tagged or published.
 
   Each error keeps its base classes, its message and its HTTP status, and the body of an HTTP error
   names no class.
+- **Breaking.** An item in a category has one name, `ItemCategoryLink`, where the model said
+  "parent" and the service said "place". The docs say "category link", not "placement". Rename:
+  - The model `ItemParentLink` becomes `ItemCategoryLink`. On the port, the five members named
+    `…item_parent_link…` are named `…item_category_link…`: `save_`, `delete_` and `list_…s`, and the
+    optional `find_last_…` and `save_…s`. A backend that keeps the three required names is refused
+    when the service is built, with the names that it lacks.
+  - `svc.items.place_in` and `remove_from` become `add_to_category` and `remove_from_category`. The
+    request schema `PlaceItemRequest` becomes `AddItemToCategoryRequest`.
+  - On Django, `ItemParentLinkModel` becomes `ItemCategoryLinkModel`, and its table
+    `taxomesh_item_parent_link` becomes `taxomesh_item_category_link`. Migration
+    `0014_item_category_link` renames the model, the table and the four permissions of the model,
+    and keeps every row and every permission that a user or a group holds: run `migrate` when you
+    upgrade. SQL that names the table, and a check of `taxomesh.add_itemparentlinkmodel` or its
+    three siblings, change to the new name. In the admin, `ItemParentLinkInline` becomes
+    `ItemCategoryLinkInline`, and `ItemCategoryAssignmentMixin` becomes `TaxomeshItemCategoriesMixin`.
+  - A YAML or JSON store keeps these links under `item_category_links`, where it was
+    `item_parent_links`. A store written by an earlier version is read as before, and its next
+    write stores the new key alone. An earlier version does not read a store written by this one.
+- **Breaking.** Every link is added and removed with `add_` and `remove_`, as `categories.add_parent`
+  and `remove_parent` were. `svc.items.tag` and `untag` become `add_tag` and `remove_tag`, and
+  `relate` and `unrelate` become `add_relation` and `remove_relation`, with the same parameters and
+  results. Each command and each HTTP handler takes the name of its member, as `item add-to-category` and
+  `items_add_tag`. `item add-to-category` prints `Added item … to category …`.
+- **Breaking.** `TaxomeshCyclicDependencyError` becomes `TaxomeshCycleError`, and
+  `TaxomeshRelationError` becomes `TaxomeshInvalidRelationError`, each with its base classes, its
+  message and its HTTP status. In the admin, `OutgoingRelationInline` and `IncomingRelationInline`
+  become `OutgoingRelationLinkInline` and `IncomingRelationLinkInline`, and `HasSlugFilter` becomes
+  `HasSlugListFilter`.
 - The service looks for each member of `TaxomeshRepositoryBase` by its name when it is built, and no
   longer asks `isinstance`. For a repository that lacks some members, the `TypeError` names them:
   `repository must implement TaxomeshRepositoryBase: MyRepository lacks list_tags, save_tag`. A class
@@ -143,7 +171,7 @@ tagged or published.
   repository writes its file once for the links, not once for each. So a reorder whose file write
   fails leaves the old order. The results and the errors do not change.
 - On Django, `reorder` and `move` no longer send `pre_save` and `post_save` for the links that they
-  store. Code that listens to these signals of `ItemCategoryLinkModel` or `CategoryParentLinkModel` does
+  store. Code that listens to these signals of `ItemParentLinkModel` or `CategoryParentLinkModel` does
   not see a reorder.
 - On Django, `svc.items.place_in` with no `sort_index` no longer reads every placement of the category
   to find the last one: it builds at most one stored placement, in a category of any size. The
@@ -251,7 +279,7 @@ returned in 1.0.3. The port does not change, so a backend written for 1.0 keeps 
   that the root holds: run after the `0011` of 1.0.0 to 1.0.3, they could leave the root and
   `__ROOT__` each under the other. A database that has applied them is not affected. Where the lock of 1.0.0 to 1.0.3 already renamed a category to `__root__`, a
   service now takes for the root the row of that name that holds no parent link, not the first one.
-- The categories field that `TaxomeshItemCategoriesMixin` adds to an admin page read every placement
+- The categories field that `ItemCategoryAssignmentMixin` adds to an admin page read every placement
   in the database to find the categories of one item, when it showed the field and when it saved it.
   It now reads the placements of that item only.
 
@@ -310,7 +338,7 @@ changes.
   `AttributeError: 'str' object has no attribute 'list_categories'`. The port is runtime-checkable,
   so a class that gives the port's members through `__getattr__`, which `isinstance` does not see,
   calls `TaxomeshRepositoryBase.register` on itself.
-- `TaxomeshItemCategoriesMixin` shows its *categories* field on an admin that declares no `fields`
+- `ItemCategoryAssignmentMixin` shows its *categories* field on an admin that declares no `fields`
   or `fieldsets`. A save changes placements only when its page shows the field, and keeps each
   placement in a category that the field does not offer, such as a disabled one. In 1.0.0 the page
   showed no field, and a save of the other fields removed the item from every category.
@@ -423,7 +451,7 @@ other breaking changes.
   `get_config_summary()` the `config_summary` property, `get_debug_info()` `describe()`, and
   `list_item_relation_links_for_items` `list_item_relation_links_batch`. `save_category` and
   `save_item` return the stored row and take `expected_version`, a delete removes its links,
-  listings return `Sequence`, and `list_item_category_links` takes `item_ids`,
+  listings return `Sequence`, and `list_item_parent_links` takes `item_ids`,
   `list_category_parent_links` `category_ids` too. `atomic()` keeps every other block of the store
   out, the read-only property `in_transaction` (API change) says whether a transaction is open, and
   both relation listings raise `TypeError` for a bare `str` as `relation_types`.

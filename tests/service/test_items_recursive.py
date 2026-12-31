@@ -6,15 +6,15 @@ not one this file invented.
 
 Three things are pinned here that a naive delegation would get wrong:
 
-* **The order is subtree order, then ``sort_index``.** The repository returns placements ordered
+* **The order is subtree order, then ``sort_index``.** The repository returns category links ordered
   ``(category_id ASC, sort_index ASC, item_id ASC)`` — *category identifier first*. Ordering the
   result that way makes it a function of randomly generated UUIDs: holding the data fixed and
   swapping which category owns the lower identifier reorders the output, with every other
   assertion still green. ``TestTheOrderDoesNotDependOnIdentifiers`` is what catches that.
-* **A dangling placement raises**, exactly as the non-recursive listing already does, so one
+* **A dangling category link raises**, exactly as the non-recursive listing already does, so one
   method has one contract. ``search``'s candidate loader keeps skipping silently — the two want
   different things from corrupt data, and the difference is deliberate rather than accidental.
-* **The implicit root is refused.** Descending from it would return *every item placed in the
+* **The implicit root is refused.** Descending from it would return *every item in the
   root or in a category below it*. Subscript is the door that refuses it, as every member that
   takes a category does, and it costs the same single read for every legal identifier.
 
@@ -59,7 +59,7 @@ def build_chain(service: TaxomeshService, depth: int) -> list[Category]:
         if parent is not None:
             service.categories.add_parent(category.category_id, parent.category_id)
         item = service.items.create(f"i{level}")
-        service.items.place_in(item.item_id, category.category_id)
+        service.items.add_to_category(item.item_id, category.category_id)
         chain.append(category)
         parent = category
     return chain
@@ -84,13 +84,13 @@ class TestTheSubtreeIsReturnedWhole:
         assert [row.name for row in service.items.list(category=chain[0].category_id)] == ["i0"]
 
     def test_an_item_in_a_category_and_its_descendant_appears_once(self, service: TaxomeshService) -> None:
-        """The DAG double-counts it in the placements; the listing must not."""
+        """The DAG double-counts it in the category links; the listing must not."""
         parent = service.categories.create("Parent")
         child = service.categories.create("Child")
         service.categories.add_parent(child.category_id, parent.category_id)
         item = service.items.create("Shared")
-        service.items.place_in(item.item_id, parent.category_id)
-        service.items.place_in(item.item_id, child.category_id)
+        service.items.add_to_category(item.item_id, parent.category_id)
+        service.items.add_to_category(item.item_id, child.category_id)
         service._cache.clear()
 
         rows = service.items.list(category=parent.category_id, recursive=True)
@@ -118,7 +118,7 @@ class TestTheSubtreeIsReturnedWhole:
 
 
 class TestTheOrder:
-    """Subtree order, then ``sort_index`` — and first placement wins."""
+    """Subtree order, then ``sort_index`` — and first category link wins."""
 
     def test_items_come_in_subtree_order_then_sort_index(self, service: TaxomeshService) -> None:
         parent = service.categories.create("Parent")
@@ -131,23 +131,23 @@ class TestTheOrder:
             ("third", child, 0),
         ):
             item = service.items.create(name)
-            service.items.place_in(item.item_id, category.category_id, sort_index=sort_index)
+            service.items.add_to_category(item.item_id, category.category_id, sort_index=sort_index)
         service._cache.clear()
 
         rows = service.items.list(category=parent.category_id, recursive=True)
 
         assert [row.name for row in rows] == ["first", "second", "third", "fourth"]
 
-    def test_the_first_placement_decides_where_a_shared_item_appears(self, service: TaxomeshService) -> None:
+    def test_the_first_item_category_link_decides_where_a_shared_item_appears(self, service: TaxomeshService) -> None:
         """An item in both a category and its descendant takes the ancestor's position."""
         parent = service.categories.create("Parent")
         child = service.categories.create("Child")
         service.categories.add_parent(child.category_id, parent.category_id)
         shared = service.items.create("Shared")
         other = service.items.create("Other")
-        service.items.place_in(shared.item_id, parent.category_id, sort_index=0)
-        service.items.place_in(other.item_id, child.category_id, sort_index=0)
-        service.items.place_in(shared.item_id, child.category_id, sort_index=1)
+        service.items.add_to_category(shared.item_id, parent.category_id, sort_index=0)
+        service.items.add_to_category(other.item_id, child.category_id, sort_index=0)
+        service.items.add_to_category(shared.item_id, child.category_id, sort_index=1)
         service._cache.clear()
 
         rows = service.items.list(category=parent.category_id, recursive=True)
@@ -162,7 +162,7 @@ class TestTheOrderDoesNotDependOnIdentifiers:
     the service boundary, which is a statement about ordering rather than about backend parity.
     The behaviour every backend shares is asserted by the classes above, which run on all four.
 
-    The repository orders placements ``(category_id ASC, sort_index ASC, item_id ASC)``. Ordering
+    The repository orders category links ``(category_id ASC, sort_index ASC, item_id ASC)``. Ordering
     the result that way passes every other test in this file while making the answer depend on
     which category happened to be allocated the lower identifier — so this pins both
     arrangements and requires the same answer from each.
@@ -295,14 +295,14 @@ class TestBrokenData:
             CategoryParentLink(category_id=parent.category_id, parent_category_id=child.category_id)
         )
         item = service.items.create("Thing")
-        service.items.place_in(item.item_id, child.category_id)
+        service.items.add_to_category(item.item_id, child.category_id)
         service._cache.clear()
 
         rows = service.items.list(category=parent.category_id, recursive=True)
 
         assert [row.item_id for row in rows] == [item.item_id]
 
-    def test_a_dangling_placement_raises(self) -> None:
+    def test_a_dangling_item_category_link_raises(self) -> None:
         """Like the non-recursive listing, and unlike ``search``'s candidate loader.
 
         In-memory only: the link points at an item row that never existed, which a backend

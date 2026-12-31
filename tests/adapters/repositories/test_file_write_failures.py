@@ -66,11 +66,11 @@ def _world(kind: FileKind, tmp_path: Path, *, cache_ttl: float = 0) -> World:
     svc.categories.add_parent(a, p, sort_index=0)
     svc.categories.add_parent(b, p, sort_index=1)
     first, second = svc.items.create("first"), svc.items.create("second")
-    svc.items.place_in(first, a, sort_index=0)
-    svc.items.place_in(second, a, sort_index=1)
+    svc.items.add_to_category(first, a, sort_index=0)
+    svc.items.add_to_category(second, a, sort_index=1)
     featured, spare = svc.tags.create("featured"), svc.tags.create("spare")
-    svc.items.tag(first, featured)
-    svc.items.relate(first, second, "see-also")
+    svc.items.add_tag(first, featured)
+    svc.items.add_relation(first, second, "see-also")
     return World(path, repo, svc, p, q, a, b, first, second, featured, spare)
 
 
@@ -86,14 +86,14 @@ WRITES: Final[dict[str, Callable[[World], object]]] = {
     "items.create": lambda w: w.svc.items.create("new"),
     "items.update": lambda w: w.svc.items.update(w.first, name="renamed"),
     "items.delete": lambda w: w.svc.items.delete(w.second),
-    "items.place_in": lambda w: w.svc.items.place_in(w.first, w.b),
-    "items.remove_from": lambda w: w.svc.items.remove_from(w.first, w.a),
+    "items.add_to_category": lambda w: w.svc.items.add_to_category(w.first, w.b),
+    "items.remove_from_category": lambda w: w.svc.items.remove_from_category(w.first, w.a),
     "items.move": lambda w: w.svc.items.move(w.first, from_category=w.a, to_category=w.b),
     "items.reorder": lambda w: w.svc.items.reorder(w.a, [w.second, w.first]),
-    "items.tag": lambda w: w.svc.items.tag(w.second, w.featured),
-    "items.untag": lambda w: w.svc.items.untag(w.first, w.featured),
-    "items.relate": lambda w: w.svc.items.relate(w.second, w.first, "see-also"),
-    "items.unrelate": lambda w: w.svc.items.unrelate(w.first, w.second, "see-also"),
+    "items.add_tag": lambda w: w.svc.items.add_tag(w.second, w.featured),
+    "items.remove_tag": lambda w: w.svc.items.remove_tag(w.first, w.featured),
+    "items.add_relation": lambda w: w.svc.items.add_relation(w.second, w.first, "see-also"),
+    "items.remove_relation": lambda w: w.svc.items.remove_relation(w.first, w.second, "see-also"),
     "tags.create": lambda w: w.svc.tags.create("new"),
     "tags.update": lambda w: w.svc.tags.update(w.featured, name="renamed"),
     "tags.delete": lambda w: w.svc.tags.delete(w.spare),
@@ -147,7 +147,7 @@ def _snapshot(repo: FileRepository) -> Snapshot:
         "tags": [t.model_dump(mode="json") for t in sorted(repo.list_tags(), key=lambda t: str(t.tag_id))],
         "tag_links": [lnk.model_dump(mode="json") for lnk in repo.list_item_tag_links()],
         "parent_links": [lnk.model_dump(mode="json") for lnk in repo.list_category_parent_links()],
-        "placements": [lnk.model_dump(mode="json") for lnk in repo.list_item_category_links()],
+        "category links": [lnk.model_dump(mode="json") for lnk in repo.list_item_category_links()],
         "relations": [lnk.model_dump(mode="json") for lnk in relations],
     }
 

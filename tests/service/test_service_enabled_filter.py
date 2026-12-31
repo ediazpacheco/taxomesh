@@ -110,8 +110,8 @@ class TestCategoriesListItemIdEnabledFilter:
         service.categories.update(cat_off.category_id, enabled=False)
 
         item = service.items.create(name="MyItem")
-        service.items.place_in(item.item_id, cat_on.category_id)
-        service.items.place_in(item.item_id, cat_off.category_id)
+        service.items.add_to_category(item.item_id, cat_on.category_id)
+        service.items.add_to_category(item.item_id, cat_off.category_id)
 
         result = service.categories.list(item=item.item_id, enabled=None)
         names = {c.name for c in result}
@@ -124,8 +124,8 @@ class TestCategoriesListItemIdEnabledFilter:
         service.categories.update(cat_off.category_id, enabled=False)
 
         item = service.items.create(name="AnItem")
-        service.items.place_in(item.item_id, cat_on.category_id)
-        service.items.place_in(item.item_id, cat_off.category_id)
+        service.items.add_to_category(item.item_id, cat_on.category_id)
+        service.items.add_to_category(item.item_id, cat_off.category_id)
 
         result = service.categories.list(item=item.item_id, enabled=True)
         names = {c.name for c in result}
@@ -198,7 +198,7 @@ class TestGraphEnabledFilter:
         service.items.create(name="ActiveItem")
         inactive = service.items.create(name="InactiveItem")
         service.items.update(inactive.item_id, enabled=False)
-        service.items.place_in(inactive.item_id, cat.category_id)
+        service.items.add_to_category(inactive.item_id, cat.category_id)
 
         graph = service.graph()
         all_items = [item for node in graph.roots for item in node.items]
@@ -219,7 +219,7 @@ class TestGraphEnabledFilter:
         cat = service.categories.create(name="SomeCat")
         inactive = service.items.create(name="SleepingItem")
         service.items.update(inactive.item_id, enabled=False)
-        service.items.place_in(inactive.item_id, cat.category_id)
+        service.items.add_to_category(inactive.item_id, cat.category_id)
 
         graph = service.graph(enabled=None)
         all_items = [item for node in graph.roots for item in node.items]

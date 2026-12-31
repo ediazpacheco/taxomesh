@@ -57,21 +57,21 @@ class Scene:
         self.items = [self.svc.items.create(f"i{n}") for n in range(SIZE)]
         self.children = [self.svc.categories.create(f"c{n}") for n in range(SIZE)]
         for item, child in zip(self.items, self.children, strict=True):
-            self.svc.items.place_in(item, self.parent)
+            self.svc.items.add_to_category(item, self.parent)
             self.svc.categories.add_parent(child, self.parent)
         self.item, self.child = self.svc.items.create("moved"), self.svc.categories.create("moved")
-        self.svc.items.place_in(self.item, self.other)
+        self.svc.items.add_to_category(self.item, self.other)
         self.svc.categories.add_parent(self.child, self.other)
         repository.calls.clear()
 
     def order(self) -> list[tuple[str, int]]:
         """Return the name and the sort index of each link of the parent, items first."""
         items, categories = self.svc.items.get_many, self.svc.categories.get_many
-        placements = self.repository.list_item_category_links(category_ids=[self.parent.category_id])
+        item_category_links = self.repository.list_item_category_links(category_ids=[self.parent.category_id])
         links = self.repository.list_category_parent_links(parent_category_ids=[self.parent.category_id])
-        names = {key: row.name for key, row in items([lnk.item_id for lnk in placements]).items()}
+        names = {key: row.name for key, row in items([lnk.item_id for lnk in item_category_links]).items()}
         names |= {key: row.name for key, row in categories([lnk.category_id for lnk in links]).items()}
-        return [(names[lnk.item_id], lnk.sort_index) for lnk in placements] + [
+        return [(names[lnk.item_id], lnk.sort_index) for lnk in item_category_links] + [
             (names[lnk.category_id], lnk.sort_index) for lnk in links
         ]
 

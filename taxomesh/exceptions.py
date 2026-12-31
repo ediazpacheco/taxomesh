@@ -56,14 +56,14 @@ class TaxomeshValidationError(TaxomeshError, ValueError):
     """
 
 
-class TaxomeshCyclicDependencyError(TaxomeshValidationError):
+class TaxomeshCycleError(TaxomeshValidationError):
     """Raised when a parent link would make a cycle in the category graph.
 
     A category that would be its own parent is the shortest cycle.
     """
 
 
-class TaxomeshRelationError(TaxomeshValidationError):
+class TaxomeshInvalidRelationError(TaxomeshValidationError):
     """Raised when an item-to-item relation is not valid.
 
     Two cases: the source and the target are the same item, or the relation type is empty or

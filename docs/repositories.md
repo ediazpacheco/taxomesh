@@ -68,8 +68,8 @@ backends.
 - **Absence is not an error.** A lookup that finds nothing returns `None`, a batch leaves the key
   out, and a delete returns `False`. The service raises where its own contract calls for it.
 - **A delete cascades.** In the same write, it removes every link that names the entity:
-  - for a category, its parent links at either end and its item placements;
-  - for an item, its placements, its tag links and its relation links at either end;
+  - for a category, its parent links at either end and its category links;
+  - for an item, its category links, its tag links and its relation links at either end;
   - for a tag, its tag links.
 - **Rows are frozen.** `save_category` and `save_item` return the row as stored. On an update, its
   `version` is the replaced row's plus one. When `expected_version` is given and no stored row is at
@@ -122,7 +122,7 @@ A backend that can read one page of a listing in storage has `list_items_page`,
 
 | Member | Rows and order |
 |---|---|
-| `list_items_page(*, category_id=None, tag_id=None, enabled=True, offset=0, limit=None)` | As `list_items`, by name, then identifier. With `category_id`, the items placed there, by the sort index of the placement, then identifier. `tag_id` keeps the items that have the tag. |
+| `list_items_page(*, category_id=None, tag_id=None, enabled=True, offset=0, limit=None)` | As `list_items`, by name, then identifier. With `category_id`, the items in that category, by the sort index of the category link, then identifier. `tag_id` keeps the items that have the tag. |
 | `list_categories_page(*, parent_category_id=None, item_id=None, enabled=True, offset=0, limit=None)` | As `list_categories`, by name, then identifier. With a filter, the children of the parent or the categories of the item, by the sort index of the link, then identifier. |
 
 - A member applies the filters and `enabled`, then the order, then the cut:
@@ -137,9 +137,9 @@ A backend that can read one page of a listing in storage has `list_items_page`,
   `category` itself, so it calls neither member for them.
 
 `list_item_ids_in_categories(category_ids, *, enabled=True)` serves a page of
-`items.list(category=…, recursive=True)`. It returns the identifiers of the items placed in the
-categories: in the order of `category_ids`, then by the sort index of the placement, then identifier.
-An item placed twice comes once, at its first placement, and `enabled` applies. The service gives it
+`items.list(category=…, recursive=True)`. It returns the identifiers of the items in the
+categories: in the order of `category_ids`, then by the sort index of the category link, then identifier.
+An item in two of the categories comes once, at its first category link, and `enabled` applies. The service gives it
 the categories in walk order, cuts the page from the answer and reads the rows of that page. Without
 it, the service reads the full listing and slices it.
 
@@ -161,10 +161,10 @@ backend writes its file once for a batch.
 
 ### Find the last link in storage
 
-A new placement or parent link with no `sort_index` goes after the last one. A backend that can find
+A new category link or parent link with no `sort_index` goes after the last one. A backend that can find
 that link in storage has one of these members, or both.
 
-`find_last_item_category_link(category_id)` returns the placement of the category with the largest
+`find_last_item_category_link(category_id)` returns the category link of the category with the largest
 `sort_index`, any one of them on a tie, or `None` when there is none.
 `find_last_category_parent_link(parent_category_id)` does the same for the children of a parent. The
 service calls them inside `atomic()`, so they must see the writes of the block.

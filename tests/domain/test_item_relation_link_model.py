@@ -62,8 +62,8 @@ class TestRelationTypeCaseNormalisation:
 class TestSelfRelationRejection:
     """source_item_id == target_item_id is refused.
 
-    The validator raises ``TaxomeshRelationError``; pydantic reports it as its own error, since
-    every taxomesh validation error is a ``ValueError``. The item collection's ``relate`` raises
+    The validator raises ``TaxomeshInvalidRelationError``; pydantic reports it as its own error, since
+    every taxomesh validation error is a ``ValueError``. The item collection's ``add_relation`` raises
     the relation error itself.
     """
 

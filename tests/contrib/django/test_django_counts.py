@@ -41,9 +41,9 @@ def _shelf(svc: TaxomeshService, size: int) -> _Shelf:
     for n in range(size):
         child, item = svc.categories.create(f"Child {n}"), svc.items.create(f"Item {n}")
         svc.categories.add_parent(child, top, sort_index=n)
-        svc.items.place_in(item, top, sort_index=n)
-        svc.items.place_in(everywhere, child, sort_index=0)
-        svc.items.tag(item, tag)
+        svc.items.add_to_category(item, top, sort_index=n)
+        svc.items.add_to_category(everywhere, child, sort_index=0)
+        svc.items.add_tag(item, tag)
     return _Shelf(top, everywhere, tag)
 
 

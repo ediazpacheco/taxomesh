@@ -74,13 +74,13 @@ class TestParityItemsListByCategoryEnabled:
         category = service.categories.create(name="PlacementEnabledParity")
         live = service.items.create(name="PlacementLive")
         dark = service.items.create(name="PlacementDark")
-        service.items.place_in(live.item_id, category.category_id, sort_index=0)
-        service.items.place_in(dark.item_id, category.category_id, sort_index=1)
+        service.items.add_to_category(live.item_id, category.category_id, sort_index=0)
+        service.items.add_to_category(dark.item_id, category.category_id, sort_index=1)
         service.items.update(dark.item_id, enabled=False)
         service._cache.clear()
         return "PlacementLive", "PlacementDark", category.category_id
 
-    def test_enabled_true_excludes_the_disabled_placement(self, service: TaxomeshService) -> None:
+    def test_enabled_true_excludes_the_disabled_item_category_link(self, service: TaxomeshService) -> None:
         live, dark, category_id = self._category_with_one_enabled_and_one_disabled(service)
 
         names = {item.name for item in service.items.list(category=category_id)}
@@ -88,7 +88,7 @@ class TestParityItemsListByCategoryEnabled:
         assert live in names
         assert dark not in names
 
-    def test_enabled_false_returns_only_the_disabled_placement(self, service: TaxomeshService) -> None:
+    def test_enabled_false_returns_only_the_disabled_item_category_link(self, service: TaxomeshService) -> None:
         live, dark, category_id = self._category_with_one_enabled_and_one_disabled(service)
 
         names = {item.name for item in service.items.list(category=category_id, enabled=False)}
@@ -102,7 +102,7 @@ class TestParityItemsListByCategoryEnabled:
 
         assert names == {live, dark}
 
-    def test_disabled_placement_is_filtered_not_treated_as_missing(self, service: TaxomeshService) -> None:
+    def test_disabled_item_category_link_is_filtered_not_treated_as_missing(self, service: TaxomeshService) -> None:
         """A disabled endpoint must never raise — that is what pushing the filter down would cause."""
         live, dark, category_id = self._category_with_one_enabled_and_one_disabled(service)
 

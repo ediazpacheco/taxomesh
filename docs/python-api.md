@@ -10,8 +10,8 @@ class you construct. You reach everything else through it: three collections (`s
 > **For an absent key, subscript raises. Anything named `get*` does not, unless you pass `strict=True`.**
 
 A parameter that names a category, an item or a tag takes the row or its `UUID`. A path parameter
-works the same way: it takes a `str` or an `os.PathLike`. So `svc.items.place_in(song, jazz)` and
-`svc.items.place_in(song.item_id, jazz.category_id)` are the same call. The parameters are typed
+works the same way: it takes a `str` or an `os.PathLike`. So `svc.items.add_to_category(song, jazz)` and
+`svc.items.add_to_category(song.item_id, jazz.category_id)` are the same call. The parameters are typed
 `CategoryRef`, `ItemRef` and `TagRef`. Only the identifier of a row is read, so a row that you hold
 still names its entity after an update. Any other value raises `TypeError` before storage is read,
 and so does a row of another kind.
@@ -49,9 +49,9 @@ svc.categories.add_parent(blues, music, sort_index=20)
 kob = svc.items.create(name="Kind of Blue", external_id=42, slug="kind-of-blue")
 steps = svc.items.create(name="Giant Steps", external_id="catalog:99", slug="giant-steps")
 birth = svc.items.create(name="Birth of the Cool", slug="birth-of-the-cool")
-svc.items.place_in(kob, jazz, sort_index=0)
-svc.items.place_in(steps, jazz, sort_index=1)
-svc.items.place_in(birth, blues, sort_index=0)
+svc.items.add_to_category(kob, jazz, sort_index=0)
+svc.items.add_to_category(steps, jazz, sort_index=1)
+svc.items.add_to_category(birth, blues, sort_index=0)
 
 assert [c.name for c in svc.categories.list(parent=music)] == ["Jazz", "Blues"]
 assert [i.name for i in svc.items.list(category=jazz)] == ["Kind of Blue", "Giant Steps"]
@@ -164,9 +164,9 @@ category at the top level.
 | Link | Fields | Stored by |
 |---|---|---|
 | `CategoryParentLink` | `category_id`, `parent_category_id`, `sort_index` | `categories.add_parent` |
-| `ItemCategoryLink` | `item_id`, `category_id`, `sort_index` | `items.place_in` |
-| `ItemRelationLink` | `source_item_id`, `target_item_id`, `relation_type`, `sort_index`, `metadata` | `items.relate` |
-| `ItemTagLink` | `tag_id`, `item_id` | `items.tag` |
+| `ItemCategoryLink` | `item_id`, `category_id`, `sort_index` | `items.add_to_category` |
+| `ItemRelationLink` | `source_item_id`, `target_item_id`, `relation_type`, `sort_index`, `metadata` | `items.add_relation` |
+| `ItemTagLink` | `tag_id`, `item_id` | `items.add_tag` |
 
 ## External ids
 
@@ -360,7 +360,7 @@ value. For another `Enum`, pass `.value`. Any other value inside it, such as a `
 `UUID`, raises `TaxomeshValidationError`. A `metadata` that is not a mapping raises `TypeError`.
 
 `delete` also deletes the links of the category, in the same write, on every backend. These are the
-links to its parents and children, and the placements of its items. The items and the child
+links to its parents and children, and the category links of its items. The items and the child
 categories stay stored.
 
 ```python
@@ -385,15 +385,15 @@ else:
 svc.categories.update(soul, enabled=False)  # disabled from here on
 
 doomed = svc.categories.create(name="Doomed")
-svc.items.place_in(kob, doomed)
+svc.items.add_to_category(kob, doomed)
 del svc.categories[doomed]  # svc.categories.delete(doomed) is the same
-assert [c.name for c in svc.categories.list(item=kob)] == ["Jazz"]  # the placement went too
+assert [c.name for c in svc.categories.list(item=kob)] == ["Jazz"]  # the category link went too
 ```
 
 ### Reading
 
 `list(parent=…)` orders the children by their sort index under that parent. `list(item=…)` orders
-the categories of the item by the sort index of each placement. With no filter, `list()` returns
+the categories of the item by the sort index of each category link. With no filter, `list()` returns
 every category that `enabled` keeps, at every level, by name, then by identifier. `parent=None` is no
 filter: `list_roots()` lists the top level, by sort index, then by identifier. On Django, the collation of
 the database orders the names.
@@ -423,7 +423,7 @@ for wrong, error in ((dict(parent=missing), TaxomeshCategoryNotFoundError), (dic
 ### Parents and order
 
 - `add_parent` adds a parent: the category keeps the parents it had. A link that would close a
-  cycle raises `TaxomeshCyclicDependencyError`.
+  cycle raises `TaxomeshCycleError`.
 - `remove_parent` removes one link. It is a no-op when there is none.
 - `move` removes the link to `from_parent`, if there is one, and adds `to_parent`, before the sibling
   `before` or last. A `before` that is not stored raises its not-found error. `move` raises
@@ -435,14 +435,14 @@ for wrong, error in ((dict(parent=missing), TaxomeshCategoryNotFoundError), (dic
   parent raises `TaxomeshValidationError`.
 
 ```python
-from taxomesh import TaxomeshCyclicDependencyError
+from taxomesh import TaxomeshCycleError
 
 svc.categories.add_parent(blues, jazz, sort_index=5)
 assert [c.name for c in svc.categories.list(parent=jazz)] == ["Blues"]
 assert [c.name for c in svc.categories.list(parent=music)] == ["Jazz", "Blues"]  # both parents
 try:
     svc.categories.add_parent(music, jazz)
-except TaxomeshCyclicDependencyError:
+except TaxomeshCycleError:
     pass
 else:
     raise AssertionError("a cycle is refused")
@@ -473,7 +473,7 @@ else:
 |---|---|---|
 | `create(name, *, slug="", external_id=None, metadata=None)` | `Item` | Creates an item |
 | `update(item, *, name, slug, external_id, enabled, metadata, expected_version=None)` | `Item` | Stores a new row with the fields given, as `categories.update` |
-| `delete(key, /)` | `None` | Deletes it, with its placements, tags and relations |
+| `delete(key, /)` | `None` | Deletes it, with its category links, tags and relations |
 | `get_by_slug(slug, /)` | `Item \| None` | The item with that slug; `""` is no slug |
 | `get_by_external_id(external_id, /)` | `Item \| None` | The item with that external id |
 | `get_many(items, /, *, enabled=None, strict=False)` | `Mapping[UUID, Item]` | The items found, in one read |
@@ -481,13 +481,13 @@ else:
 | `list(*, category=None, recursive=False, tag=None, external_ids=None, enabled=True, strict=False, limit=None, offset=0)` | `Sequence[Item]` | Every enabled item; or a category's; or a tag's; or both; or those of `external_ids`, in that order |
 | `count(*, category=None, recursive=False, tag=None, external_ids=None, enabled=True, strict=False)` | `int` | `len(list(...))` for the same arguments |
 | `search(query, *, limit=20, category=None, recursive=False, enabled=True, fuzzy=True)` | `Sequence[Item]` | Ranked matches: see [Search](#search) |
-| `place_in(item, category, *, sort_index=None)` | `ItemCategoryLink` | Places it in a category, or sets the sort index of that placement |
-| `remove_from(item, category)` | `None` | Removes one placement |
-| `move(item, *, from_category, to_category, before=None)` | `ItemCategoryLink` | Moves one placement |
-| `reorder(category, items)` | `None` | Orders the items placed in a category |
-| `tag(item, tag)` · `untag(item, tag)` | `ItemTagLink` · `None` | Tags an item, or removes a tag from it |
-| `relate(source, target, relation_type, *, sort_index=None, metadata=None)` | `ItemRelationLink` | Stores a directed, typed relation, or updates that one |
-| `unrelate(source, target, relation_type)` | `None` | Removes one relation |
+| `add_to_category(item, category, *, sort_index=None)` | `ItemCategoryLink` | Adds it to a category, or sets the sort index of that category link |
+| `remove_from_category(item, category)` | `None` | Removes it from a category |
+| `move(item, *, from_category, to_category, before=None)` | `ItemCategoryLink` | Moves it from one category to another |
+| `reorder(category, items)` | `None` | Orders the items in a category |
+| `add_tag(item, tag)` · `remove_tag(item, tag)` | `ItemTagLink` · `None` | Adds a tag to an item, or removes one from it |
+| `add_relation(source, target, relation_type, *, sort_index=None, metadata=None)` | `ItemRelationLink` | Stores a directed, typed relation, or updates that one |
+| `remove_relation(source, target, relation_type)` | `None` | Removes one relation |
 | `list_relation_links(item, *, relation_types=None, direction="outgoing")` | `Sequence[ItemRelationLink]` | The item's relation links |
 | `list_related(item, *, relation_types=None, direction="outgoing", enabled=True)` | `Sequence[Item]` | The items at the other end, in link order |
 | `get_many_related(items, /, *, relation_types=None, direction="outgoing", enabled=True)` | `Mapping[UUID, RelatedItems]` | The same for many items, in two storage reads |
@@ -498,7 +498,7 @@ else:
 that the name of an item may be `__root__`.
 
 With no filter, `list()` orders the items by name, then by identifier. `list(category=…)` orders them
-by the sort index of their placement. With `recursive=True`, it also takes the items of the
+by the sort index of their category link. With `recursive=True`, it also takes the items of the
 descendants of the category, each item once, in depth-first order. `list(tag=…)` orders the tagged
 items by name, then by identifier. With `category`, it keeps the order of the category listing, and
 only the tagged items. A filter that names an entity that is not stored raises its not-found error.
@@ -514,31 +514,31 @@ assert svc.items.get_by_external_id(42).item_id == kob.item_id
 assert set(svc.items.get_many([kob, missing])) == {kob.item_id}
 assert sorted(svc.items.get_many_by_external_id([42, "catalog:99", None, " 42"])) == ["42", "catalog:99"]
 
-assert svc.items.list(category=music) == ()  # nothing is placed in Music itself
+assert svc.items.list(category=music) == ()  # nothing is in Music itself
 recursive = svc.items.list(category=music, recursive=True)
 assert [i.name for i in recursive] == ["Kind of Blue", "Giant Steps", "Birth of the Cool"]
 ```
 
-### Placement, order and tags
+### Category links, order and tags
 
-An item may be placed in any number of categories.
+An item may be in any number of categories.
 
-- `place_in` again sets the sort index that it is given, or keeps the stored one. It adds no second
-  placement.
-- `remove_from`, `untag` and `unrelate` are no-ops when there is nothing to remove. `tag` is a no-op
+- `add_to_category` again sets the sort index that it is given, or keeps the stored one. It adds no second
+  category link.
+- `remove_from_category`, `remove_tag` and `remove_relation` are no-ops when there is nothing to remove. `add_tag` is a no-op
   when the item already has the tag.
 - `move` and `reorder` work as they do for categories. They refuse a `before`, or an item, that is
-  not placed in that category.
-- With no position, `place_in` puts a new placement after the last one. On Django, that costs the
+  not in that category.
+- With no position, `add_to_category` puts a new category link after the last one. On Django, that costs the
   same in a category of any size. On YAML, JSON and a backend that does not
   [find the last link in storage](repositories.md#find-the-last-link-in-storage), it reads
-  every placement of the category. There, to load many items into one category, pass their positions.
+  every category link of the category. There, to load many items into one category, pass their positions.
 
 ```python
-svc.items.place_in(kob, blues, sort_index=9)
+svc.items.add_to_category(kob, blues, sort_index=9)
 assert sorted(c.name for c in svc.categories.list(item=kob)) == ["Blues", "Jazz"]
-svc.items.remove_from(kob, blues)
-svc.items.remove_from(kob, blues)  # a no-op the second time
+svc.items.remove_from_category(kob, blues)
+svc.items.remove_from_category(kob, blues)  # a no-op the second time
 
 svc.items.move(steps, from_category=jazz, to_category=blues)
 assert [i.name for i in svc.items.list(category=blues)] == ["Birth of the Cool", "Giant Steps"]
@@ -548,22 +548,22 @@ svc.items.reorder(jazz, [kob, steps])
 assert [i.name for i in svc.items.list(category=jazz)] == ["Kind of Blue", "Giant Steps"]
 
 live = svc.tags.create(name="live")
-svc.items.tag(steps, live)
-svc.items.tag(birth, live)
-svc.items.tag(birth, live)  # already tagged: a no-op
+svc.items.add_tag(steps, live)
+svc.items.add_tag(birth, live)
+svc.items.add_tag(birth, live)  # already tagged: a no-op
 assert [i.name for i in svc.items.list(tag=live)] == ["Birth of the Cool", "Giant Steps"]
 assert [i.name for i in svc.items.list(category=music, recursive=True, tag=live)] == ["Giant Steps", "Birth of the Cool"]
-svc.items.untag(steps, live)
+svc.items.remove_tag(steps, live)
 del svc.tags[live]  # removed from Birth of the Cool too
 ```
 
 ### Relations
 
-A relation is directed and typed: `relate(source, target, relation_type)`.
+A relation is directed and typed: `add_relation(source, target, relation_type)`.
 
 - The type is your own label. taxomesh strips it and makes it lowercase, on write and on lookup
-  alike, so a filter on `["COVERS"]` matches `"covers"`. `relate` refuses a blank type or a
-  self-relation with `TaxomeshRelationError`.
+  alike, so a filter on `["COVERS"]` matches `"covers"`. `add_relation` refuses a blank type or a
+  self-relation with `TaxomeshInvalidRelationError`.
 - Each read takes a `direction`: `"outgoing"` (the default) where the item is the source,
   `"incoming"` where it is the target, or `"both"`. `Direction.BOTH` and `"both"` are the same
   argument.
@@ -588,8 +588,8 @@ not stored, or has no related item to return. Each value is a `RelatedItems`:
 ```python
 from taxomesh import Direction
 
-svc.items.relate(kob, birth, "version_of")
-assert svc.items.relate(steps, kob, "  Covers  ").relation_type == "covers"
+svc.items.add_relation(kob, birth, "version_of")
+assert svc.items.add_relation(steps, kob, "  Covers  ").relation_type == "covers"
 
 assert [link.target_item_id for link in svc.items.list_relation_links(kob)] == [birth.item_id]
 assert len(svc.items.list_relation_links(kob, direction=Direction.BOTH)) == 2
@@ -603,9 +603,9 @@ assert [i.name for i in related.of_type("VERSION_OF")] == ["Birth of the Cool"]
 assert [i.name for i in related] == ["Giant Steps", "Birth of the Cool"]
 assert svc.items.get_many_related([birth]) == {}  # its one relation is incoming
 
-svc.items.unrelate(kob, birth, "VERSION_OF")
-svc.items.unrelate(steps, kob, "covers")
-svc.items.unrelate(steps, kob, "covers")  # already gone: a no-op
+svc.items.remove_relation(kob, birth, "VERSION_OF")
+svc.items.remove_relation(steps, kob, "covers")
+svc.items.remove_relation(steps, kob, "covers")  # already gone: a no-op
 assert svc.items.list_relation_links(kob, direction="both") == ()
 ```
 
@@ -624,7 +624,7 @@ assert svc.items.list_relation_links(kob, direction="both") == ()
 ```python
 featured = svc.tags.create(name="featured", metadata={"colour": "gold"})
 assert svc.tags.update(featured, metadata={"colour": "silver"}).name == "featured"
-svc.items.tag(kob, featured)
+svc.items.add_tag(kob, featured)
 assert [t.name for t in svc.tags.list(item=kob)] == ["featured"]
 assert set(svc.tags.get_many([featured, missing])) == {featured.tag_id}
 del svc.tags[featured]
@@ -651,7 +651,7 @@ lowercase, and collapses whitespace. From best to worst, a match is:
 Inside a rank, a higher fuzzy score comes first, then the normalized name, in alphabetical order.
 
 `limit` below 1 raises `TaxomeshValidationError`. `items.search(category=…)` searches the items
-placed there, and with `recursive=True` the items of its descendants too.
+in that category, and with `recursive=True` the items of its descendants too.
 `categories.search(parent=…)` searches the children of that parent. A blank query returns `()` once
 the filter is checked.
 
@@ -793,10 +793,10 @@ TaxomeshError
 │   ├── TaxomeshItemNotFoundError
 │   └── TaxomeshTagNotFoundError
 ├── TaxomeshValidationError             also a ValueError
-│   ├── TaxomeshCyclicDependencyError
+│   ├── TaxomeshCycleError
 │   ├── TaxomeshDuplicateSlugError
 │   ├── TaxomeshDuplicateExternalIdError
-│   ├── TaxomeshRelationError
+│   ├── TaxomeshInvalidRelationError
 │   └── TaxomeshReservedNameError
 ├── TaxomeshVersionConflictError
 ├── TaxomeshRepositoryError

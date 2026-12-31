@@ -237,10 +237,10 @@ class InMemoryRepository:
             if lnk.source_item_id in self._items and lnk.target_item_id in self._items
         ]
 
-    # --- Item → Category placement ---
+    # --- Item → category link ---
 
     def save_item_category_link(self, link: ItemCategoryLink) -> None:
-        """Upsert item→category placement."""
+        """Upsert category link."""
         for i, existing in enumerate(self._item_category_links):
             if existing.item_id == link.item_id and existing.category_id == link.category_id:
                 self._item_category_links[i] = link
@@ -253,7 +253,7 @@ class InMemoryRepository:
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
     ) -> list[ItemCategoryLink]:
-        """Return item→category placements in contract order, optionally filtered.
+        """Return category links in contract order, optionally filtered.
 
         The order is the port contract's: ``(category_id ASC, sort_index ASC,
         item_id ASC)``. An empty collection in either filter returns ``[]``;
@@ -282,7 +282,7 @@ class InMemoryRepository:
         return len(self._category_parent_links) < before
 
     def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
-        """Delete an item→category placement; return True if found."""
+        """Delete an category link; return True if found."""
         before = len(self._item_category_links)
         self._item_category_links = [
             lnk for lnk in self._item_category_links if not (lnk.item_id == item_id and lnk.category_id == category_id)

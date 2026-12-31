@@ -62,8 +62,8 @@ def test_every_backend_builds_the_same_graph(service: TaxomeshService) -> None:
     child = service.categories.create("Child")
     service.categories.add_parent(child.category_id, parent.category_id)
     item = service.items.create("item", external_id="item")
-    service.items.place_in(item.item_id, parent.category_id)
-    service.items.tag(item.item_id, service.tags.create("fiction").tag_id)
+    service.items.add_to_category(item.item_id, parent.category_id)
+    service.items.add_tag(item.item_id, service.tags.create("fiction").tag_id)
 
     (root,) = service.graph().roots
     assert root.category.category_id == parent.category_id
@@ -91,9 +91,9 @@ def test_graph_items_ordered_by_sort_index() -> None:
     item_b = svc.items.create(name="lion", external_id="lion")
     item_a = svc.items.create(name="zebra", external_id="zebra")
 
-    # Place with reversed sort_index so order is non-trivial
-    svc.items.place_in(item_b.item_id, cat.category_id, sort_index=10)
-    svc.items.place_in(item_a.item_id, cat.category_id, sort_index=1)
+    # Add with reversed sort_index so order is non-trivial
+    svc.items.add_to_category(item_b.item_id, cat.category_id, sort_index=10)
+    svc.items.add_to_category(item_a.item_id, cat.category_id, sort_index=1)
 
     graph = svc.graph()
     items = graph.roots[0].items
@@ -103,14 +103,14 @@ def test_graph_items_ordered_by_sort_index() -> None:
 
 
 def test_graph_item_in_multiple_categories_appears_in_each() -> None:
-    """An item placed in two categories appears under both CategoryNodes."""
+    """An item in two categories appears under both CategoryNodes."""
     svc = TaxomeshService(repository=InMemoryRepository())
     cat_a = svc.categories.create("A")
     cat_b = svc.categories.create("B")
     item = svc.items.create(name="shared", external_id="shared")
 
-    svc.items.place_in(item.item_id, cat_a.category_id)
-    svc.items.place_in(item.item_id, cat_b.category_id)
+    svc.items.add_to_category(item.item_id, cat_a.category_id)
+    svc.items.add_to_category(item.item_id, cat_b.category_id)
 
     graph = svc.graph()
     all_item_ids = [i.item_id for node in graph.roots for i in node.items]
@@ -193,9 +193,9 @@ def test_graph_no_tag_data_in_graph() -> None:
     svc = TaxomeshService(repository=InMemoryRepository())
     cat = svc.categories.create("Animals")
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     tag = svc.tags.create(name="mammal")
-    svc.items.tag(item.item_id, tag.tag_id)
+    svc.items.add_tag(item.item_id, tag.tag_id)
 
     graph = svc.graph()
 
@@ -376,7 +376,7 @@ def test_graph_rooted_without_items_carries_none() -> None:
     """``include_items=False`` empties a rooted graph exactly as it empties a whole one."""
     svc, ids = _subtree_fixture()
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, ids["gamma"])
+    svc.items.add_to_category(item.item_id, ids["gamma"])
 
     rooted = svc.graph(root=ids["alpha"], include_items=False)
 
@@ -387,7 +387,7 @@ def test_graph_rooted_with_items_carries_the_subtree_items() -> None:
     """The default form carries the items of the categories it kept."""
     svc, ids = _subtree_fixture()
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, ids["gamma"])
+    svc.items.add_to_category(item.item_id, ids["gamma"])
 
     rooted = svc.graph(root=ids["alpha"])
 

@@ -81,7 +81,7 @@ class CategoryNode:
 
     @property
     def items(self) -> Sequence[Item]:
-        """The items placed in this category, ordered by sort index.
+        """The items in this category, ordered by sort index.
 
         Empty when the graph was built without items. That looks the same as a category that
         holds no items.
@@ -164,8 +164,8 @@ class TaxomeshGraph:
                 sequence.
             parents: The parent identifiers of each category, in the same way. The implicit root
                 is never one of them.
-            items: The items placed in each category, ordered by the sort index of their
-                placements. Empty for every category in a graph built without items.
+            items: The items in each category, ordered by the sort index of their
+                category links. Empty for every category in a graph built without items.
             roots: The identifiers of :attr:`roots`, in order: the top-level categories, or the one
                 category that ``svc.graph(root=…)`` starts at.
 

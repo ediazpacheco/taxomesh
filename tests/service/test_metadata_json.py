@@ -4,7 +4,7 @@ Plain JSON is, at any depth, a dict with ``str`` keys, a list or tuple, a ``str`
 finite ``float``, a ``bool`` or ``None``. Anything else would be stored differently by each
 backend, or not at all: a file store would write a ``datetime`` as text, and an ``object()`` would
 fail only at the file write, with the row already kept in memory and every later write failing with
-it. The check runs where a caller's metadata comes in, ``create``, ``update`` and ``relate``, and
+it. The check runs where a caller's metadata comes in, ``create``, ``update`` and ``add_relation``, and
 not on the model, so a store already holding such a value still loads.
 
 A value of a ``str``, ``int`` or ``float`` subclass, an enum member say, is plain JSON held as its
@@ -54,7 +54,7 @@ WRITES: dict[str, Write] = {
     "item update": lambda svc, metadata: svc.items.update(svc.items.create("I"), metadata=metadata),
     "tag create": lambda svc, metadata: svc.tags.create("T", metadata=metadata),
     "tag update": lambda svc, metadata: svc.tags.update(svc.tags.create("T"), metadata=metadata),
-    "relate": lambda svc, metadata: svc.items.relate(
+    "add_relation": lambda svc, metadata: svc.items.add_relation(
         svc.items.create("A"), svc.items.create("B"), "covers", metadata=metadata
     ),
 }
@@ -169,7 +169,7 @@ def test_nested_metadata_read_afresh_is_frozen_at_every_depth(service: TaxomeshS
     category = service.categories.create("C", metadata=NESTED)
     item = service.items.create("I", metadata=NESTED)
     tag = service.tags.create("T", metadata=NESTED)
-    service.items.relate(item, service.items.create("J"), "covers", metadata=NESTED)
+    service.items.add_relation(item, service.items.create("J"), "covers", metadata=NESTED)
 
     fresh = _read_afresh(service)
     (relation,) = fresh.items.list_relation_links(item)

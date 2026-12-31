@@ -17,7 +17,7 @@ import pytest
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.models import Category, CategoryParentLink
-from taxomesh.exceptions import TaxomeshCyclicDependencyError, TaxomeshValidationError
+from taxomesh.exceptions import TaxomeshCycleError, TaxomeshValidationError
 from tests.service.conftest import CountedService
 
 ENABLED_SETTINGS = (True, False, None)
@@ -98,7 +98,7 @@ class TestAddParent:
         service.categories.add_parent(jazz.category_id, music.category_id)
         before = _stored_links(service)
 
-        with pytest.raises(TaxomeshCyclicDependencyError):
+        with pytest.raises(TaxomeshCycleError):
             service.categories.add_parent(music.category_id, jazz.category_id)
 
         assert _stored_links(service) == before
@@ -308,7 +308,7 @@ class TestMove:
         service.categories.add_parent(bottom.category_id, middle.category_id)
         before = _stored_links(service)
 
-        with pytest.raises(TaxomeshCyclicDependencyError):
+        with pytest.raises(TaxomeshCycleError):
             if source == "top_level":
                 service.categories.move(top.category_id, from_parent=None, to_parent=bottom.category_id)
             else:
@@ -373,7 +373,7 @@ class TestRootsAgree:
             lambda: categories.update(cats["E"], enabled=False),
             lambda: categories.move(cats["E"], from_parent=None, to_parent=cats["A"]),
             refused(
-                TaxomeshCyclicDependencyError,
+                TaxomeshCycleError,
                 lambda: categories.move(cats["A"], from_parent=None, to_parent=cats["C"]),
             ),
             refused(

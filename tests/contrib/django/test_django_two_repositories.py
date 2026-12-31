@@ -71,11 +71,13 @@ def test_a_category_the_other_worker_deleted_is_not_stored_again(a: TaxomeshServ
     assert b.repository.find_category_by_id(held.category_id) is None
 
 
-def test_a_placement_in_a_category_the_other_worker_deleted_is_refused(a: TaxomeshService, b: TaxomeshService) -> None:
+def test_an_item_category_link_in_a_category_the_other_worker_deleted_is_refused(
+    a: TaxomeshService, b: TaxomeshService
+) -> None:
     item = a.items.create("Percanta")
     category = a.categories.create("Tango")
     assert a.categories[category] == category
     b.categories.delete(category)
     with pytest.raises(TaxomeshCategoryNotFoundError):
-        a.items.place_in(item, category)
+        a.items.add_to_category(item, category)
     assert not b.repository.list_item_category_links(category_ids=[category.category_id])

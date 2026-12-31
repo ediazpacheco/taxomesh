@@ -1,11 +1,11 @@
 """A file store is brought to the top-level invariant as it loads, and written that way on the next save.
 
 The invariant: a category holds a link to the implicit root exactly when it holds no other parent
-link, and no item is placed in the root. A store written without it loads with it:
+link, and no item is in the root. A store written without it loads with it:
 
 - a category holding the root link beside another parent loses the root link;
 - a category holding no parent link gains the root link, as ``create`` makes it;
-- an item placed in the root loses that placement.
+- an item in the root loses that category link.
 
 Loading never writes: the file changes with the next save, and a store that already holds the
 invariant is not rewritten at all.
@@ -44,18 +44,18 @@ def _parents(service: TaxomeshService, category_id: UUID) -> dict[UUID, int]:
     }
 
 
-def _placements(service: TaxomeshService, item_id: UUID) -> set[UUID]:
+def _item_category_links(service: TaxomeshService, item_id: UUID) -> set[UUID]:
     return {lnk.category_id for lnk in service.repository.list_item_category_links(item_ids=[item_id])}
 
 
 def _on_disk(backend: str, path: Path) -> tuple[set[tuple[str, str, int]], set[tuple[str, str]]]:
-    """The parent links and placements the file holds, read without an adapter, which would fix them."""
+    """The parent links and category links the file holds, read without an adapter, which would fix them."""
     text = path.read_text(encoding="utf-8")
     # Any: the parsed file, indexed by the keys a store writes.
     data: dict[str, Any] = json.loads(text) if backend == "json" else yaml.safe_load(text)
     return (
         {(lnk["category_id"], lnk["parent_category_id"], lnk["sort_index"]) for lnk in data["category_parent_links"]},
-        {(lnk["item_id"], lnk["category_id"]) for lnk in data["item_parent_links"]},
+        {(lnk["item_id"], lnk["category_id"]) for lnk in data["item_category_links"]},
     )
 
 
@@ -72,7 +72,7 @@ class _Store:
         stray = service.categories.create("Stray")
         lost = service.categories.create("Lost")
         song = service.items.create("Song")
-        service.items.place_in(song.item_id, music.category_id)
+        service.items.add_to_category(song.item_id, music.category_id)
 
         # A root link beside another parent.
         repository.save_category_parent_link(
@@ -85,7 +85,7 @@ class _Store:
         repository.save_category_parent_link(
             CategoryParentLink(category_id=lost.category_id, parent_category_id=uuid4())
         )
-        # An item placed in the root.
+        # An item in the root.
         repository.save_item_category_link(ItemCategoryLink(item_id=song.item_id, category_id=root_id))
 
         self.root_id = root_id
@@ -106,7 +106,7 @@ def test_a_store_without_the_invariant_loads_with_it(backend: str, tmp_path: Pat
     assert _parents(service, store.jazz) == {store.music: 0}
     assert _parents(service, store.stray) == {store.root_id: 0}
     assert _parents(service, store.lost) == {store.root_id: 0}
-    assert _placements(service, store.song) == {store.music}
+    assert _item_category_links(service, store.song) == {store.music}
     assert {c.name for c in service.categories.list_roots(enabled=None)} == {"Music", "Stray", "Lost"}
 
 
@@ -124,7 +124,7 @@ def test_loading_writes_nothing_and_the_next_save_writes_the_fix(backend: str, t
 
     service.tags.create("the next save")
 
-    links, placements = _on_disk(backend, path)
+    links, item_category_links = _on_disk(backend, path)
     root = str(store.root_id)
     assert {(child, parent) for child, parent, _ in links if child == str(store.jazz)} == {
         (str(store.jazz), str(store.music))
@@ -133,7 +133,7 @@ def test_loading_writes_nothing_and_the_next_save_writes_the_fix(backend: str, t
     assert {(child, parent, index) for child, parent, index in links if child == str(store.lost)} == {
         (str(store.lost), root, 0)
     }
-    assert placements == {(str(store.song), str(store.music))}
+    assert item_category_links == {(str(store.song), str(store.music))}
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -145,7 +145,7 @@ def test_a_store_that_holds_the_invariant_is_not_rewritten(backend: str, tmp_pat
         child = service.categories.create(name)
         service.categories.add_parent(child.category_id, music.category_id)
     song = service.items.create("Song")
-    service.items.place_in(song.item_id, music.category_id)
+    service.items.add_to_category(song.item_id, music.category_id)
     service.categories.create("Poetry")
     written = path.read_bytes()
 

@@ -6,7 +6,7 @@ from taxomesh.domain.models.base import ModelBase
 
 
 class ItemTagLink(ModelBase):
-    """A tag link: one tag on one item. ``items.tag`` stores one.
+    """A tag link: one tag on one item. ``items.add_tag`` stores one.
 
     Attributes:
         tag_id: The tag.

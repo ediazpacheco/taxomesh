@@ -47,6 +47,11 @@ ENCODING: Final[str] = "utf-8"
 # The suffix of the temporary file a write fills before renaming it into place.
 TEMP_SUFFIX: Final[str] = ".tmp"
 
+# The key of a document that holds the category links of the items. A store written before 2.0 holds
+# them under the earlier key: the store reads it, and writes the document back with the key of today.
+ITEM_CATEGORY_LINKS_KEY: Final = "item_category_links"
+EARLIER_ITEM_CATEGORY_LINKS_KEY: Final = "item_parent_links"
+
 # What identifies one version of the file: its inode, its modification time and its size. A write
 # renames a new file into place, so any write by anyone changes the inode.
 type FileStamp = tuple[int, int, int]
@@ -107,7 +112,7 @@ def _parent_link_key(link: CategoryParentLink) -> tuple[UUID, UUID]:
     return link.category_id, link.parent_category_id
 
 
-def _placement_key(link: ItemCategoryLink) -> tuple[UUID, UUID]:
+def _item_category_link_key(link: ItemCategoryLink) -> tuple[UUID, UUID]:
     return link.item_id, link.category_id
 
 
@@ -307,6 +312,9 @@ class FileRepositoryBase(ABC):
             document = self._parse(text)
             if not isinstance(document, dict):
                 raise ValueError("The file must hold a mapping")
+            item_category_links = document.get(ITEM_CATEGORY_LINKS_KEY)
+            if item_category_links is None:
+                item_category_links = document.get(EARLIER_ITEM_CATEGORY_LINKS_KEY, [])
             contents = _Contents(
                 categories={UUID(k): Category.model_validate(v) for k, v in document.get("categories", {}).items()},
                 items={UUID(k): Item.model_validate(v) for k, v in document.get("items", {}).items()},
@@ -315,9 +323,7 @@ class FileRepositoryBase(ABC):
                 category_parent_links=[
                     CategoryParentLink.model_validate(lnk) for lnk in document.get("category_parent_links", [])
                 ],
-                item_category_links=[
-                    ItemCategoryLink.model_validate(lnk) for lnk in document.get("item_parent_links", [])
-                ],
+                item_category_links=[ItemCategoryLink.model_validate(lnk) for lnk in item_category_links],
                 item_relation_links=[
                     ItemRelationLink.model_validate(lnk) for lnk in document.get("item_relation_links", [])
                 ],
@@ -443,7 +449,7 @@ class FileRepositoryBase(ABC):
             "tags": {str(k): v.model_dump(mode="json") for k, v in self._tags.items()},
             "item_tag_links": [lnk.model_dump(mode="json") for lnk in self._item_tag_links],
             "category_parent_links": [lnk.model_dump(mode="json") for lnk in self._category_parent_links],
-            "item_parent_links": [lnk.model_dump(mode="json") for lnk in self._item_category_links],
+            ITEM_CATEGORY_LINKS_KEY: [lnk.model_dump(mode="json") for lnk in self._item_category_links],
             "item_relation_links": [lnk.model_dump(mode="json") for lnk in self._item_relation_links],
         }
 
@@ -564,7 +570,7 @@ class FileRepositoryBase(ABC):
         """Delete a category and every link that names it, in one write.
 
         The links deleted with it are its parent links, as child and as parent, and its
-        placements.
+        category links.
 
         Args:
             category_id: The identifier of the category to delete.
@@ -656,7 +662,7 @@ class FileRepositoryBase(ABC):
     def delete_item(self, item_id: UUID) -> bool:
         """Delete an item and every link that names it, in one write.
 
-        The links deleted with it are its placements, its tag links and its relations at either
+        The links deleted with it are its category links, its tag links and its relations at either
         end.
 
         Args:
@@ -890,32 +896,32 @@ class FileRepositoryBase(ABC):
         )
 
     # ------------------------------------------------------------------
-    # Item → Category placement
+    # Item → category link
     # ------------------------------------------------------------------
 
     @_writing
     def save_item_category_link(self, link: ItemCategoryLink) -> None:
-        """Store a placement: insert it, or update the stored one.
+        """Store a category link: insert it, or update the stored one.
 
-        When a placement with the same ``(item_id, category_id)`` is stored, the given placement
-        takes its place, with its own ``sort_index``. The repository creates no second placement.
+        When a category link with the same ``(item_id, category_id)`` is stored, the given category link
+        takes its place, with its own ``sort_index``. The repository creates no second category link.
 
         Args:
-            link: The placement to store.
+            link: The category link to store.
 
         Raises:
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        _upsert(self._item_category_links, link, _placement_key)
+        _upsert(self._item_category_links, link, _item_category_link_key)
         self._flush()
 
     @_writing
     def save_item_category_links(self, links: Collection[ItemCategoryLink]) -> None:
-        """Store each placement as ``save_item_category_link`` does, and write the file once.
+        """Store each category link as ``save_item_category_link`` does, and write the file once.
 
         Args:
-            links: The placements to store. When it is empty, the repository writes nothing. Of two with
+            links: The category links to store. When it is empty, the repository writes nothing. Of two with
                 the same ``(item_id, category_id)``, it stores the last.
 
         Raises:
@@ -923,7 +929,7 @@ class FileRepositoryBase(ABC):
                 it, or the file cannot be written. The repository writes nothing.
         """
         if links:
-            _upsert_all(self._item_category_links, links, _placement_key)
+            _upsert_all(self._item_category_links, links, _item_category_link_key)
             self._flush()
 
     @_reading
@@ -933,16 +939,16 @@ class FileRepositoryBase(ABC):
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
     ) -> list[ItemCategoryLink]:
-        """Return the stored placements, filtered by either end when a filter is given.
+        """Return the stored category links, filtered by either end when a filter is given.
 
         Args:
-            item_ids: When given, only the placements whose ``item_id`` is in it.
-            category_ids: When given, only the placements whose ``category_id`` is in it. An empty
+            item_ids: When given, only the category links whose ``item_id`` is in it.
+            category_ids: When given, only the category links whose ``category_id`` is in it. An empty
                 collection in either filter returns ``[]``: it is not "no filter". When both
-                filters are given, a placement must match both.
+                filters are given, a category link must match both.
 
         Returns:
-            The matching placements, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
+            The matching category links, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
         """
         links: list[ItemCategoryLink] = self._item_category_links
         if item_ids is not None:
@@ -978,20 +984,20 @@ class FileRepositoryBase(ABC):
 
     @_writing
     def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
-        """Delete the placement of this item in this category.
+        """Delete the category link of this item in this category.
 
         Args:
             item_id: The identifier of the item.
             category_id: The identifier of the category.
 
         Returns:
-            ``True`` if the placement was stored and is deleted. ``False`` if it was not stored.
+            ``True`` if the category link was stored and is deleted. ``False`` if it was not stored.
 
         Raises:
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        if not _discard(self._item_category_links, _placement_key, (item_id, category_id)):
+        if not _discard(self._item_category_links, _item_category_link_key, (item_id, category_id)):
             return False
         self._flush()
         return True
@@ -1285,7 +1291,7 @@ class FileRepositoryBase(ABC):
         """Return the number of stored items that the filters and ``enabled`` keep.
 
         Args:
-            category_id: When given, only the items placed in this category.
+            category_id: When given, only the items in this category.
             tag_id: When given, only the items that have this tag.
             enabled: ``True`` (the default) counts only the enabled items, ``False`` only the
                 disabled ones, and ``None`` all of them.
@@ -1308,7 +1314,7 @@ class FileRepositoryBase(ABC):
 
         Args:
             parent_category_id: When given, only the children of this parent.
-            item_id: When given, only the categories that this item is placed in.
+            item_id: When given, only the categories that this item is in.
             enabled: ``True`` (the default) counts only the enabled categories, ``False`` only the
                 disabled ones, and ``None`` all of them.
 

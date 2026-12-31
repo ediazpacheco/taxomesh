@@ -1,12 +1,12 @@
 """A subject or a filter naming a row that is not stored raises that row's not-found error.
 
-Every member that takes one checks it, the relation reads and ``unrelate`` included. The keys a
+Every member that takes one checks it, the relation reads and ``remove_relation`` included. The keys a
 ``get*`` member is asked about are not subjects: their absence is a miss, so
 ``get_many_related([unknown])`` answers ``{}``.
 
 The check costs a read only where no link proves the row stored: a stored link names only stored
 rows. A relation read of an item with no relations reads the item once, and not at all once its row
-is cached; a relation read that finds a link, and an ``unrelate`` that removes one, read nothing
+is cached; a relation read that finds a link, and an ``remove_relation`` that removes one, read nothing
 more.
 """
 
@@ -39,15 +39,15 @@ class Rows:
 
 
 def build(service: TaxomeshService) -> Rows:
-    """Store Jazz under Music, Song placed in Jazz and tagged, and an unplaced Tune."""
+    """Store Jazz under Music, Song in Jazz and with a tag, and Tune in no category."""
     music = service.categories.create("Music")
     jazz = service.categories.create("Jazz")
     service.categories.add_parent(jazz.category_id, music.category_id)
     song = service.items.create("Song")
     tune = service.items.create("Tune")
-    service.items.place_in(song.item_id, jazz.category_id)
+    service.items.add_to_category(song.item_id, jazz.category_id)
     live = service.tags.create("live")
-    service.items.tag(song.item_id, live.tag_id)
+    service.items.add_tag(song.item_id, live.tag_id)
     return Rows(music=music, jazz=jazz, song=song, tune=tune, live=live)
 
 
@@ -94,10 +94,10 @@ CALLS: list[tuple[str, Call, type[TaxomeshNotFoundError]]] = [
     ("items.list(recursive)", lambda s, r, x: s.items.list(category=x, recursive=True), CATEGORY),
     ("items.list(tag=x)", lambda s, r, x: s.items.list(tag=x), TAG),
     ("items.search(category=x)", lambda s, r, x: s.items.search("song", category=x), CATEGORY),
-    ("items.place_in(x, category)", lambda s, r, x: s.items.place_in(x, r.jazz), ITEM),
-    ("items.place_in(item, x)", lambda s, r, x: s.items.place_in(r.song, x), CATEGORY),
-    ("items.remove_from(x, category)", lambda s, r, x: s.items.remove_from(x, r.jazz), ITEM),
-    ("items.remove_from(item, x)", lambda s, r, x: s.items.remove_from(r.song, x), CATEGORY),
+    ("items.add_to_category(x, category)", lambda s, r, x: s.items.add_to_category(x, r.jazz), ITEM),
+    ("items.add_to_category(item, x)", lambda s, r, x: s.items.add_to_category(r.song, x), CATEGORY),
+    ("items.remove_from_category(x, category)", lambda s, r, x: s.items.remove_from_category(x, r.jazz), ITEM),
+    ("items.remove_from_category(item, x)", lambda s, r, x: s.items.remove_from_category(r.song, x), CATEGORY),
     ("items.move(x)", lambda s, r, x: s.items.move(x, from_category=r.jazz, to_category=r.music), ITEM),
     (
         "items.move(from_category=x)",
@@ -111,14 +111,14 @@ CALLS: list[tuple[str, Call, type[TaxomeshNotFoundError]]] = [
         ITEM,
     ),
     ("items.reorder(x)", lambda s, r, x: s.items.reorder(x, []), CATEGORY),
-    ("items.tag(x, tag)", lambda s, r, x: s.items.tag(x, r.live), ITEM),
-    ("items.tag(item, x)", lambda s, r, x: s.items.tag(r.tune, x), TAG),
-    ("items.untag(x, tag)", lambda s, r, x: s.items.untag(x, r.live), ITEM),
-    ("items.untag(item, x)", lambda s, r, x: s.items.untag(r.song, x), TAG),
-    ("items.relate(x, target)", lambda s, r, x: s.items.relate(x, r.tune, "covers"), ITEM),
-    ("items.relate(source, x)", lambda s, r, x: s.items.relate(r.song, x, "covers"), ITEM),
-    ("items.unrelate(x, target)", lambda s, r, x: s.items.unrelate(x, r.tune, "covers"), ITEM),
-    ("items.unrelate(source, x)", lambda s, r, x: s.items.unrelate(r.song, x, "covers"), ITEM),
+    ("items.add_tag(x, tag)", lambda s, r, x: s.items.add_tag(x, r.live), ITEM),
+    ("items.add_tag(item, x)", lambda s, r, x: s.items.add_tag(r.tune, x), TAG),
+    ("items.remove_tag(x, tag)", lambda s, r, x: s.items.remove_tag(x, r.live), ITEM),
+    ("items.remove_tag(item, x)", lambda s, r, x: s.items.remove_tag(r.song, x), TAG),
+    ("items.add_relation(x, target)", lambda s, r, x: s.items.add_relation(x, r.tune, "covers"), ITEM),
+    ("items.add_relation(source, x)", lambda s, r, x: s.items.add_relation(r.song, x, "covers"), ITEM),
+    ("items.remove_relation(x, target)", lambda s, r, x: s.items.remove_relation(x, r.tune, "covers"), ITEM),
+    ("items.remove_relation(source, x)", lambda s, r, x: s.items.remove_relation(r.song, x, "covers"), ITEM),
     ("items.list_relation_links(x)", lambda s, r, x: s.items.list_relation_links(x), ITEM),
     ("items.list_related(x)", lambda s, r, x: s.items.list_related(x), ITEM),
     ("tags[x]", lambda s, r, x: s.tags[x], TAG),
@@ -149,7 +149,7 @@ def test_a_key_asked_of_a_lookup_is_not_a_subject(service: TaxomeshService) -> N
 
 
 class TestTheCheckReadsOnlyWhatNoLinkProves:
-    """The relation reads and ``unrelate`` read a subject only where no link proves it stored."""
+    """The relation reads and ``remove_relation`` read a subject only where no link proves it stored."""
 
     def test_an_item_without_relations_is_read_once(self, counting_service: CountedService) -> None:
         service = counting_service.service
@@ -174,7 +174,7 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
     def test_an_item_with_a_relation_is_not_read(self, counting_service: CountedService) -> None:
         service = counting_service.service
         rows = build(service)
-        service.items.relate(rows.song, rows.tune, "covers")
+        service.items.add_relation(rows.song, rows.tune, "covers")
 
         counting_service.cold()
         service.items.list_relation_links(rows.song)
@@ -186,10 +186,10 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
     def test_an_unrelate_that_removes_reads_nothing(self, counting_service: CountedService) -> None:
         service = counting_service.service
         rows = build(service)
-        service.items.relate(rows.song, rows.tune, "covers")
+        service.items.add_relation(rows.song, rows.tune, "covers")
 
         counting_service.cold()
-        service.items.unrelate(rows.song, rows.tune, "covers")
+        service.items.remove_relation(rows.song, rows.tune, "covers")
 
         assert counting_service.reads.total == 0
 
@@ -198,6 +198,6 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         rows = build(service)
 
         counting_service.cold()
-        service.items.unrelate(rows.song, rows.tune, "covers")
+        service.items.remove_relation(rows.song, rows.tune, "covers")
 
         assert counting_service.reads.calls == ["find_item_by_id", "find_item_by_id"]

@@ -1,7 +1,7 @@
 # taxomesh
 
 taxomesh is a Python library that stores categories with more than one parent, and a separate order under each parent.
-It also places one item in several categories, and relates one item to another by a type that you name.
+It also puts one item in several categories, and relates one item to another by a type that you name.
 Its collections support operations familiar from Python's built-in containers.
 Store the taxonomy in YAML, JSON or the Django ORM, or supply your own backend.
 
@@ -16,15 +16,15 @@ Store the taxonomy in YAML, JSON or the Django ORM, or supply your own backend.
 Use it when a category needs several parents, an item belongs in several categories, or the order
 depends on where it appears. The categories and their parent links form a directed acyclic graph (DAG), not a tree. Such a classification is also named a polyhierarchy.
 
-![Music has Jazz and Favorites as children. Jazz also has Genres as a parent. One Kind of Blue item has separate placements in Jazz and Favorites, with sort_index 0 and 10.](https://raw.githubusercontent.com/ediazpacheco/taxomesh/603a920164858b03784b55061e17eaf17e10db22/docs/images/category-graph.svg)
+![Music has Jazz and Favorites as children. Jazz also has Genres as a parent. One Kind of Blue item has separate category links in Jazz and Favorites, with sort_index 0 and 10.](https://raw.githubusercontent.com/ediazpacheco/taxomesh/603a920164858b03784b55061e17eaf17e10db22/docs/images/category-graph.svg)
 
 The quick start below builds this example. Music has two children, and Jazz has two parents. Kind of Blue is one item
-with two placements. Each placement has its own `sort_index`; lower values come first within that category.
+with two category links. Each category link has its own `sort_index`; lower values come first within that category.
 
 | Example | What taxomesh stores |
 |---|---|
 | Jazz appears under both Music and Genres | One category with two parent links |
-| An article appears in several editorial collections | One item with a placement and an order in each category |
+| An article appears in several editorial collections | One item with a category link and an order in each category |
 | A recording is a cover of another recording | A directed item-to-item relation named `covers` |
 
 An item or category can stand for one of your records, such as a product, article or track,
@@ -64,10 +64,10 @@ with TemporaryDirectory() as directory:
 
     # Your catalog keeps the album record.
     album = svc.items.create(name="Kind of Blue", external_id="catalog:42")
-    jazz_placement = svc.items.place_in(album, jazz, sort_index=0)
-    favorites_placement = svc.items.place_in(album, favorites, sort_index=10)
+    jazz_link = svc.items.add_to_category(album, jazz, sort_index=0)
+    favorites_link = svc.items.add_to_category(album, favorites, sort_index=10)
     featured = svc.tags.create(name="featured")
-    svc.items.tag(album, featured)
+    svc.items.add_tag(album, featured)
 
     # Read through the graph and the collection interface.
     graph = svc.graph()
@@ -76,7 +76,7 @@ with TemporaryDirectory() as directory:
     assert [item.name for item in node.items] == ["Kind of Blue"]
     assert {child.category.name for child in graph[music].children} == {"Jazz", "Favorites"}
     assert graph[favorites].items[0].item_id == album.item_id
-    assert (jazz_placement.sort_index, favorites_placement.sort_index) == (0, 10)
+    assert (jazz_link.sort_index, favorites_link.sort_index) == (0, 10)
     assert svc.items.get_by_external_id("catalog:42").item_id == album.item_id
     assert svc.items[album.item_id].name == "Kind of Blue"
     assert svc.items.get_by_slug("no-such-slug") is None
@@ -111,8 +111,8 @@ also take `limit` and `offset`, and return one page: the listing sliced, `full[o
 ## What it does
 
 - **Multi-parent categories**: a category has any number of parents, and a cycle raises
-  `TaxomeshCyclicDependencyError`.
-- **An order under each parent**: every parent link and placement carries its own `sort_index`,
+  `TaxomeshCycleError`.
+- **An order under each parent**: every parent link and category link carries its own `sort_index`,
   which `reorder` and `move` change.
 - **External ids**: a `str`, an `int` or a `UUID`, stored as text and unique within its kind. You
   look them up one at a time or in bulk.
@@ -138,7 +138,7 @@ also take `limit` and `offset`, and return one page: the listing sliced, `full[o
 
 The [design notes](https://github.com/ediazpacheco/taxomesh/blob/main/docs/design.md) explain the decisions and name the tests that enforce them.
 The three shipped storage backends share a [contract suite](https://github.com/ediazpacheco/taxomesh/blob/main/tests/adapters/repositories/test_repository_contract.py).
-CI also runs [runnable documentation examples](https://github.com/ediazpacheco/taxomesh/blob/main/tests/docs/test_doc_examples.py) and [query-count tests for bulk placements](https://github.com/ediazpacheco/taxomesh/blob/main/tests/contrib/django/test_django_placement_queries.py).
+CI also runs [runnable documentation examples](https://github.com/ediazpacheco/taxomesh/blob/main/tests/docs/test_doc_examples.py) and [query-count tests for bulk category links](https://github.com/ediazpacheco/taxomesh/blob/main/tests/contrib/django/test_django_item_category_link_queries.py).
 
 [File backends](https://github.com/ediazpacheco/taxomesh/blob/main/docs/repositories.md#file-backends) have one writer and rewrite the whole store on each write.
 Use the Django backend when processes share a taxonomy or writes need to roll back together.
@@ -152,7 +152,7 @@ Named relations such as `lyrics_by`, `music_by` and `interpreter_by` supply cred
 LetrasTango reads relations in batches to find works by the same creators and to add artist names
 to its search index. Fuzzy search supplies candidates for search and autocomplete;
 LetrasTango applies its own ranking.
-Category placements supply curated sections, such as the home page's essential artists.
+Category links supply curated sections, such as the home page's essential artists.
 LetrasTango draws its [artist graph](https://letrastango.com/grafo/) from those relations. The page is its own code, not a part of taxomesh.
 
 ## Documentation

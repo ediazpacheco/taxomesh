@@ -183,7 +183,7 @@ class TaxomeshRepositoryBase(Protocol):
         """Delete a category and every link that names it, in one write.
 
         The links deleted with it are its parent links, as child and as parent, and its item
-        placements. No stored link names the category afterwards.
+        category links. No stored link names the category afterwards.
 
         Args:
             category_id: The identifier of the category to delete.
@@ -261,7 +261,7 @@ class TaxomeshRepositoryBase(Protocol):
     def delete_item(self, item_id: UUID) -> bool:
         """Delete an item and every link that names it, in one write.
 
-        The links deleted with it are its placements, its tag links and its relation links at
+        The links deleted with it are its category links, its tag links and its relation links at
         either end. No stored link names the item afterwards.
 
         Args:
@@ -457,16 +457,16 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    # --- Item → Category placement ---
+    # --- Item → category link ---
 
     def save_item_category_link(self, link: ItemCategoryLink) -> None:
-        """Store a placement: insert it, or update the stored one.
+        """Store a category link: insert it, or update the stored one.
 
-        When a placement with the same ``(item_id, category_id)`` is stored, the repository
-        updates its ``sort_index``. The repository creates no second placement.
+        When a category link with the same ``(item_id, category_id)`` is stored, the repository
+        updates its ``sort_index``. The repository creates no second category link.
 
         Args:
-            link: The placement to store.
+            link: The category link to store.
 
         Raises:
             TaxomeshRepositoryError: On storage failure. Nothing is written.
@@ -479,25 +479,25 @@ class TaxomeshRepositoryBase(Protocol):
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
     ) -> Sequence[ItemCategoryLink]:
-        """Return the stored placements, filtered by either end when a filter is given.
+        """Return the stored category links, filtered by either end when a filter is given.
 
         The order is ``(category_id ASC, sort_index ASC, item_id ASC)``. So the items of one
-        category are together, in the order of their ``sort_index``. Two placements with the same
+        category are together, in the order of their ``sort_index``. Two category links with the same
         category and ``sort_index`` are in the order of ``item_id``. Every combination of filters
         keeps this order.
 
         Args:
-            item_ids: When given, the repository returns only the placements whose ``item_id`` is
+            item_ids: When given, the repository returns only the category links whose ``item_id`` is
                 in it. An **empty** collection returns ``[]``: it is **not** "no filter". ``None``
                 (the default) applies no item filter.
-            category_ids: When given, the repository returns only the placements whose
+            category_ids: When given, the repository returns only the category links whose
                 ``category_id`` is in it. An **empty** collection returns ``[]``: it is **not** "no
                 filter". ``None`` (the default) applies no category filter. When both filters are
-                given, a placement must match both.
+                given, a category link must match both.
 
         Returns:
-            The matching placements, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
-            Empty when none match. With both filters ``None``, every stored placement.
+            The matching category links, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
+            Empty when none match. With both filters ``None``, every stored category link.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.
@@ -765,14 +765,14 @@ class TaxomeshRepositoryBase(Protocol):
         ...
 
     def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
-        """Delete the placement of this item in this category.
+        """Delete the category link of this item in this category.
 
         Args:
             item_id: The identifier of the item.
             category_id: The identifier of the category.
 
         Returns:
-            ``True`` if the repository found and deleted the placement. ``False`` if the placement
+            ``True`` if the repository found and deleted the category link. ``False`` if the category link
             was not stored.
 
         Raises:
@@ -898,7 +898,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
       ``atomic()`` block, every link that a ``reorder`` or a ``move`` orders. Without one, the
       service stores the links one at a time.
     - ``find_last_item_category_link`` and ``find_last_category_parent_link`` find the last link of a
-      category when a new link gets no position: in ``items.place_in`` and ``categories.add_parent``
+      category when a new link gets no position: in ``items.add_to_category`` and ``categories.add_parent``
       given no ``sort_index``, and in every write that puts a category at the top level. Without
       one, the service lists the links of the category.
     - ``count_items``, ``count_categories`` and ``count_tags`` count rows for ``count`` given no
@@ -931,15 +931,15 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         - With no filter, the rows of ``list_items(enabled=enabled)``, ordered by
           ``(name ASC, item_id ASC)``.
         - With ``tag_id`` alone, the same rows and order, keeping only the items that have the tag.
-        - With ``category_id``, the items placed in that category that ``enabled`` keeps, ordered by
-          the ``(sort_index ASC, item_id ASC)`` of their placements. With ``tag_id`` too, only the
+        - With ``category_id``, the items in that category that ``enabled`` keeps, ordered by
+          the ``(sort_index ASC, item_id ASC)`` of their category links. With ``tag_id`` too, only the
           items that have the tag.
 
         Then the member cuts the rows: ``rows[offset:offset + limit]``, or ``rows[offset:]`` when
         ``limit`` is ``None``. An item comes at most once.
 
         Args:
-            category_id: When given, only the items placed in this category.
+            category_id: When given, only the items in this category.
             tag_id: When given, only the items that have this tag.
             enabled: ``True`` (the default) returns only the enabled items, ``False`` only the
                 disabled ones, and ``None`` all of them.
@@ -974,8 +974,8 @@ class TaxomeshOptionalRepositoryBase(Protocol):
           ``(name ASC, category_id ASC)``.
         - With ``parent_category_id``, the children of that parent that ``enabled`` keeps, ordered
           by the ``(sort_index ASC, category_id ASC)`` of their parent links.
-        - With ``item_id``, the categories that the item is placed in that ``enabled`` keeps,
-          ordered by the ``(sort_index ASC, category_id ASC)`` of its placements.
+        - With ``item_id``, the categories that the item is in that ``enabled`` keeps,
+          ordered by the ``(sort_index ASC, category_id ASC)`` of its category links.
 
         The implicit root is never in a page and never takes a position. It is the ``Category`` named
         ``__root__`` that holds no parent link: every other category holds one. Leave it out by both,
@@ -987,7 +987,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
 
         Args:
             parent_category_id: When given, only the children of this parent.
-            item_id: When given, only the categories that this item is placed in.
+            item_id: When given, only the categories that this item is in.
             enabled: ``True`` (the default) returns only the enabled categories, ``False`` only the
                 disabled ones, and ``None`` all of them.
             offset: The position of the first row of the page. Any ``int`` from 0 is accepted. A
@@ -1007,11 +1007,11 @@ class TaxomeshOptionalRepositoryBase(Protocol):
     def list_item_ids_in_categories(
         self, category_ids: Sequence[UUID], *, enabled: bool | None = True
     ) -> Sequence[UUID]:
-        """Return the identifiers of the items placed in these categories, each item once.
+        """Return the identifiers of the items in these categories, each item once.
 
         The order is the order of ``category_ids``, then the ``(sort_index ASC, item_id ASC)`` of the
-        placements in each category. An item placed in several of the categories takes the position
-        of its first placement in that order.
+        category links in each category. An item in several of the categories takes the position
+        of its first category link in that order.
 
         Args:
             category_ids: The identifiers of the categories, in order. A category given twice counts
@@ -1028,14 +1028,14 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         ...
 
     def save_item_category_links(self, links: Collection[ItemCategoryLink]) -> None:
-        """Store each placement as ``save_item_category_link`` does, all in one write.
+        """Store each category link as ``save_item_category_link`` does, all in one write.
 
-        The repository inserts a placement that is not stored, and updates the ``sort_index`` of one
-        that is. Of two placements with the same ``(item_id, category_id)``, it stores the last. It
-        changes no other placement.
+        The repository inserts a category link that is not stored, and updates the ``sort_index`` of one
+        that is. Of two category links with the same ``(item_id, category_id)``, it stores the last. It
+        changes no other category link.
 
         Args:
-            links: The placements to store. When it is empty, the repository writes nothing.
+            links: The category links to store. When it is empty, the repository writes nothing.
 
         Raises:
             TaxomeshRepositoryError: On storage failure. Nothing is written.
@@ -1058,9 +1058,9 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         ...
 
     def find_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
-        """Return the placement of this category with the largest ``sort_index``, or ``None``.
+        """Return the category link of this category with the largest ``sort_index``, or ``None``.
 
-        When several placements share the largest ``sort_index``, the member may return any of them:
+        When several category links share the largest ``sort_index``, the member may return any of them:
         the service uses only the ``sort_index``. The service calls the member inside an ``atomic()``
         block, so the member must see the writes of that block.
 
@@ -1068,7 +1068,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
             category_id: The identifier of the category.
 
         Returns:
-            The last placement, or ``None`` when the category holds no item or is not stored.
+            The last category link, or ``None`` when the category holds no item or is not stored.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.
@@ -1098,7 +1098,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         """Return the number of stored items that the filters and ``enabled`` keep, each item once.
 
         Args:
-            category_id: When given, only the items placed in this category.
+            category_id: When given, only the items in this category.
             tag_id: When given, only the items that have this tag. With ``category_id`` too, an item
                 must match both.
             enabled: ``True`` (the default) counts only the enabled items, ``False`` only the
@@ -1125,7 +1125,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
 
         Args:
             parent_category_id: When given, only the children of this parent.
-            item_id: When given, only the categories that this item is placed in.
+            item_id: When given, only the categories that this item is in.
             enabled: ``True`` (the default) counts only the enabled categories, ``False`` only the
                 disabled ones, and ``None`` all of them.
 

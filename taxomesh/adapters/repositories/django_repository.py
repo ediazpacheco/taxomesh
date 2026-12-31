@@ -151,7 +151,7 @@ _CATEGORIES: Final = _RowReader(Category, TypeAdapter(list[Category]))
 _ITEMS: Final = _RowReader(Item, TypeAdapter(list[Item]))
 _TAGS: Final = _RowReader(Tag, TypeAdapter(list[Tag]))
 _PARENT_LINKS: Final = _RowReader(CategoryParentLink, TypeAdapter(list[CategoryParentLink]))
-_PLACEMENTS: Final = _RowReader(ItemCategoryLink, TypeAdapter(list[ItemCategoryLink]))
+_ITEM_CATEGORY_LINKS: Final = _RowReader(ItemCategoryLink, TypeAdapter(list[ItemCategoryLink]))
 _RELATIONS: Final = _RowReader(ItemRelationLink, TypeAdapter(list[ItemRelationLink]))
 
 
@@ -243,7 +243,7 @@ class DjangoRepository:
         self._items = ItemModel.objects.db_manager(using)
         self._tags = TagModel.objects.db_manager(using)
         self._parent_links = CategoryParentLinkModel.objects.db_manager(using)
-        self._placements = ItemCategoryLinkModel.objects.db_manager(using)
+        self._item_category_links = ItemCategoryLinkModel.objects.db_manager(using)
         self._tag_links = ItemTagLinkModel.objects.db_manager(using)
         self._relations = ItemRelationLinkModel.objects.db_manager(using)
 
@@ -567,7 +567,7 @@ class DjangoRepository:
         """Delete a category and every link that names it, in one transaction.
 
         The links deleted with it are its parent links, as child and as parent, and its
-        placements. ``on_delete=CASCADE`` deletes them, inside the transaction that Django opens
+        category links. ``on_delete=CASCADE`` deletes them, inside the transaction that Django opens
         for the delete.
 
         Args:
@@ -641,7 +641,7 @@ class DjangoRepository:
     def delete_item(self, item_id: UUID) -> bool:
         """Delete an item and every link that names it, in one transaction.
 
-        The links deleted with it are its placements, its tag links and its relations at either
+        The links deleted with it are its category links, its tag links and its relations at either
         end. ``on_delete=CASCADE`` deletes them, inside the transaction that Django opens for the
         delete.
 
@@ -878,38 +878,38 @@ class DjangoRepository:
     # ------------------------------------------------------------------
 
     def save_item_category_link(self, link: ItemCategoryLink) -> None:
-        """Store a placement: insert it, or update the stored one.
+        """Store a category link: insert it, or update the stored one.
 
-        When a placement with the same ``(item_id, category_id)`` is stored, the repository updates
-        its ``sort_index``. It creates no second placement.
+        When a category link with the same ``(item_id, category_id)`` is stored, the repository updates
+        its ``sort_index``. It creates no second category link.
 
         Args:
-            link: The placement to store.
+            link: The category link to store.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
         with _storage_errors():
-            self._placements.update_or_create(
+            self._item_category_links.update_or_create(
                 item_id=link.item_id,
                 category_id=link.category_id,
                 defaults={"sort_index": link.sort_index},
             )
 
     def save_item_category_links(self, links: Collection[ItemCategoryLink]) -> None:
-        """Store each placement as ``save_item_category_link`` does, in one statement.
+        """Store each category link as ``save_item_category_link`` does, in one statement.
 
         A batch with more parameters than the database takes in one query runs as several
         statements, in one transaction. Django sends no ``pre_save`` or ``post_save`` signal for them.
 
         Args:
-            links: The placements to store. When it is empty, the repository runs no query. Of two with
+            links: The category links to store. When it is empty, the repository runs no query. Of two with
                 the same ``(item_id, category_id)``, it stores the last.
 
         Raises:
             TaxomeshRepositoryError: On a database error. The repository writes nothing.
         """
-        self._upsert_links(self._placements, ("item_id", "category_id"), links)
+        self._upsert_links(self._item_category_links, ("item_id", "category_id"), links)
 
     def list_item_category_links(
         self,
@@ -917,28 +917,28 @@ class DjangoRepository:
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
     ) -> list[ItemCategoryLink]:
-        """Return the stored placements, filtered by either end when a filter is given.
+        """Return the stored category links, filtered by either end when a filter is given.
 
-        The filters are part of the database query: the repository does not read every placement
+        The filters are part of the database query: the repository does not read every category link
         and filter them in Python.
 
         Args:
-            item_ids: When given, only the placements whose ``item_id`` is in it.
-            category_ids: When given, only the placements whose ``category_id`` is in it. An empty
+            item_ids: When given, only the category links whose ``item_id`` is in it.
+            category_ids: When given, only the category links whose ``category_id`` is in it. An empty
                 collection in either filter returns ``[]``: it is not "no filter". When both
-                filters are given, a placement must match both.
+                filters are given, a category link must match both.
 
         Returns:
-            The matching placements, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
+            The matching category links, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
         order = ("category_id", "sort_index", "item_id")
         with _storage_errors():
-            qs = self._placements.order_by(*order)
+            qs = self._item_category_links.order_by(*order)
             batches = self._batches({"item_id__in": item_ids, "category_id__in": category_ids})
-            links = _PLACEMENTS.read(*(qs.filter(**lookups) for lookups in batches))
+            links = _ITEM_CATEGORY_LINKS.read(*(qs.filter(**lookups) for lookups in batches))
         if len(batches) > 1:
             links.sort(key=attrgetter(*order))
         return links
@@ -963,19 +963,19 @@ class DjangoRepository:
         return self._delete(self._parent_links, category_id=category_id, parent_category_id=parent_category_id)
 
     def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
-        """Delete the placement of this item in this category.
+        """Delete the category link of this item in this category.
 
         Args:
             item_id: The identifier of the item.
             category_id: The identifier of the category.
 
         Returns:
-            ``True`` if the placement was stored and is deleted. ``False`` if it was not stored.
+            ``True`` if the category link was stored and is deleted. ``False`` if it was not stored.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        return self._delete(self._placements, item_id=item_id, category_id=category_id)
+        return self._delete(self._item_category_links, item_id=item_id, category_id=category_id)
 
     # ------------------------------------------------------------------
     # External-ID lookup
@@ -1296,8 +1296,8 @@ class DjangoRepository:
         only the rows of the page.
 
         Args:
-            category_id: When given, only the items placed in this category, ordered by
-                ``(sort_index ASC, item_id ASC)`` of their placements.
+            category_id: When given, only the items in this category, ordered by
+                ``(sort_index ASC, item_id ASC)`` of their category links.
             tag_id: When given, only the items that have this tag.
             enabled: ``True`` (the default) returns only the enabled items, ``False`` only the
                 disabled ones, and ``None`` all of them.
@@ -1317,10 +1317,10 @@ class DjangoRepository:
             return []
         with _storage_errors():
             if category_id is not None:
-                placements = self._placements.filter(category_id=category_id)
+                item_category_links = self._item_category_links.filter(category_id=category_id)
                 if tag_id is not None:
-                    placements = placements.filter(item__tag_links__tag_id=tag_id)
-                return _rows_of_links(placements, "item", Item, enabled=enabled, cut=cut)
+                    item_category_links = item_category_links.filter(item__tag_links__tag_id=tag_id)
+                return _rows_of_links(item_category_links, "item", Item, enabled=enabled, cut=cut)
             items = self._items.all()
             if enabled is not None:
                 items = items.filter(enabled=enabled)
@@ -1350,8 +1350,8 @@ class DjangoRepository:
         Args:
             parent_category_id: When given, only the children of this parent, ordered by
                 ``(sort_index ASC, category_id ASC)`` of their parent links.
-            item_id: When given, only the categories this item is placed in, ordered by
-                ``(sort_index ASC, category_id ASC)`` of its placements.
+            item_id: When given, only the categories this item is in, ordered by
+                ``(sort_index ASC, category_id ASC)`` of its category links.
             enabled: ``True`` (the default) returns only the enabled categories, ``False`` only the
                 disabled ones, and ``None`` all of them.
             offset: The position of the first row of the page. An offset above
@@ -1378,8 +1378,10 @@ class DjangoRepository:
                 children = self._parent_links.filter(parent_category_id=parent_category_id)
                 return _rows_of_links(children, "category", Category, enabled=enabled, cut=cut)
             if item_id is not None:
-                placements = self._placements.filter(item_id=item_id).exclude(_implicit_root("category__"))
-                return _rows_of_links(placements, "category", Category, enabled=enabled, cut=cut)
+                item_category_links = self._item_category_links.filter(item_id=item_id).exclude(
+                    _implicit_root("category__")
+                )
+                return _rows_of_links(item_category_links, "category", Category, enabled=enabled, cut=cut)
             categories = self._categories.exclude(_implicit_root())
             if enabled is not None:
                 categories = categories.filter(enabled=enabled)
@@ -1390,7 +1392,7 @@ class DjangoRepository:
     # ------------------------------------------------------------------
 
     def list_item_ids_in_categories(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> list[UUID]:
-        """Return the identifiers of the items placed in these categories, each item once.
+        """Return the identifiers of the items in these categories, each item once.
 
         The filters and the order inside each category are part of the query, which reads two columns
         and builds no row. The repository runs as many queries as the database's limit on parameters
@@ -1403,40 +1405,42 @@ class DjangoRepository:
 
         Returns:
             The identifiers, in the order of ``category_ids``, then by ``(sort_index ASC, item_id
-            ASC)`` of the placements. An item takes the position of its first placement.
+            ASC)`` of the category links. An item takes the position of its first category link.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        placements = self._placements.order_by("category_id", "sort_index", "item_id")
+        item_category_links = self._item_category_links.order_by("category_id", "sort_index", "item_id")
         if enabled is not None:
-            placements = placements.filter(item__enabled=enabled)
-        placed: dict[UUID, list[UUID]] = {}
+            item_category_links = item_category_links.filter(item__enabled=enabled)
+        in_category: dict[UUID, list[UUID]] = {}
         with _storage_errors():
             for lookups in self._batches({"category_id__in": category_ids}, fixed=int(enabled is not None)):
-                for category_id, item_id in placements.filter(**lookups).values_list("category_id", "item_id"):
-                    placed.setdefault(category_id, []).append(item_id)
-        # ``dict.fromkeys`` keeps the insertion order, so each item keeps its first placement.
-        return list(dict.fromkeys(item_id for cid in category_ids for item_id in placed.get(cid, ())))
+                for category_id, item_id in item_category_links.filter(**lookups).values_list(
+                    "category_id", "item_id"
+                ):
+                    in_category.setdefault(category_id, []).append(item_id)
+        # ``dict.fromkeys`` keeps the insertion order, so each item keeps its first category link.
+        return list(dict.fromkeys(item_id for cid in category_ids for item_id in in_category.get(cid, ())))
 
     # ------------------------------------------------------------------
     # The last link: optional members of the port
     # ------------------------------------------------------------------
 
     def find_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
-        """Return the placement of this category with the largest ``sort_index``, read in one query of one row.
+        """Return the category link of this category with the largest ``sort_index``, read in one query of one row.
 
         Args:
             category_id: The identifier of the category.
 
         Returns:
-            The last placement, or ``None`` when the category holds no item or is not stored.
+            The last category link, or ``None`` when the category holds no item or is not stored.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
         with _storage_errors():
-            last = self._placements.filter(category_id=category_id).order_by("-sort_index").first()
+            last = self._item_category_links.filter(category_id=category_id).order_by("-sort_index").first()
         return None if last is None else _row(ItemCategoryLink, last)
 
     def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
@@ -1465,7 +1469,7 @@ class DjangoRepository:
         """Return the number of stored items that the filters and ``enabled`` keep, in one ``COUNT`` query.
 
         Args:
-            category_id: When given, only the items placed in this category.
+            category_id: When given, only the items in this category.
             tag_id: When given, only the items that have this tag.
             enabled: ``True`` (the default) counts only the enabled items, ``False`` only the
                 disabled ones, and ``None`` all of them.
@@ -1476,13 +1480,13 @@ class DjangoRepository:
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        # A placement and a tag link are each stored once for a pair, so no join repeats an item.
+        # A category link and a tag link are each stored once for a pair, so no join repeats an item.
         with _storage_errors():
             if category_id is not None:
-                placements = self._placements.filter(category_id=category_id)
+                item_category_links = self._item_category_links.filter(category_id=category_id)
                 if tag_id is not None:
-                    placements = placements.filter(item__tag_links__tag_id=tag_id)
-                return _count(placements, enabled, of="item__")
+                    item_category_links = item_category_links.filter(item__tag_links__tag_id=tag_id)
+                return _count(item_category_links, enabled, of="item__")
             return _count(
                 self._items.all() if tag_id is None else self._items.filter(tag_links__tag_id=tag_id), enabled
             )
@@ -1496,7 +1500,7 @@ class DjangoRepository:
 
         Args:
             parent_category_id: When given, only the children of this parent.
-            item_id: When given, only the categories that this item is placed in.
+            item_id: When given, only the categories that this item is in.
             enabled: ``True`` (the default) counts only the enabled categories, ``False`` only the
                 disabled ones, and ``None`` all of them.
 
@@ -1516,8 +1520,10 @@ class DjangoRepository:
                 children = self._parent_links.filter(parent_category_id=parent_category_id)
                 return _count(children, enabled, of="category__")
             if item_id is not None:
-                placements = self._placements.filter(item_id=item_id).exclude(_implicit_root("category__"))
-                return _count(placements, enabled, of="category__")
+                item_category_links = self._item_category_links.filter(item_id=item_id).exclude(
+                    _implicit_root("category__")
+                )
+                return _count(item_category_links, enabled, of="category__")
             return _count(self._categories.exclude(_implicit_root()), enabled)
 
     def count_tags(self) -> int:

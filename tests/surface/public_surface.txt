@@ -66,6 +66,9 @@ CategoryCollection.remove_parent(self, category: CategoryRef, parent: CategoryRe
 CategoryCollection.reorder(self, parent: CategoryRef | None, categories: Sequence[CategoryRef]) -> None
 CategoryCollection.search(self, query: str, *, limit: int = 20, parent: CategoryRef | None = None, enabled: bool | None = True, fuzzy: bool = True) -> Sequence[Category]
 CategoryCollection.update(self, category: CategoryRef, *, name: str | UnsetType = UNSET, description: str | UnsetType = UNSET, slug: str | UnsetType = UNSET, external_id: ExternalId | UnsetType = UNSET, enabled: bool | UnsetType = UNSET, metadata: dict[str, Any] | UnsetType = UNSET, expected_version: int | None = None) -> Category
+ItemCollection.add_relation(self, source: ItemRef, target: ItemRef, relation_type: str, *, sort_index: int | None = None, metadata: dict[str, Any] | None = None) -> ItemRelationLink
+ItemCollection.add_tag(self, item: ItemRef, tag: TagRef) -> ItemTagLink
+ItemCollection.add_to_category(self, item: ItemRef, category: CategoryRef, *, sort_index: int | None = None) -> ItemCategoryLink
 ItemCollection.count(self, *, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False) -> int
 ItemCollection.create(self, name: str, *, slug: str = '', external_id: ExternalId = None, metadata: dict[str, Any] | None = None) -> Item
 ItemCollection.delete(self, key: ItemRef, /) -> None
@@ -79,14 +82,11 @@ ItemCollection.list(self, *, category: CategoryRef | None = None, recursive: boo
 ItemCollection.list_related(self, item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Sequence[Item]
 ItemCollection.list_relation_links(self, item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> Sequence[ItemRelationLink]
 ItemCollection.move(self, item: ItemRef, *, from_category: CategoryRef, to_category: CategoryRef, before: ItemRef | None = None) -> ItemCategoryLink
-ItemCollection.place_in(self, item: ItemRef, category: CategoryRef, *, sort_index: int | None = None) -> ItemCategoryLink
-ItemCollection.relate(self, source: ItemRef, target: ItemRef, relation_type: str, *, sort_index: int | None = None, metadata: dict[str, Any] | None = None) -> ItemRelationLink
-ItemCollection.remove_from(self, item: ItemRef, category: CategoryRef) -> None
+ItemCollection.remove_from_category(self, item: ItemRef, category: CategoryRef) -> None
+ItemCollection.remove_relation(self, source: ItemRef, target: ItemRef, relation_type: str) -> None
+ItemCollection.remove_tag(self, item: ItemRef, tag: TagRef) -> None
 ItemCollection.reorder(self, category: CategoryRef, items: Sequence[ItemRef]) -> None
 ItemCollection.search(self, query: str, *, limit: int = 20, category: CategoryRef | None = None, recursive: bool = False, enabled: bool | None = True, fuzzy: bool = True) -> Sequence[Item]
-ItemCollection.tag(self, item: ItemRef, tag: TagRef) -> ItemTagLink
-ItemCollection.unrelate(self, source: ItemRef, target: ItemRef, relation_type: str) -> None
-ItemCollection.untag(self, item: ItemRef, tag: TagRef) -> None
 ItemCollection.update(self, item: ItemRef, *, name: str | UnsetType = UNSET, slug: str | UnsetType = UNSET, external_id: ExternalId | UnsetType = UNSET, enabled: bool | UnsetType = UNSET, metadata: dict[str, Any] | UnsetType = UNSET, expected_version: int | None = None) -> Item
 TagCollection.create(self, name: str, *, metadata: dict[str, Any] | None = None) -> Tag
 TagCollection.delete(self, key: TagRef, /) -> None

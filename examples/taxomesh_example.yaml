@@ -494,7 +494,7 @@ category_parent_links:
     parent_category_id: a5000000-0000-4000-8000-000000000001
     sort_index: 1
 
-item_parent_links:
+item_category_links:
   # ── BigCats ──────────────────────────────────────────────────────────
   - item_id: b1000000-0000-4000-8000-000000000001
     category_id: a1000000-0000-4000-8000-000000000004

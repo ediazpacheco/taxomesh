@@ -250,7 +250,7 @@ def test_items_search_category_filter_non_recursive(svc: TaxomeshService) -> Non
     cat = svc.categories.create(name="Tech")
     in_cat = svc.items.create(name="Laptop Pro")
     out_of_cat = svc.items.create(name="Laptop Other")
-    svc.items.place_in(in_cat.item_id, cat.category_id)
+    svc.items.add_to_category(in_cat.item_id, cat.category_id)
     results = svc.items.search("laptop", category=cat.category_id, recursive=False)
     ids = [i.item_id for i in results]
     assert in_cat.item_id in ids
@@ -267,7 +267,7 @@ def test_items_search_recursive_includes_descendants(svc: TaxomeshService) -> No
     child = svc.categories.create(name="Laptops")
     svc.categories.add_parent(child.category_id, parent.category_id)
     item_in_child = svc.items.create(name="Laptop X")
-    svc.items.place_in(item_in_child.item_id, child.category_id)
+    svc.items.add_to_category(item_in_child.item_id, child.category_id)
     results = svc.items.search("laptop", category=parent.category_id, recursive=True)
     assert any(i.item_id == item_in_child.item_id for i in results)
 
@@ -277,9 +277,9 @@ def test_items_search_recursive_deduplicates(svc: TaxomeshService) -> None:
     child = svc.categories.create(name="Laptops")
     svc.categories.add_parent(child.category_id, parent.category_id)
     item = svc.items.create(name="Laptop X")
-    # Place same item in both parent and child
-    svc.items.place_in(item.item_id, parent.category_id)
-    svc.items.place_in(item.item_id, child.category_id)
+    # Add the same item to both parent and child
+    svc.items.add_to_category(item.item_id, parent.category_id)
+    svc.items.add_to_category(item.item_id, child.category_id)
     results = svc.items.search("laptop", category=parent.category_id, recursive=True)
     item_ids = [i.item_id for i in results]
     assert item_ids.count(item.item_id) == 1
@@ -344,7 +344,7 @@ class TestABlankQueryStillChecksItsFilter:
         """Guard: checking the filter does not stop a blank query from answering ``[]``."""
         tech = svc.categories.create(name="Tech")
         laptop = svc.items.create(name="Laptop")
-        svc.items.place_in(laptop.item_id, tech.category_id)
+        svc.items.add_to_category(laptop.item_id, tech.category_id)
 
         assert svc.categories.search(query, parent=tech.category_id) == ()
         assert svc.items.search(query, category=tech.category_id) == ()

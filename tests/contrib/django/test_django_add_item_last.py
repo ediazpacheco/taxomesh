@@ -1,7 +1,7 @@
-"""On Django, placing an item last costs the same in a category of any size.
+"""On Django, adding an item last costs the same in a category of any size.
 
-``DjangoRepository`` has the optional members that find the last link. So ``items.place_in`` with
-no position builds at most one stored placement, and an index serves the query that finds it.
+``DjangoRepository`` has the optional members that find the last link. So ``items.add_to_category`` with
+no position builds at most one stored category link, and an index serves the query that finds it.
 """
 
 from typing import Final
@@ -32,18 +32,18 @@ def _shelf(svc: TaxomeshService, size: int) -> tuple[Category, Item]:
     shelf = svc.categories.create(f"Shelf of {size}")
     items = [svc.items.create(f"Item {n} of {size}") for n in range(size)]
     for n, item in enumerate(items):
-        svc.items.place_in(item, shelf, sort_index=n)
+        svc.items.add_to_category(item, shelf, sort_index=n)
     return shelf, items[0]
 
 
 def _cost(svc: TaxomeshService, item: Item, shelf: Category) -> tuple[int, int]:
-    """Return the placements built and the queries made to place the item with no position."""
+    """Return the category links built and the queries made to add the item with no position."""
     with rows_built() as built, CaptureQueriesContext(connection) as queries:
-        svc.items.place_in(item, shelf)
+        svc.items.add_to_category(item, shelf)
     return built["ItemCategoryLink"], len(queries.captured_queries)
 
 
-def test_placing_a_new_item_last_costs_the_same_at_any_size() -> None:
+def test_adding_a_new_item_last_costs_the_same_at_any_size() -> None:
     svc = TaxomeshService(repository=DjangoRepository())
     costs = [_cost(svc, svc.items.create("New"), _shelf(svc, size)[0]) for size in SIZES]
 
@@ -51,7 +51,7 @@ def test_placing_a_new_item_last_costs_the_same_at_any_size() -> None:
     assert costs[0][0] == 1
 
 
-def test_placing_a_stored_item_again_costs_the_same_at_any_size() -> None:
+def test_adding_a_stored_item_again_costs_the_same_at_any_size() -> None:
     svc = TaxomeshService(repository=DjangoRepository())
     costs = []
     for size in SIZES:
@@ -62,7 +62,7 @@ def test_placing_a_stored_item_again_costs_the_same_at_any_size() -> None:
     assert costs[0][0] == 1
 
 
-def test_an_index_serves_the_last_placement() -> None:
+def test_an_index_serves_the_last_item_category_link() -> None:
     if connection.vendor != "sqlite":
         pytest.skip("the plan is read on SQLite")
     repository = DjangoRepository()
@@ -83,7 +83,7 @@ def test_a_database_error_is_a_repository_error() -> None:
     repository = DjangoRepository()
 
     with (
-        patch.object(repository._placements, "get_queryset", side_effect=django.db.DatabaseError("db down")),
+        patch.object(repository._item_category_links, "get_queryset", side_effect=django.db.DatabaseError("db down")),
         pytest.raises(TaxomeshRepositoryError, match="db down"),
     ):
         repository.find_last_item_category_link(uuid4())

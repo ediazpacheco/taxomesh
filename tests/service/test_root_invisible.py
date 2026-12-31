@@ -1,7 +1,7 @@
 """The implicit root is not a row in the container, and not a location either.
 
 One rule, applied without exception: **the root's identifier answers not-found wherever a member
-takes a category**, whether it hands a category back, filters by one, or places or moves something
+takes a category**, whether it hands a category back, filters by one, or adds or moves something
 under one. The root is a storage mechanism, not a domain entity — the link target that makes
 ``list_roots()`` computable — and the top level is reached through ``list_roots()`` and ``None`` in ``move``
 and ``reorder`` alone.
@@ -36,7 +36,7 @@ def _give_the_root_an_external_id(service: TaxomeshService, external_id: str) ->
 
 
 def _stored_links(service: TaxomeshService) -> tuple[set[tuple[UUID, UUID, int]], set[tuple[UUID, UUID, int]]]:
-    """Every stored parent link and placement, as ``(child, parent, sort_index)``."""
+    """Every stored parent link and category link, as ``(child, parent, sort_index)``."""
     repository = service.repository
     return (
         {(lnk.category_id, lnk.parent_category_id, lnk.sort_index) for lnk in repository.list_category_parent_links()},
@@ -106,14 +106,14 @@ class TestTheRootIsNotARow:
             assert ROOT_CATEGORY_NAME not in {row.name for row in rows}
 
     def test_listing_the_categories_of_an_item_excludes_it(self, service: TaxomeshService) -> None:
-        """The placement listing resolves ids straight from the links, so it needs its own rule.
+        """The category link listing resolves ids straight from the links, so it needs its own rule.
 
-        No member places an item in the root, and loading a store deletes such a placement, so it
+        No member adds an item to the root, and loading a store deletes such a category link, so it
         is written here through the repository port, as a direct write below the service would.
         """
         item = service.items.create("Thing")
         holder = service.categories.create("Holder")
-        service.items.place_in(item.item_id, holder.category_id)
+        service.items.add_to_category(item.item_id, holder.category_id)
         service.repository.save_item_category_link(
             ItemCategoryLink(item_id=item.item_id, category_id=service._root_id)
         )
@@ -136,7 +136,7 @@ class TestTheRootIsNotARow:
 
 
 class TestTheRootIsNotALocation:
-    """Every member that takes a category as a parent, a filter or a placement answers not-found.
+    """Every member that takes a category as a parent, a filter or a category link answers not-found.
 
     The top level is reached through ``list_roots()`` and ``None`` in ``move`` and ``reorder`` alone.
     Each refused write is asserted with the links it would have changed, because the root is a
@@ -186,8 +186,10 @@ class TestTheRootIsNotALocation:
                 id="categories.move-before",
             ),
             pytest.param(lambda s, root, c, _o, _i: s.categories.reorder(root, [c]), id="categories.reorder"),
-            pytest.param(lambda s, root, _c, _o, i: s.items.place_in(i, root), id="items.place_in"),
-            pytest.param(lambda s, root, _c, _o, i: s.items.remove_from(i, root), id="items.remove_from"),
+            pytest.param(lambda s, root, _c, _o, i: s.items.add_to_category(i, root), id="items.add_to_category"),
+            pytest.param(
+                lambda s, root, _c, _o, i: s.items.remove_from_category(i, root), id="items.remove_from_category"
+            ),
             pytest.param(
                 lambda s, root, c, _o, i: s.items.move(i, from_category=root, to_category=c),
                 id="items.move-from",
@@ -207,7 +209,7 @@ class TestTheRootIsNotALocation:
         alpha = service.categories.create("Alpha")
         beta = service.categories.create("Beta")
         item = service.items.create("Thing")
-        service.items.place_in(item.item_id, alpha.category_id)
+        service.items.add_to_category(item.item_id, alpha.category_id)
         before = _stored_links(service)
 
         with pytest.raises(TaxomeshCategoryNotFoundError):
@@ -222,7 +224,7 @@ class TestTheRootIsNotALocation:
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.categories.list(parent=missing)
         with pytest.raises(TaxomeshCategoryNotFoundError):
-            service.items.place_in(service.items.create("Thing").item_id, missing)
+            service.items.add_to_category(service.items.create("Thing").item_id, missing)
 
 
 class TestTheRootIsStillStored:

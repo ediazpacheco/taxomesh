@@ -84,10 +84,10 @@ def taxonomy(tmp_path: Path) -> _Taxonomy:
     service.categories.add_parent(child.category_id, parent.category_id)
     item = service.items.create("Percanta")
     other = service.items.create("Mina")
-    service.items.place_in(item.item_id, child.category_id)
-    service.items.relate(item.item_id, other.item_id, "covers")
+    service.items.add_to_category(item.item_id, child.category_id)
+    service.items.add_relation(item.item_id, other.item_id, "covers")
     tag = service.tags.create("lunfardo")
-    service.items.tag(item.item_id, tag.tag_id)
+    service.items.add_tag(item.item_id, tag.tag_id)
     return _Taxonomy(service=service, parent=parent, child=child, item=item, other=other, tag=tag)
 
 

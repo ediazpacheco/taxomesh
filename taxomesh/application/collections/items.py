@@ -63,7 +63,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     """The item collection of a service.
 
     The item reads and writes are here: subscript and the lookups, the count, listing, search,
-    creation, update, deletion, placement, tagging and relations.
+    creation, update, deletion, category links, tag links and relations.
 
     A caller reaches it as ``service.items`` and never constructs it directly. Every memoized read
     below keeps its entries in the service's cache. The service gives that cache to this collection
@@ -186,7 +186,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         return dict(self._repo.map_items_by_id(item_ids, enabled=enabled))
 
     def delete(self, key: ItemRef, /) -> None:
-        """Delete an item, with its placements, its tags and its relations in either direction.
+        """Delete an item, with its category links, its tags and its relations in either direction.
 
         The method does not delete the categories, tags and items that the item was linked to.
 
@@ -343,13 +343,13 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         that the page agrees with its identifiers.
 
         Args:
-            category: When it is given, only the items placed directly in this category, ordered
+            category: When it is given, only the items directly in this category, ordered
                 by sort index. The category or its identifier.
             recursive: When it is ``True`` and ``category`` is given, also the items of every
                 descendant category. Each item comes once, however many categories of that subtree
-                it is placed in. The categories come in depth-first order from ``category``, and
-                the items in sort-index order in each category. An item placed in several
-                categories takes the position of its first placement. ``recursive`` has no effect
+                it is in. The categories come in depth-first order from ``category``, and
+                the items in sort-index order in each category. An item in several
+                categories takes the position of its first category link. ``recursive`` has no effect
                 without ``category``.
             tag: When it is given, only the items that have this tag. Without ``category``, they
                 are ordered by name, then by identifier, as an unfiltered listing is: a tag link
@@ -380,7 +380,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 not stored, or the implicit root. The method checks the category before the tag,
                 and both before it reads a page, even a page past the end.
             TaxomeshTagNotFoundError: If ``tag`` is given and names a tag that is not stored.
-            TaxomeshItemNotFoundError: If a placement or a tag link names an item that is not
+            TaxomeshItemNotFoundError: If a category link or a tag link names an item that is not
                 stored, as when another writer deletes it during the call. Also when ``strict`` is
                 true and the listing leaves out a key of ``external_ids``.
             TaxomeshValidationError: If ``limit`` is less than 1, or ``offset`` less than 0. Also if
@@ -654,10 +654,10 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             TaxomeshValidationError: If ``limit`` is less than 1.
             TaxomeshCategoryNotFoundError: If ``category`` is given and names a category that is
                 not stored, or the implicit root.
-            TaxomeshItemNotFoundError: If a placement in ``category`` names an item that is not
+            TaxomeshItemNotFoundError: If a category link in ``category`` names an item that is not
                 stored, as :meth:`list` raises. The method raises it only when the query is not
                 blank and ``category`` is given without ``recursive``. The recursive form skips
-                such a placement.
+                such a category link.
             TypeError: If ``query`` is not a ``str``, ``limit`` not an ``int``, ``category``
                 neither a ``Category`` nor a ``UUID``, or ``enabled`` neither a ``bool`` nor ``None``.
         """
@@ -690,19 +690,19 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         return collect_subtree(category_id, children)
 
     def _ordered_subtree_item_ids(self, category_id: UUID) -> builtins.list[UUID]:
-        """Return the identifiers of the items placed in this category or in a descendant, each once.
+        """Return the identifiers of the items in this category or in a descendant, each once.
 
         This method is the part that two recursive item reads share: this collection's full listing
-        and the candidate loader of :meth:`search`. The two do different things with a placement
+        and the candidate loader of :meth:`search`. The two do different things with a category link
         whose item is not stored, so each caller reads the rows itself. The traversal, the
-        placement read and the order are here, so there is one of each.
+        category link read and the order are here, so there is one of each.
 
         The order is the subtree's depth-first order, then ``sort_index`` in each category. An item
-        placed in several categories keeps the position of its first placement. The repository's
+        in several categories keeps the position of its first category link. The repository's
         own order would put ``category_id`` first, so the answer would depend on which category got
         the lower identifier.
 
-        The method makes two storage reads at any depth: the parent links, then the placements.
+        The method makes two storage reads at any depth: the parent links, then the category links.
 
         Args:
             category_id: The category to descend from. The caller checks it: whether it is stored,
@@ -712,15 +712,15 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             The item identifiers, in listing order.
         """
         subtree = self._subtree(category_id)
-        placements: dict[UUID, list[ItemCategoryLink]] = {}
-        for placement in self._repo.list_item_category_links(category_ids=subtree):
-            placements.setdefault(placement.category_id, []).append(placement)
-        # ``dict.fromkeys`` keeps the insertion order, so each item keeps its first placement.
+        item_category_links: dict[UUID, list[ItemCategoryLink]] = {}
+        for item_category_link in self._repo.list_item_category_links(category_ids=subtree):
+            item_category_links.setdefault(item_category_link.category_id, []).append(item_category_link)
+        # ``dict.fromkeys`` keeps the insertion order, so each item keeps its first category link.
         return list(
             dict.fromkeys(
                 found.item_id
                 for cid in subtree
-                for found in sorted(placements.get(cid, []), key=lambda lnk: lnk.sort_index)
+                for found in sorted(item_category_links.get(cid, []), key=lambda lnk: lnk.sort_index)
             )
         )
 
@@ -756,7 +756,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         self._service.categories[category_id]
         matched_ids = self._ordered_subtree_item_ids(category_id)
         # Unlike ``list``, an identifier that names no stored item is SKIPPED and does not raise:
-        # these are search candidates, and one placement of an item that is not stored must not
+        # these are search candidates, and one category link of an item that is not stored must not
         # take every result from the caller.
         item_map = self._repo.map_items_by_id(matched_ids, enabled=enabled)
         return [item_map[item_id] for item_id in matched_ids if item_id in item_map]
@@ -887,24 +887,26 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             stored = self._repo.save_item(row, expected_version=expected_version)
         return stored
 
-    def place_in(self, item: ItemRef, category: CategoryRef, *, sort_index: int | None = None) -> ItemCategoryLink:
-        """Place an item in a category. An item can be placed in several categories.
+    def add_to_category(
+        self, item: ItemRef, category: CategoryRef, *, sort_index: int | None = None
+    ) -> ItemCategoryLink:
+        """Add an item to a category. An item can be in several categories.
 
-        The method is idempotent. A call that places an item in a category where it is already
-        placed stores no second placement. A given ``sort_index`` updates the position of that
-        placement.
+        The method is idempotent. A call that adds an item to a category where it already
+        is stores no second category link. A given ``sort_index`` updates the position of that
+        category link.
 
         With no ``sort_index``, a repository that has the optional member
-        ``find_last_item_category_link``, such as ``DjangoRepository``, finds the last placement in
-        storage. On any other repository, the method reads the category's placements to find the last
+        ``find_last_item_category_link``, such as ``DjangoRepository``, finds the last category link in
+        storage. On any other repository, the method reads the category's category links to find the last
         one, so its cost grows with the number of items in the category. There, to load many items
         into one category, pass their positions.
 
         Args:
-            item: The item to place, or its identifier.
-            category: The category to place it in, or its identifier.
+            item: The item to add, or its identifier.
+            category: The category to add it to, or its identifier.
             sort_index: The position among the items of that category. ``None`` (the default)
-                puts a new placement after the last item, and leaves a stored one where it is.
+                puts a new category link after the last item, and leaves a stored one where it is.
 
         Returns:
             The stored ``ItemCategoryLink``.
@@ -929,17 +931,18 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             self._service.categories._require_stored(category_id)
             if sort_index is None:
                 position = _position_among(
-                    self._placements_to_follow(item_id, category_id), stored=lambda lnk: lnk.item_id == item_id
+                    self._item_category_links_to_follow(item_id, category_id),
+                    stored=lambda lnk: lnk.item_id == item_id,
                 )
                 link = link.model_copy(update={"sort_index": position})
             self._repo.save_item_category_link(link)
         return link
 
-    def _placements_to_follow(self, item_id: UUID, category_id: UUID, /) -> Sequence[ItemCategoryLink]:
-        """Return the placements of a category that decide where an item goes when it is given no position.
+    def _item_category_links_to_follow(self, item_id: UUID, category_id: UUID, /) -> Sequence[ItemCategoryLink]:
+        """Return the category links of a category that decide where an item goes when it is given no position.
 
-        They are the item's own placement there or, when it has none, the last one. On a repository
-        that does not find the last placement in storage, they are all the placements of the category.
+        They are the item's own category link there or, when it has none, the last one. On a repository
+        that does not find the last category link in storage, they are all the category links of the category.
         """
         if not self._optional.find_last_item_category_link:
             return self._repo.list_item_category_links(category_ids=[category_id])
@@ -949,10 +952,10 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         last = self._optional.repository.find_last_item_category_link(category_id)
         return () if last is None else (last,)
 
-    def remove_from(self, item: ItemRef, category: CategoryRef) -> None:
-        """Remove an item from one category, and keep its other placements.
+    def remove_from_category(self, item: ItemRef, category: CategoryRef) -> None:
+        """Remove an item from one category, and keep its other category links.
 
-        A no-op when the item is not placed in that category.
+        A no-op when the item is not in that category.
 
         Args:
             item: The item to remove, or its identifier.
@@ -988,7 +991,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             item: The item to move.
             from_category: The category that it leaves.
             to_category: The category that it joins.
-            before: The item to put it before: an item placed in ``to_category``, other than the
+            before: The item to put it before: an item in ``to_category``, other than the
                 item that moves. When it is ``None``, the item goes last.
 
         Returns:
@@ -998,7 +1001,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             TaxomeshItemNotFoundError: If the item, or a given ``before``, is not stored.
             TaxomeshCategoryNotFoundError: If either category is not stored, or is the implicit root.
             TaxomeshValidationError: If ``before`` is the item that moves, or an item that is not
-                placed in ``to_category``.
+                in ``to_category``.
             TaxomeshRepositoryError: If storage fails while writing the move.
             TypeError: If one of them is neither a row of its kind nor a ``UUID``.
         """
@@ -1030,14 +1033,14 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             existing_siblings.insert(insert_pos, new_link)
 
             self._repo.delete_item_category_link(item_id, from_category_id)
-            self._save_placements(
+            self._save_item_category_links(
                 [lnk.model_copy(update={"sort_index": i}) for i, lnk in enumerate(existing_siblings)]
             )
 
         return new_link
 
-    def _save_placements(self, links: Sequence[ItemCategoryLink]) -> None:
-        """Store these placements: in one write when the repository takes a batch, one at a time otherwise.
+    def _save_item_category_links(self, links: Sequence[ItemCategoryLink]) -> None:
+        """Store these category links: in one write when the repository takes a batch, one at a time otherwise.
 
         The caller calls it inside its block. With no link, the method does not call the repository.
         """
@@ -1050,9 +1053,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     def _position_before(
         self, before_id: UUID, item_id: UUID, category_id: UUID, siblings: Sequence[ItemCategoryLink]
     ) -> int:
-        """Return the position of ``before`` among the placements of the category that an item joins.
+        """Return the position of ``before`` among the category links of the category that an item joins.
 
-        A placement names only a stored item, so a ``before`` among the siblings costs no read. The
+        A category link names only a stored item, so a ``before`` among the siblings costs no read. The
         method reads only a refused ``before``, to choose its error: not-found when no item is
         stored with its identifier, a validation error otherwise.
 
@@ -1060,13 +1063,13 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             before_id: The item that the moving item goes before.
             item_id: The item that moves.
             category_id: The category that it joins.
-            siblings: The placements of that category, the moving item's own left out, in order.
+            siblings: The category links of that category, the moving item's own left out, in order.
 
         Returns:
-            The index of the placement of ``before`` in ``siblings``.
+            The index of the category link of ``before`` in ``siblings``.
 
         Raises:
-            TaxomeshValidationError: If ``before`` is the item that moves, or is not placed in the
+            TaxomeshValidationError: If ``before`` is the item that moves, or is not in the
                 category.
             TaxomeshItemNotFoundError: If ``before`` names no stored item.
         """
@@ -1076,19 +1079,19 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             if link.item_id == before_id:
                 return position
         self._require_stored(before_id)
-        raise TaxomeshValidationError(f"before names item {before_id}, which is not placed in category {category_id}")
+        raise TaxomeshValidationError(f"before names item {before_id}, which is not in category {category_id}")
 
     def reorder(self, category: CategoryRef, items: Sequence[ItemRef]) -> None:
         """Set the order of a category's items.
 
         Args:
             category: The category whose items get the order, or its identifier.
-            items: The items placed in that category, in the new order, each the item or its
+            items: The items in that category, in the new order, each the item or its
                 identifier. An item left out keeps its position.
 
         Raises:
             TaxomeshCategoryNotFoundError: If the category is not stored, or is the implicit root.
-            TaxomeshValidationError: If an item is not placed in that category.
+            TaxomeshValidationError: If an item is not in that category.
             TaxomeshRepositoryError: If storage fails while writing the order.
             TypeError: If ``category`` is neither a ``Category`` nor a ``UUID``, or an item neither
                 an ``Item`` nor a ``UUID``. Also if ``items`` is not a sequence: a set, a mapping or
@@ -1103,12 +1106,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             existing = {lnk.item_id: lnk for lnk in stored}
             for uid in item_ids:
                 if uid not in existing:
-                    raise TaxomeshValidationError(f"Item {uid} is not placed in category {category_id}")
-            self._save_placements(
+                    raise TaxomeshValidationError(f"Item {uid} is not in category {category_id}")
+            self._save_item_category_links(
                 [existing[uid].model_copy(update={"sort_index": i}) for i, uid in enumerate(item_ids)]
             )
 
-    def tag(self, item: ItemRef, tag: TagRef) -> ItemTagLink:
+    def add_tag(self, item: ItemRef, tag: TagRef) -> ItemTagLink:
         """Tag an item. Idempotent.
 
         Args:
@@ -1134,16 +1137,16 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             self._repo.save_item_tag_link(link)
         return link
 
-    def untag(self, item: ItemRef, tag: TagRef) -> None:
+    def remove_tag(self, item: ItemRef, tag: TagRef) -> None:
         """Remove a tag from an item. Idempotent.
 
         Args:
-            item: The item to untag, or its identifier: **the item comes first**.
+            item: The item that loses the tag, or its identifier: **the item comes first**.
             tag: The tag to remove, or its identifier.
 
         Raises:
             TaxomeshTagNotFoundError: If the tag is not stored. The method checks the tag first, as
-                in :meth:`tag`.
+                in :meth:`add_tag`.
             TaxomeshItemNotFoundError: If the item is not stored.
             TypeError: If ``item`` is neither an ``Item`` nor a ``UUID``, or ``tag`` neither a
                 ``Tag`` nor a ``UUID``.
@@ -1155,7 +1158,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             self._require_stored(item_id)
             self._repo.delete_item_tag_link(item_id, tag_id)
 
-    def relate(
+    def add_relation(
         self,
         source: ItemRef,
         target: ItemRef,
@@ -1187,7 +1190,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
 
         Raises:
             TaxomeshItemNotFoundError: If either item is not stored.
-            TaxomeshRelationError: If the relation is invalid, such as an item related to itself
+            TaxomeshInvalidRelationError: If the relation is invalid, such as an item related to itself
                 or a blank relation type.
             TaxomeshValidationError: If the model refuses another value, such as a relation type
                 over its maximum length, or ``metadata`` is not plain JSON.
@@ -1219,7 +1222,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             self._repo.save_item_relation_link(link)
         return link
 
-    def unrelate(self, source: ItemRef, target: ItemRef, relation_type: str) -> None:
+    def remove_relation(self, source: ItemRef, target: ItemRef, relation_type: str) -> None:
         """Remove one directed relation between two items.
 
         A no-op when that relation is not stored.
@@ -1521,7 +1524,7 @@ class _End(NamedTuple):
 
 
 def _normalise_relation_types(relation_types: str | Collection[str] | None) -> tuple[str, ...] | None:
-    """Strip each type and put it in lowercase, as ``relate`` stores it, and make one sorted, hashable key.
+    """Strip each type and put it in lowercase, as ``add_relation`` stores it, and make one sorted, hashable key.
 
     One string is one type. ``None`` and an empty collection both mean every type, and both come
     back as ``None``. ``""`` is one type, which no relation has.

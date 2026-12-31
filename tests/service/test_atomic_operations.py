@@ -203,16 +203,16 @@ def test_categories_move_rolls_back_on_write_failure(
 def test_items_move_rolls_back_on_write_failure(
     django_factory: Callable[[], tuple[TaxomeshService, FailingRepository]],
 ) -> None:
-    """Mid-loop failure after the delete → original placement + ordering restored."""
+    """Mid-loop failure after the delete → original category link + ordering restored."""
     service, failing = django_factory()
     cat_a = service.categories.create(name="Cat A")
     cat_b = service.categories.create(name="Cat B")
     moving = service.items.create(name="Moving item")
-    service.items.place_in(moving.item_id, cat_a.category_id, sort_index=0)
+    service.items.add_to_category(moving.item_id, cat_a.category_id, sort_index=0)
     sib_1 = service.items.create(name="Sib item 1")
     sib_2 = service.items.create(name="Sib item 2")
-    service.items.place_in(sib_1.item_id, cat_b.category_id, sort_index=0)
-    service.items.place_in(sib_2.item_id, cat_b.category_id, sort_index=1)
+    service.items.add_to_category(sib_1.item_id, cat_b.category_id, sort_index=0)
+    service.items.add_to_category(sib_2.item_id, cat_b.category_id, sort_index=1)
 
     before = _snapshot(failing.wrapped)
     # Fail on the 2nd save_item_category_link (after the delete + first re-index save).
@@ -271,9 +271,9 @@ def test_items_reorder_rolls_back_on_write_failure(
     item_1 = service.items.create(name="Item 1")
     item_2 = service.items.create(name="Item 2")
     item_3 = service.items.create(name="Item 3")
-    service.items.place_in(item_1.item_id, category.category_id, sort_index=0)
-    service.items.place_in(item_2.item_id, category.category_id, sort_index=1)
-    service.items.place_in(item_3.item_id, category.category_id, sort_index=2)
+    service.items.add_to_category(item_1.item_id, category.category_id, sort_index=0)
+    service.items.add_to_category(item_2.item_id, category.category_id, sort_index=1)
+    service.items.add_to_category(item_3.item_id, category.category_id, sort_index=2)
 
     before = _snapshot(failing.wrapped)
     boom = TaxomeshRepositoryError("reorder boom")
@@ -381,7 +381,7 @@ def test_items_reorder_success_unchanged(service: TaxomeshService) -> None:
     item_2 = service.items.create(name="Item 2")
     item_3 = service.items.create(name="Item 3")
     for idx, item in enumerate((item_1, item_2, item_3)):
-        service.items.place_in(item.item_id, category.category_id, sort_index=idx)
+        service.items.add_to_category(item.item_id, category.category_id, sort_index=idx)
 
     service.items.reorder(
         category.category_id,
@@ -415,7 +415,7 @@ def test_items_move_success_unchanged(service: TaxomeshService) -> None:
     cat_a = service.categories.create(name="Cat A")
     cat_b = service.categories.create(name="Cat B")
     moving = service.items.create(name="Moving item")
-    service.items.place_in(moving.item_id, cat_a.category_id, sort_index=0)
+    service.items.add_to_category(moving.item_id, cat_a.category_id, sort_index=0)
 
     new_link = service.items.move(
         moving.item_id,

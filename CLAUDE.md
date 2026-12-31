@@ -3,7 +3,7 @@
 ## What this project is
 
 taxomesh gives a multi-parent category graph a Python stdlib-style interface: categories form a
-directed acyclic graph, and items are tagged and placed in any number of categories. Storage is
+directed acyclic graph, and an item has tags and is in any number of categories. Storage is
 pluggable through the repository port.
 
 ---
@@ -16,6 +16,11 @@ pluggable through the repository port.
   and what a change needs. Code, comments, docstrings, documentation and messages are in English.
 - [Writing](CONTRIBUTING.md#writing), in `CONTRIBUTING.md`, gives the rules and the terminology for
   that text. Read it before you write a docstring, a message or a page.
+- [Names](docs/design.md#names), in `docs/design.md`, gives the rules for a public name, and
+  [Choosing a name](docs/design.md#choosing-a-name) the steps. Before you add or rename a member, a
+  parameter, a class, an error, a command or a stored name, follow those steps, and show the
+  maintainer each candidate with the sentence that its call reads as. Write no code for a name
+  before the maintainer chooses it.
 
 ---
 

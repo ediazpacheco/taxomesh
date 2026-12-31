@@ -1,9 +1,9 @@
 """A data migration brings a Django store to the top-level invariant, and leaves a normal one alone.
 
 The invariant: a category holds a link to the implicit root exactly when it holds no other parent
-link, and no item is placed in the root. The migration deletes a root link held beside another
+link, and no item is in the root. The migration deletes a root link held beside another
 parent, gives a category with no parent link the root link as ``create`` makes it, and deletes an
-item placement in the root. Its forward function runs here with the live app registry, over rows
+category link in the root. Its forward function runs here with the live app registry, over rows
 planted through the repository port, which is the only way to store those shapes.
 """
 
@@ -48,7 +48,7 @@ def _forward() -> None:
 
 
 def _rows() -> tuple[set[tuple[UUID, UUID, int]], set[tuple[UUID, UUID, int]], set[tuple[UUID, str]]]:
-    """Every parent link, every placement and every category, as stored."""
+    """Every parent link, every category link and every category, as stored."""
     return (
         set(CategoryParentLinkModel.objects.values_list("category_id", "parent_category_id", "sort_index")),
         set(ItemCategoryLinkModel.objects.values_list("item_id", "category_id", "sort_index")),
@@ -72,7 +72,7 @@ class TestTheMigrationFixesAStore:
         service.categories.add_parent(jazz.category_id, music.category_id)
         stray = service.categories.create("Stray")
         song = service.items.create("Song")
-        service.items.place_in(song.item_id, music.category_id)
+        service.items.add_to_category(song.item_id, music.category_id)
         repository.save_category_parent_link(
             CategoryParentLink(category_id=jazz.category_id, parent_category_id=root_id, sort_index=3)
         )
@@ -95,7 +95,7 @@ class TestTheMigrationFixesAStore:
             child = service.categories.create(name)
             service.categories.add_parent(child.category_id, music.category_id, sort_index=2)
         song = service.items.create("Song")
-        service.items.place_in(song.item_id, music.category_id, sort_index=5)
+        service.items.add_to_category(song.item_id, music.category_id, sort_index=5)
         service.categories.create("Poetry")
         before = _rows()
 

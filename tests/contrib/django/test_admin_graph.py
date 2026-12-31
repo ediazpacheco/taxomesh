@@ -46,7 +46,7 @@ class TestExpandCollapse:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="NonEmptyCat")
         item = svc.items.create(name="SomeItem")
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph")
         response = admin_client.get(url)
@@ -82,7 +82,7 @@ class TestExpandCollapse:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="MyCat")
         item = svc.items.create(name="LeafItem")
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph")
         response = admin_client.get(url)
@@ -112,9 +112,9 @@ class TestRelationsToggle:
         cat = svc.categories.create(name="Music")
         item_a = svc.items.create(name="Alpha")
         item_b = svc.items.create(name="Beta")
-        svc.items.place_in(item_a.item_id, cat.category_id)
-        svc.items.place_in(item_b.item_id, cat.category_id)
-        svc.items.relate(item_a.item_id, item_b.item_id, "covers")
+        svc.items.add_to_category(item_a.item_id, cat.category_id)
+        svc.items.add_to_category(item_b.item_id, cat.category_id)
+        svc.items.add_relation(item_a.item_id, item_b.item_id, "covers")
 
     def test_relations_toggle_checkbox_absent(self, admin_client: Client) -> None:
         """The graph page carries no global 'Show item relations' checkbox."""
@@ -139,9 +139,9 @@ class TestRelationsToggle:
         cat = svc.categories.create(name="MusicRel")
         item_a = svc.items.create(name="Alpha")
         item_b = svc.items.create(name="Beta")
-        svc.items.place_in(item_a.item_id, cat.category_id)
-        svc.items.place_in(item_b.item_id, cat.category_id)
-        svc.items.relate(item_a.item_id, item_b.item_id, "covers")
+        svc.items.add_to_category(item_a.item_id, cat.category_id)
+        svc.items.add_to_category(item_b.item_id, cat.category_id)
+        svc.items.add_relation(item_a.item_id, item_b.item_id, "covers")
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
         response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
@@ -171,9 +171,9 @@ class TestRelationsToggle:
         cat = svc.categories.create(name="MusicToggle")
         item_a = svc.items.create(name="AlphaToggle")
         item_b = svc.items.create(name="BetaToggle")
-        svc.items.place_in(item_a.item_id, cat.category_id)
-        svc.items.place_in(item_b.item_id, cat.category_id)
-        svc.items.relate(item_a.item_id, item_b.item_id, "covers")
+        svc.items.add_to_category(item_a.item_id, cat.category_id)
+        svc.items.add_to_category(item_b.item_id, cat.category_id)
+        svc.items.add_relation(item_a.item_id, item_b.item_id, "covers")
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
         response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
@@ -194,7 +194,7 @@ class TestLinkedModel:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="TestCat")
         item = svc.items.create(name="TestItem", external_id=external_id or "")
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
 
     def test_icon_link_appears_when_model_configured_and_external_id_set(
         self, admin_client: Client, settings: SettingsWrapper
@@ -261,7 +261,7 @@ class TestLinkedModel:
 
         svc = TaxomeshService(DjangoRepository())
         music = svc.categories.create("Music", external_id="7")
-        svc.items.place_in(svc.items.create("Track", external_id="1"), music)
+        svc.items.add_to_category(svc.items.create("Track", external_id="1"), music)
         pages = (
             reverse("admin:taxomesh_contrib_django_graph"),
             "/admin/taxomesh_contrib_django/categorymodel/",
@@ -310,7 +310,7 @@ class TestDepthAndRelations:
         svc.categories.add_parent(l4.category_id, l3.category_id)
         for lvl, cat in enumerate([l0, l1, l2, l3, l4]):
             item = svc.items.create(name=f"AdminItem{lvl}")
-            svc.items.place_in(item.item_id, cat.category_id)
+            svc.items.add_to_category(item.item_id, cat.category_id)
 
     def _setup_taxonomy_with_relation(self) -> None:
         """Create a category with two items and an outgoing relation."""
@@ -322,9 +322,9 @@ class TestDepthAndRelations:
         cat = svc.categories.create(name="RelCat")
         item_a = svc.items.create(name="RelAlpha")
         item_b = svc.items.create(name="RelBeta")
-        svc.items.place_in(item_a.item_id, cat.category_id)
-        svc.items.place_in(item_b.item_id, cat.category_id)
-        svc.items.relate(item_a.item_id, item_b.item_id, "related_to")
+        svc.items.add_to_category(item_a.item_id, cat.category_id)
+        svc.items.add_to_category(item_b.item_id, cat.category_id)
+        svc.items.add_relation(item_a.item_id, item_b.item_id, "related_to")
 
     def test_admin_graph_omits_nodes_beyond_default_depth(self, admin_client: Client) -> None:
         """Initial graph view shows only top-level categories; subcategories load lazily."""
@@ -364,9 +364,9 @@ class TestDepthAndRelations:
         cat = svc.categories.create(name="RelCat2")
         item_a = svc.items.create(name="RelAlpha2")
         item_b = svc.items.create(name="RelBeta2")
-        svc.items.place_in(item_a.item_id, cat.category_id)
-        svc.items.place_in(item_b.item_id, cat.category_id)
-        svc.items.relate(item_a.item_id, item_b.item_id, "related_to")
+        svc.items.add_to_category(item_a.item_id, cat.category_id)
+        svc.items.add_to_category(item_b.item_id, cat.category_id)
+        svc.items.add_relation(item_a.item_id, item_b.item_id, "related_to")
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
         response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
@@ -414,7 +414,7 @@ class TestLinkedObjectColumn:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="IconCat")
         item = svc.items.create(name="IconItem", external_id=external_id)
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
 
     def _setup_category_with_external_id(self, external_id: str) -> None:
         """Create a category with the given external_id (set via ORM after service create)."""
@@ -553,9 +553,9 @@ class TestReorderView:
         item_a = svc.items.create(name="A")
         item_b = svc.items.create(name="B")
         item_c = svc.items.create(name="C")
-        svc.items.place_in(item_a.item_id, cat.category_id, sort_index=0)
-        svc.items.place_in(item_b.item_id, cat.category_id, sort_index=1)
-        svc.items.place_in(item_c.item_id, cat.category_id, sort_index=2)
+        svc.items.add_to_category(item_a.item_id, cat.category_id, sort_index=0)
+        svc.items.add_to_category(item_b.item_id, cat.category_id, sort_index=1)
+        svc.items.add_to_category(item_c.item_id, cat.category_id, sort_index=2)
 
         url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         payload = {
@@ -585,7 +585,7 @@ class TestReorderView:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="CatMissingKind")
         item_a = svc.items.create(name="MKA")
-        svc.items.place_in(item_a.item_id, cat.category_id, sort_index=0)
+        svc.items.add_to_category(item_a.item_id, cat.category_id, sort_index=0)
 
         url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         payload = {
@@ -758,7 +758,7 @@ class TestReparentView:
         cat_a = svc.categories.create(name="A")
         cat_b = svc.categories.create(name="B")
         item_x = svc.items.create(name="X")
-        svc.items.place_in(item_x.item_id, cat_a.category_id)
+        svc.items.add_to_category(item_x.item_id, cat_a.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph_reparent")
         payload = {
@@ -853,7 +853,7 @@ class TestReparentView:
         svc = TaxomeshService(repository=repo)
         cat_a = svc.categories.create(name="SameParentA")
         item_x = svc.items.create(name="SameParentX")
-        svc.items.place_in(item_x.item_id, cat_a.category_id)
+        svc.items.add_to_category(item_x.item_id, cat_a.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph_reparent")
         payload = {
@@ -1020,8 +1020,8 @@ class TestExpandCollapseAfterDnd:
         cat = svc.categories.create(name="ECRCat")
         item_a = svc.items.create(name="ECRA")
         item_b = svc.items.create(name="ECRB")
-        svc.items.place_in(item_a.item_id, cat.category_id, sort_index=0)
-        svc.items.place_in(item_b.item_id, cat.category_id, sort_index=1)
+        svc.items.add_to_category(item_a.item_id, cat.category_id, sort_index=0)
+        svc.items.add_to_category(item_b.item_id, cat.category_id, sort_index=1)
 
         reorder_url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         admin_client.post(
@@ -1058,8 +1058,8 @@ class TestExpandCollapseAfterDnd:
         cat_b = svc.categories.create(name="ECRCatB")
         item_x = svc.items.create(name="ECRX")
         item_y = svc.items.create(name="ECRY")
-        svc.items.place_in(item_x.item_id, cat_a.category_id, sort_index=0)
-        svc.items.place_in(item_y.item_id, cat_b.category_id, sort_index=0)
+        svc.items.add_to_category(item_x.item_id, cat_a.category_id, sort_index=0)
+        svc.items.add_to_category(item_y.item_id, cat_b.category_id, sort_index=0)
 
         reparent_url = reverse("admin:taxomesh_contrib_django_graph_reparent")
         admin_client.post(
@@ -1109,7 +1109,7 @@ class TestDragHandleRendering:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="SingleItemCat")
         item = svc.items.create(name="OnlyItem")
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph")
         response = admin_client.get(url)
@@ -1124,7 +1124,7 @@ class TestGraphChildrenView:
     """Tests for the lazy-load children endpoint GET graph/children/."""
 
     def test_returns_items_for_category(self, admin_client: Client) -> None:
-        """GET graph/children/?parent_uuid=<uuid>&depth=1 returns items placed in that category."""
+        """GET graph/children/?parent_uuid=<uuid>&depth=1 returns items in that category."""
         from django.urls import reverse  # noqa: PLC0415
 
         from taxomesh import TaxomeshService  # noqa: PLC0415
@@ -1135,8 +1135,8 @@ class TestGraphChildrenView:
         cat = svc.categories.create(name="ChildCat")
         item_a = svc.items.create(name="ChildItemA")
         item_b = svc.items.create(name="ChildItemB")
-        svc.items.place_in(item_a.item_id, cat.category_id)
-        svc.items.place_in(item_b.item_id, cat.category_id)
+        svc.items.add_to_category(item_a.item_id, cat.category_id)
+        svc.items.add_to_category(item_b.item_id, cat.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
         response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
@@ -1174,7 +1174,7 @@ class TestGraphChildrenView:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="DepthCat")
         item = svc.items.create(name="DepthItem")
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
         response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "2"})
@@ -1231,9 +1231,9 @@ class TestGraphChildrenView:
         cat = svc.categories.create(name="RelFragCat")
         src = svc.items.create(name="RelSrc")
         tgt = svc.items.create(name="RelTgt")
-        svc.items.place_in(src.item_id, cat.category_id)
-        svc.items.place_in(tgt.item_id, cat.category_id)
-        svc.items.relate(src.item_id, tgt.item_id, "uses")
+        svc.items.add_to_category(src.item_id, cat.category_id)
+        svc.items.add_to_category(tgt.item_id, cat.category_id)
+        svc.items.add_relation(src.item_id, tgt.item_id, "uses")
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
         response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
@@ -1256,7 +1256,7 @@ class TestGraphChildrenView:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="LinkedFragCat")
         item = svc.items.create(name="LinkedFragItem", external_id=str(user.pk))
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
 
         settings.TAXOMESH_LINKED_MODEL = "auth.User"
 
@@ -1283,9 +1283,9 @@ class TestGraphChildrenView:
         src = svc.items.create(name="RelSourceVisible")
         live = svc.items.create(name="RelTargetLive")
         gone = svc.items.create(name="RelTargetDisabled")
-        svc.items.place_in(src.item_id, cat.category_id)
-        svc.items.relate(src.item_id, live.item_id, "covers")
-        svc.items.relate(src.item_id, gone.item_id, "covers")
+        svc.items.add_to_category(src.item_id, cat.category_id)
+        svc.items.add_relation(src.item_id, live.item_id, "covers")
+        svc.items.add_relation(src.item_id, gone.item_id, "covers")
         svc.items.update(gone.item_id, enabled=False)
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")

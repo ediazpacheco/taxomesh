@@ -28,7 +28,7 @@ import pytest
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.graph import TaxomeshGraph
 from taxomesh.domain.models import Category, CategoryParentLink
-from taxomesh.exceptions import TaxomeshCyclicDependencyError
+from taxomesh.exceptions import TaxomeshCycleError
 from tests.domain.test_graph_flat_storage import DIAMOND_KS, stack_diamonds
 from tests.domain.test_graph_shared_nodes import build_shared_taxonomy
 from tests.service.conftest import InMemoryRepository
@@ -248,7 +248,7 @@ class TestWalkTerminatesOnStoredCycles:
         second = service.categories.create("Y")
         service.categories.add_parent(second.category_id, first.category_id)
 
-        with pytest.raises(TaxomeshCyclicDependencyError):
+        with pytest.raises(TaxomeshCycleError):
             service.categories.add_parent(first.category_id, second.category_id)
 
     def test_a_cycle_invisible_from_the_roots_terminates(self) -> None:

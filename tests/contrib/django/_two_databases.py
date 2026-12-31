@@ -70,15 +70,15 @@ def _seed_root_links(alias: str) -> None:
 
 
 def _links(alias: str) -> list[str]:
-    """Each parent link and item placement, by name, and sorted."""
+    """Each parent link and category link, by name, and sorted."""
     models = _models(alias, BEFORE_ROOT_INVARIANT)
     names = dict(models.get_model(APP, "CategoryModel").objects.using(alias).values_list("pk", "name"))
     parents = models.get_model(APP, "CategoryParentLinkModel").objects.using(alias)
-    placements = models.get_model(APP, "ItemParentLinkModel").objects.using(alias)
+    item_category_links = models.get_model(APP, "ItemParentLinkModel").objects.using(alias)
     held = [
         f"{names[child]} -> {names[parent]}" for child, parent in parents.values_list("category", "parent_category")
     ]
-    held += [f"Song -> {names[category]}" for category in placements.values_list("category", flat=True)]
+    held += [f"Song -> {names[category]}" for category in item_category_links.values_list("category", flat=True)]
     return sorted(held)
 
 

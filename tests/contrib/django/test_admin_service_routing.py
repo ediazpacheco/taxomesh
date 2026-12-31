@@ -577,7 +577,7 @@ class TestGetItemCategoryIdsHelper:
             mock_svc = MagicMock()
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
-            mock_svc.repository.list_item_category_links.return_value = [_placement(item_id, category_id)]
+            mock_svc.repository.list_item_category_links.return_value = [_item_category_link(item_id, category_id)]
 
             result = _get_item_category_ids(obj, "pk")
 
@@ -599,8 +599,8 @@ def _form_that_showed_the_field(*selected: UUID, offered: tuple[UUID, ...] = ())
     return form
 
 
-def _placement(item_id: UUID, category_id: UUID) -> MagicMock:
-    """Return a mock placement of an item in a category."""
+def _item_category_link(item_id: UUID, category_id: UUID) -> MagicMock:
+    """Return a mock category link of an item in a category."""
     return MagicMock(item_id=item_id, category_id=category_id)
 
 
@@ -620,8 +620,8 @@ class TestReconcileCategoriesHelper:
             MockSvc.return_value = mock_svc
             _reconcile_categories(obj, form, "pk")
             mock_svc.items.get_by_external_id.assert_not_called()
-            mock_svc.items.place_in.assert_not_called()
-            mock_svc.items.remove_from.assert_not_called()
+            mock_svc.items.add_to_category.assert_not_called()
+            mock_svc.items.remove_from_category.assert_not_called()
 
     def test_no_op_when_the_page_did_not_show_the_field(self) -> None:
         """Returns without calling the service when the data comes from a form that did not show the field."""
@@ -636,11 +636,11 @@ class TestReconcileCategoriesHelper:
             MockSvc.return_value = mock_svc
             _reconcile_categories(obj, form, "pk")
             mock_svc.items.get_by_external_id.assert_not_called()
-            mock_svc.items.place_in.assert_not_called()
-            mock_svc.items.remove_from.assert_not_called()
+            mock_svc.items.add_to_category.assert_not_called()
+            mock_svc.items.remove_from_category.assert_not_called()
 
     def test_no_op_when_item_not_found(self) -> None:
-        """Returns without calling place/remove when items.get_by_external_id returns None."""
+        """Returns without calling add_to_category/remove when items.get_by_external_id returns None."""
         from taxomesh.contrib.django.admin import _reconcile_categories  # noqa: PLC0415
 
         obj = MagicMock()
@@ -652,11 +652,11 @@ class TestReconcileCategoriesHelper:
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = None
             _reconcile_categories(obj, form, "pk")
-            mock_svc.items.place_in.assert_not_called()
-            mock_svc.items.remove_from.assert_not_called()
+            mock_svc.items.add_to_category.assert_not_called()
+            mock_svc.items.remove_from_category.assert_not_called()
 
-    def test_places_newly_selected_categories(self) -> None:
-        """Calls items.place_in for categories in selected but not in current."""
+    def test_adds_newly_selected_categories(self) -> None:
+        """Calls items.add_to_category for categories in selected but not in current."""
         from taxomesh.contrib.django.admin import _reconcile_categories  # noqa: PLC0415
 
         obj = MagicMock()
@@ -671,11 +671,11 @@ class TestReconcileCategoriesHelper:
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
             mock_svc.repository.list_item_category_links.return_value = []
             _reconcile_categories(obj, form, "pk")
-            mock_svc.items.place_in.assert_called_once_with(item_id, cat_id_new)
-            mock_svc.items.remove_from.assert_not_called()
+            mock_svc.items.add_to_category.assert_called_once_with(item_id, cat_id_new)
+            mock_svc.items.remove_from_category.assert_not_called()
 
     def test_removes_deselected_categories(self) -> None:
-        """Calls items.remove_from for an offered category in current but not in selected."""
+        """Calls items.remove_from_category for an offered category in current but not in selected."""
         from taxomesh.contrib.django.admin import _reconcile_categories  # noqa: PLC0415
 
         obj = MagicMock()
@@ -688,13 +688,13 @@ class TestReconcileCategoriesHelper:
             mock_svc = MagicMock()
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
-            mock_svc.repository.list_item_category_links.return_value = [_placement(item_id, cat_id_old)]
+            mock_svc.repository.list_item_category_links.return_value = [_item_category_link(item_id, cat_id_old)]
             _reconcile_categories(obj, form, "pk")
-            mock_svc.items.remove_from.assert_called_once_with(item_id, cat_id_old)
-            mock_svc.items.place_in.assert_not_called()
+            mock_svc.items.remove_from_category.assert_called_once_with(item_id, cat_id_old)
+            mock_svc.items.add_to_category.assert_not_called()
 
-    def test_keeps_a_placement_in_a_category_the_field_does_not_offer(self) -> None:
-        """Does not call items.remove_from for a category in current that the field does not offer."""
+    def test_keeps_an_item_category_link_in_a_category_the_field_does_not_offer(self) -> None:
+        """Does not call items.remove_from_category for a category in current that the field does not offer."""
         from taxomesh.contrib.django.admin import _reconcile_categories  # noqa: PLC0415
 
         obj = MagicMock()
@@ -707,12 +707,12 @@ class TestReconcileCategoriesHelper:
             mock_svc = MagicMock()
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
-            mock_svc.repository.list_item_category_links.return_value = [_placement(item_id, cat_id_disabled)]
+            mock_svc.repository.list_item_category_links.return_value = [_item_category_link(item_id, cat_id_disabled)]
             _reconcile_categories(obj, form, "pk")
-            mock_svc.items.remove_from.assert_not_called()
-            mock_svc.items.place_in.assert_not_called()
+            mock_svc.items.remove_from_category.assert_not_called()
+            mock_svc.items.add_to_category.assert_not_called()
 
-    def test_places_and_removes_correctly_for_mixed_diff(self) -> None:
+    def test_adds_and_removes_correctly_for_mixed_diff(self) -> None:
         """Correctly adds new and removes old categories in a single call."""
         from taxomesh.contrib.django.admin import _reconcile_categories  # noqa: PLC0415
 
@@ -729,13 +729,13 @@ class TestReconcileCategoriesHelper:
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
             mock_svc.repository.list_item_category_links.return_value = [
-                _placement(item_id, cat_id_keep),
-                _placement(item_id, cat_id_remove),
+                _item_category_link(item_id, cat_id_keep),
+                _item_category_link(item_id, cat_id_remove),
             ]
             _reconcile_categories(obj, form, "pk")
             mock_svc.repository.list_item_category_links.assert_called_once_with(item_ids=[item_id])
-            mock_svc.items.place_in.assert_called_once_with(item_id, cat_id_add)
-            mock_svc.items.remove_from.assert_called_once_with(item_id, cat_id_remove)
+            mock_svc.items.add_to_category.assert_called_once_with(item_id, cat_id_add)
+            mock_svc.items.remove_from_category.assert_called_once_with(item_id, cat_id_remove)
 
 
 class TestTaxomeshItemCategoriesMixin:

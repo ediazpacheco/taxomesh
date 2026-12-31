@@ -8,7 +8,7 @@ It runs on the parametrized four-backend ``service`` fixture, so each assertion 
 per backend.
 
 **The one test here that is not routine** is
-``TestItemTagging::test_tag_takes_the_item_first``. ``tag(item_id, tag_id)`` takes two ``UUID``
+``TestItemTagging::test_tag_takes_the_item_first``. ``add_tag(item_id, tag_id)`` takes two ``UUID``
 arguments, so passing them in the wrong order compiles, type-checks and silently links the
 wrong pair. It is pinned by the asymmetry in the member's own validation order: the tag is
 resolved before the item, so a swapped call raises ``TaxomeshTagNotFoundError`` rather than
@@ -79,10 +79,10 @@ class TestCategoryListing:
         assert service.categories.list(parent=parent.category_id) == (child,)
 
     def test_list_by_item(self, service: TaxomeshService) -> None:
-        """``list(item=…)`` returns the categories the item is placed in."""
+        """``list(item=…)`` returns the categories the item is in."""
         category = service.categories.create("Holder")
         item = service.items.create(name="Held")
-        service.items.place_in(item.item_id, category.category_id)
+        service.items.add_to_category(item.item_id, category.category_id)
 
         assert service.categories.list(item=item.item_id) == (category,)
 
@@ -118,7 +118,7 @@ class TestCategoryListing:
 
 
 class TestCategoryWrites:
-    """``svc.categories`` create, update, delete and placement."""
+    """``svc.categories`` create, update, delete and category link."""
 
     def test_create_carries_every_field(self, service: TaxomeshService) -> None:
         """Each keyword reaches the stored row."""
@@ -246,10 +246,10 @@ class TestItemListing:
     """``svc.items`` listing and search."""
 
     def test_list_by_category(self, service: TaxomeshService) -> None:
-        """``list(category=…)`` returns the items placed in that category."""
+        """``list(category=…)`` returns the items in that category."""
         category = service.categories.create("Holder")
         item = service.items.create("Held")
-        service.items.place_in(item.item_id, category.category_id)
+        service.items.add_to_category(item.item_id, category.category_id)
 
         assert service.items.list(category=category.category_id) == (item,)
 
@@ -275,7 +275,7 @@ class TestItemListing:
 
 
 class TestItemWrites:
-    """``svc.items`` create, update, delete and placement."""
+    """``svc.items`` create, update, delete and category link."""
 
     def test_create_carries_every_field(self, service: TaxomeshService) -> None:
         """Each keyword reaches the stored row."""
@@ -294,16 +294,16 @@ class TestItemWrites:
         assert updated.metadata == {"k": "v"}
         assert updated.enabled is False
 
-    def test_place_in_and_remove_from(self, service: TaxomeshService) -> None:
-        """``place_in`` links the item to a category and ``remove_from`` unlinks it."""
+    def test_add_to_category_and_remove_from_category(self, service: TaxomeshService) -> None:
+        """``add_to_category`` links the item to a category and ``remove_from_category`` unlinks it."""
         category = service.categories.create("Holder")
         item = service.items.create("Held")
 
-        link = service.items.place_in(item.item_id, category.category_id, sort_index=2)
+        link = service.items.add_to_category(item.item_id, category.category_id, sort_index=2)
 
         assert (link.item_id, link.category_id, link.sort_index) == (item.item_id, category.category_id, 2)
 
-        service.items.remove_from(item.item_id, category.category_id)
+        service.items.remove_from_category(item.item_id, category.category_id)
 
         assert service.items.list(category=category.category_id) == ()
 
@@ -312,7 +312,7 @@ class TestItemWrites:
         old_category = service.categories.create("Old")
         new_category = service.categories.create("New")
         item = service.items.create("Held")
-        service.items.place_in(item.item_id, old_category.category_id)
+        service.items.add_to_category(item.item_id, old_category.category_id)
 
         link = service.items.move(
             item.item_id,
@@ -330,7 +330,7 @@ class TestItemWrites:
         first = service.items.create("First")
         second = service.items.create("Second")
         for item in (first, second):
-            service.items.place_in(item.item_id, category.category_id)
+            service.items.add_to_category(item.item_id, category.category_id)
 
         service.items.reorder(category.category_id, [second.item_id, first.item_id])
 
@@ -338,51 +338,53 @@ class TestItemWrites:
 
 
 class TestItemTagging:
-    """``svc.items.tag`` / ``untag`` — the argument order that reverses."""
+    """``svc.items.add_tag`` / ``remove_tag`` — the argument order that reverses."""
 
     def test_tag_takes_the_item_first(self, service: TaxomeshService) -> None:
-        """``tag(item_id, tag_id)`` succeeds; the reversed call is rejected.
+        """``add_tag(item_id, tag_id)`` succeeds; the reversed call is rejected.
 
-        ``items.tag`` validates the tag before the item, so passing an item id where a tag id
+        ``items.add_tag`` validates the tag before the item, so passing an item id where a tag id
         belongs raises ``TaxomeshTagNotFoundError``. That asymmetry is what makes the argument
         order testable at all — both parameters are ``UUID``, so nothing else would notice.
         """
         item = service.items.create("Held")
         tag = service.tags.create("Blue")
 
-        service.items.tag(item.item_id, tag.tag_id)
+        service.items.add_tag(item.item_id, tag.tag_id)
 
         with pytest.raises(TaxomeshTagNotFoundError):
-            service.items.tag(tag.tag_id, item.item_id)
+            service.items.add_tag(tag.tag_id, item.item_id)
 
-    def test_untag_takes_the_item_first(self, service: TaxomeshService) -> None:
-        """``untag(item_id, tag_id)`` succeeds; the reversed call is rejected."""
+    def test_remove_tag_takes_the_item_first(self, service: TaxomeshService) -> None:
+        """``remove_tag(item_id, tag_id)`` succeeds; the reversed call is rejected."""
         item = service.items.create("Held")
         tag = service.tags.create("Blue")
-        service.items.tag(item.item_id, tag.tag_id)
+        service.items.add_tag(item.item_id, tag.tag_id)
 
-        service.items.untag(item.item_id, tag.tag_id)
+        service.items.remove_tag(item.item_id, tag.tag_id)
 
         with pytest.raises(TaxomeshTagNotFoundError):
-            service.items.untag(tag.tag_id, item.item_id)
+            service.items.remove_tag(tag.tag_id, item.item_id)
 
     def test_tagging_an_unknown_item_raises(self, service: TaxomeshService) -> None:
         """A stored tag and an item that is not stored raise the item's error, not the tag's."""
         tag = service.tags.create("Blue")
 
         with pytest.raises(TaxomeshItemNotFoundError):
-            service.items.tag(uuid4(), tag.tag_id)
+            service.items.add_tag(uuid4(), tag.tag_id)
 
 
 class TestItemRelations:
     """``svc.items`` relation members."""
 
-    def test_relate_and_unrelate(self, service: TaxomeshService) -> None:
-        """``relate`` creates the directed link and ``unrelate`` removes it."""
+    def test_add_relation_and_remove_relation(self, service: TaxomeshService) -> None:
+        """``add_relation`` creates the directed link and ``remove_relation`` removes it."""
         item_a = service.items.create("A")
         item_b = service.items.create("B")
 
-        link = service.items.relate(item_a.item_id, item_b.item_id, RELATION_TYPE, sort_index=1, metadata={"k": "v"})
+        link = service.items.add_relation(
+            item_a.item_id, item_b.item_id, RELATION_TYPE, sort_index=1, metadata={"k": "v"}
+        )
 
         assert (link.source_item_id, link.target_item_id, link.relation_type) == (
             item_a.item_id,
@@ -391,7 +393,7 @@ class TestItemRelations:
         )
         assert (link.sort_index, link.metadata) == (1, {"k": "v"})
 
-        service.items.unrelate(item_a.item_id, item_b.item_id, RELATION_TYPE)
+        service.items.remove_relation(item_a.item_id, item_b.item_id, RELATION_TYPE)
 
         assert service.items.list_relation_links(item_a.item_id) == ()
 
@@ -399,7 +401,7 @@ class TestItemRelations:
         """``list_relation_links`` returns links; ``list_related`` returns the items behind them."""
         item_a = service.items.create("A")
         item_b = service.items.create("B")
-        service.items.relate(item_a.item_id, item_b.item_id, RELATION_TYPE)
+        service.items.add_relation(item_a.item_id, item_b.item_id, RELATION_TYPE)
 
         links = service.items.list_relation_links(item_a.item_id, relation_types=[RELATION_TYPE])
 
@@ -410,7 +412,7 @@ class TestItemRelations:
         """``direction`` reaches the service unchanged."""
         item_a = service.items.create("A")
         item_b = service.items.create("B")
-        service.items.relate(item_a.item_id, item_b.item_id, RELATION_TYPE)
+        service.items.add_relation(item_a.item_id, item_b.item_id, RELATION_TYPE)
 
         assert service.items.list_related(item_b.item_id) == ()
         assert service.items.list_related(item_b.item_id, direction="incoming") == (item_a,)
@@ -419,7 +421,7 @@ class TestItemRelations:
         """``get_many_related`` maps each source id to a ``RelatedItems`` view of its related items."""
         item_a = service.items.create("A")
         item_b = service.items.create("B")
-        service.items.relate(item_a.item_id, item_b.item_id, RELATION_TYPE)
+        service.items.add_relation(item_a.item_id, item_b.item_id, RELATION_TYPE)
 
         found = service.items.get_many_related([item_a.item_id])
 

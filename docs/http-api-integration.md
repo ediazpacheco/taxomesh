@@ -40,9 +40,9 @@ music = handlers.categories_create(service, body=schemas.CreateCategoryRequest(n
 jazz = handlers.categories_create(service, body=schemas.CreateCategoryRequest(name="Jazz"))
 handlers.categories_add_parent(service, jazz.category_id, body=schemas.AddCategoryParentRequest(parent_id=music.category_id))
 item = handlers.items_create(service, body=schemas.CreateItemRequest(name="Kind of Blue", slug="kind-of-blue"))
-handlers.items_place_in(service, item.item_id, body=schemas.PlaceItemRequest(category_id=jazz.category_id))
+handlers.items_add_to_category(service, item.item_id, body=schemas.AddItemToCategoryRequest(category_id=jazz.category_id))
 live = handlers.tags_create(service, body=schemas.CreateTagRequest(name="live"))
-handlers.items_tag(service, item.item_id, tag_id=live.tag_id)
+handlers.items_add_tag(service, item.item_id, tag_id=live.tag_id)
 
 # Listings take the member's filters, named with _id, as HTTP names an entity.
 assert {c.name for c in handlers.categories_list(service)} == {"Music", "Jazz"}
@@ -83,12 +83,12 @@ Schema publishes no default for a stored field. The schema refuses a `null` on a
 | Namespace | Handlers |
 |-------|---------|
 | Categories | `categories_list`, `categories_list_roots`, `categories_get`, `categories_get_by_slug`, `categories_get_by_external_id`, `categories_create`, `categories_update`, `categories_delete`, `categories_add_parent`, `categories_remove_parent`, `categories_search` |
-| Items | `items_list`, `items_get`, `items_get_by_slug`, `items_get_by_external_id`, `items_create`, `items_update`, `items_delete`, `items_place_in`, `items_remove_from`, `items_tag`, `items_untag`, `items_search` |
+| Items | `items_list`, `items_get`, `items_get_by_slug`, `items_get_by_external_id`, `items_create`, `items_update`, `items_delete`, `items_add_to_category`, `items_remove_from_category`, `items_add_tag`, `items_remove_tag`, `items_search` |
 | Tags | `tags_list`, `tags_get`, `tags_create`, `tags_update`, `tags_delete` |
 | Graph | `graph`, which calls `service.graph()` |
 
 No handler calls `count`, the batch lookups (`get_many`, `get_many_by_external_id`, `get_many_related`),
-`move`, `reorder` or the relation members (`relate`, `unrelate`, `list_relation_links`, `list_related`).
+`move`, `reorder` or the relation members (`add_relation`, `remove_relation`, `list_relation_links`, `list_related`).
 `items_list` and `categories_list` take no `external_ids` and no `strict`.
 `graph` takes `enabled` only, not `root` or `include_items`.
 

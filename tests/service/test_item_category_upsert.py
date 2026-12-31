@@ -43,15 +43,15 @@ def test_inmemory_item_category_upsert_same_sort_index_no_duplicate() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Service-level items.remove_from()
+# Service-level items.remove_from_category()
 # ---------------------------------------------------------------------------
 
 
 def test_remove_from_valid(service: TaxomeshService) -> None:
-    """Removing an existing item-category placement removes it from the link list."""
+    """Removing an existing category link removes it from the link list."""
     cat = service.categories.create(name="Cat")
     item = service.items.create(name="ext-1", external_id="ext-1")
-    service.items.place_in(item.item_id, cat.category_id, sort_index=0)
+    service.items.add_to_category(item.item_id, cat.category_id, sort_index=0)
 
     links_before = [
         lnk
@@ -60,7 +60,7 @@ def test_remove_from_valid(service: TaxomeshService) -> None:
     ]
     assert len(links_before) == 1
 
-    service.items.remove_from(item.item_id, cat.category_id)
+    service.items.remove_from_category(item.item_id, cat.category_id)
 
     links_after = [
         lnk
@@ -70,16 +70,16 @@ def test_remove_from_valid(service: TaxomeshService) -> None:
     assert len(links_after) == 0
 
 
-def test_remove_from_noop_if_not_placed(service: TaxomeshService) -> None:
-    """Removing a placement that does not exist raises no error."""
+def test_remove_from_category_noop_if_not_in_it(service: TaxomeshService) -> None:
+    """Removing a category link that does not exist raises no error."""
     cat = service.categories.create(name="Cat")
     item = service.items.create(name="ext-1", external_id="ext-1")
-    # No placement — must not raise
-    service.items.remove_from(item.item_id, cat.category_id)
+    # No category link — must not raise
+    service.items.remove_from_category(item.item_id, cat.category_id)
 
 
 def test_remove_from_raises_if_item_not_found(service: TaxomeshService) -> None:
     """Removing with an unknown item_id raises TaxomeshItemNotFoundError."""
     cat = service.categories.create(name="Cat")
     with pytest.raises(TaxomeshItemNotFoundError):
-        service.items.remove_from(uuid4(), cat.category_id)
+        service.items.remove_from_category(uuid4(), cat.category_id)

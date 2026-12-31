@@ -86,7 +86,7 @@ class TestReadingIt:
         assert related.of_type(ALPHA) == [item_b, item_a]
 
     def test_of_type_normalises_the_relation_type(self) -> None:
-        """Case and surrounding whitespace do not matter, as for ``relate`` and ``unrelate``."""
+        """Case and surrounding whitespace do not matter, as for ``add_relation`` and ``remove_relation``."""
         related, item_a, item_b, _ = _sample()
 
         assert related.of_type(" Alpha ") == [item_b, item_a]
@@ -124,8 +124,8 @@ class TestTheCollectionReturnsIt:
         item_a = service.items.create("A")
         item_b = service.items.create("B")
         item_c = service.items.create("C")
-        service.items.relate(item_a.item_id, item_b.item_id, ALPHA)
-        service.items.relate(item_a.item_id, item_c.item_id, BETA)
+        service.items.add_relation(item_a.item_id, item_b.item_id, ALPHA)
+        service.items.add_relation(item_a.item_id, item_c.item_id, BETA)
 
         found = service.items.get_many_related([item_a.item_id])
 
@@ -137,8 +137,8 @@ class TestTheCollectionReturnsIt:
         """Both types are listed, and the item behind them is counted once."""
         item_a = service.items.create("A")
         item_b = service.items.create("B")
-        service.items.relate(item_a.item_id, item_b.item_id, BETA)
-        service.items.relate(item_a.item_id, item_b.item_id, ALPHA)
+        service.items.add_relation(item_a.item_id, item_b.item_id, BETA)
+        service.items.add_relation(item_a.item_id, item_b.item_id, ALPHA)
 
         related = service.items.get_many_related([item_a.item_id])[item_a.item_id]
 
@@ -151,8 +151,8 @@ class TestTheCollectionReturnsIt:
         item_a = service.items.create("A")
         item_b = service.items.create("B")
         item_c = service.items.create("C")
-        service.items.relate(item_a.item_id, item_b.item_id, ALPHA)
-        service.items.relate(item_c.item_id, item_a.item_id, BETA)
+        service.items.add_relation(item_a.item_id, item_b.item_id, ALPHA)
+        service.items.add_relation(item_c.item_id, item_a.item_id, BETA)
 
         related = service.items.get_many_related([item_a.item_id], direction="both")[item_a.item_id]
 
@@ -178,7 +178,7 @@ class TestOneCacheEntry:
         svc = counting_service.service
         item_a = svc.items.create("A")
         item_b = svc.items.create("B")
-        svc.items.relate(item_a.item_id, item_b.item_id, ALPHA)
+        svc.items.add_relation(item_a.item_id, item_b.item_id, ALPHA)
         ids = [item_a.item_id, item_b.item_id]
         respelled = [item_b.item_id, item_a.item_id, item_a.item_id]
 
@@ -231,7 +231,7 @@ class TestRelationTypes:
         """Item A, related to B as alpha, to C as beta and to D as gamma, in that order."""
         source = service.items.create("A")
         for index, (name, relation_type) in enumerate([("B", ALPHA), ("C", BETA), ("D", "gamma")]):
-            service.items.relate(source, service.items.create(name), relation_type, sort_index=index)
+            service.items.add_relation(source, service.items.create(name), relation_type, sort_index=index)
         return source
 
     def test_several_types_stripped_and_lowercased(self, service: TaxomeshService, name: str, read: TypedRead) -> None:
@@ -259,7 +259,7 @@ class TestRelationTypes:
     "member", [ItemCollection.list_relation_links, ItemCollection.list_related, ItemCollection.get_many_related]
 )
 def test_no_relation_read_takes_a_single_type(member: Callable[..., object]) -> None:
-    """``relation_types`` is the one filter; ``relate`` and ``unrelate`` keep the singular, naming one type."""
+    """``relation_types`` is the one filter. ``add_relation`` and ``remove_relation`` take one type, singular."""
     parameters = inspect.signature(member).parameters
 
     assert "relation_type" not in parameters
@@ -280,8 +280,8 @@ def test_spellings_of_one_filter_share_one_cache_entry(
     """Types differing only in case, whitespace, order or repetition are one cache entry."""
     svc = counting_service.service
     item_a = svc.items.create("A")
-    svc.items.relate(item_a, svc.items.create("B"), ALPHA)
-    svc.items.relate(item_a, svc.items.create("C"), BETA)
+    svc.items.add_relation(item_a, svc.items.create("B"), ALPHA)
+    svc.items.add_relation(item_a, svc.items.create("C"), BETA)
 
     counting_service.cold()
     read(svc, item_a, [ALPHA, BETA])

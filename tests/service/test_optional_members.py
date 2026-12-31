@@ -80,8 +80,8 @@ class Store:
         for child in (self.first, self.second):
             port.categories.add_parent(child, self.parent)
         for item in self.items:
-            port.items.place_in(item, self.first)
-        port.items.tag(self.items[0], port.tags.create("tag"))
+            port.items.add_to_category(item, self.first)
+        port.items.add_tag(self.items[0], port.tags.create("tag"))
 
     def port(self) -> TaxomeshService:
         """Return a new service over the port alone, with an empty cache."""
@@ -110,8 +110,8 @@ def _reorder_categories(svc: TaxomeshService, store: Store) -> object:
     return _names(store.port().categories.list(parent=store.parent))
 
 
-def _place_last(svc: TaxomeshService, store: Store) -> object:
-    svc.items.place_in(store.spare, store.first)
+def _add_item_last(svc: TaxomeshService, store: Store) -> object:
+    svc.items.add_to_category(store.spare, store.first)
     return _names(store.port().items.list(category=store.first))
 
 
@@ -129,7 +129,7 @@ SERVED: Final[dict[str, tuple[Callable[[TaxomeshService, Store], object], object
     ),
     "save_item_category_links": (_reorder_items, ["Three", "Two", "One"]),
     "save_category_parent_links": (_reorder_categories, ["Second", "First"]),
-    "find_last_item_category_link": (_place_last, ["One", "Two", "Three", "Spare"]),
+    "find_last_item_category_link": (_add_item_last, ["One", "Two", "Three", "Spare"]),
     "find_last_category_parent_link": (_add_last, ["First", "Second", "Loose"]),
     "count_items": (lambda svc, _: svc.items.count(), 4),
     "count_categories": (lambda svc, _: svc.categories.count(), 4),

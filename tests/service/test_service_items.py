@@ -63,7 +63,7 @@ def test_delete_missing_item_raises(service: TaxomeshService) -> None:
 
 
 # ---------------------------------------------------------------------------
-# items.update, items.place_in, and items.list filtered by category
+# items.update, items.add_to_category, and items.list filtered by category
 # ---------------------------------------------------------------------------
 
 
@@ -90,43 +90,43 @@ def test_items_update_metadata_none_leaves_existing_unchanged(service: TaxomeshS
     assert updated.metadata == {"keep": "me"}
 
 
-def test_place_in_returns_link(service: TaxomeshService) -> None:
+def test_add_to_category_returns_link(service: TaxomeshService) -> None:
     item = service.items.create(name="x", external_id="x")
     cat = service.categories.create(name="C")
-    link = service.items.place_in(item.item_id, cat.category_id, sort_index=2)
+    link = service.items.add_to_category(item.item_id, cat.category_id, sort_index=2)
     assert link.item_id == item.item_id
     assert link.category_id == cat.category_id
     assert link.sort_index == 2
 
 
-def test_place_in_idempotent(service: TaxomeshService) -> None:
+def test_add_to_category_idempotent(service: TaxomeshService) -> None:
     item = service.items.create(name="x", external_id="x")
     cat = service.categories.create(name="C")
-    service.items.place_in(item.item_id, cat.category_id, sort_index=1)
-    service.items.place_in(item.item_id, cat.category_id, sort_index=99)
+    service.items.add_to_category(item.item_id, cat.category_id, sort_index=1)
+    service.items.add_to_category(item.item_id, cat.category_id, sort_index=99)
     links = service._repo.list_item_category_links()
     assert len(links) == 1
     assert links[0].sort_index == 99
 
 
-def test_place_in_item_not_found_raises(service: TaxomeshService) -> None:
+def test_add_to_category_item_not_found_raises(service: TaxomeshService) -> None:
     cat = service.categories.create(name="C")
     with pytest.raises(TaxomeshItemNotFoundError):
-        service.items.place_in(uuid4(), cat.category_id)
+        service.items.add_to_category(uuid4(), cat.category_id)
 
 
-def test_place_in_category_not_found_raises(service: TaxomeshService) -> None:
+def test_add_to_category_category_not_found_raises(service: TaxomeshService) -> None:
     item = service.items.create(name="x", external_id="x")
     with pytest.raises(TaxomeshCategoryNotFoundError):
-        service.items.place_in(item.item_id, uuid4())
+        service.items.add_to_category(item.item_id, uuid4())
 
 
 def test_items_list_filtered_by_category(service: TaxomeshService) -> None:
     cat = service.categories.create(name="C")
     i1 = service.items.create(name="a", external_id="a")
     i2 = service.items.create(name="b", external_id="b")
-    service.items.place_in(i2.item_id, cat.category_id, sort_index=1)
-    service.items.place_in(i1.item_id, cat.category_id, sort_index=2)
+    service.items.add_to_category(i2.item_id, cat.category_id, sort_index=1)
+    service.items.add_to_category(i1.item_id, cat.category_id, sort_index=2)
     result = service.items.list(category=cat.category_id)
     assert [i.item_id for i in result] == [i2.item_id, i1.item_id]
 

@@ -155,7 +155,7 @@ class TestTheMembersAreFoundByName:
 
         svc = TaxomeshService(repository=repository)
         music = svc.categories.create("Music")
-        svc.items.place_in(svc.items.create("Kind of Blue"), music)
+        svc.items.add_to_category(svc.items.create("Kind of Blue"), music)
 
         assert [item.name for item in svc.items.list(category=music)] == ["Kind of Blue"]
         assert svc.repository is repository

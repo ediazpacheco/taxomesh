@@ -51,12 +51,12 @@ def _scene(service: TaxomeshService) -> _Scene:
     service.categories.add_parent(child.category_id, category.category_id)
     item = service.items.create("Item")
     other = service.items.create("Other")
-    service.items.place_in(item.item_id, category.category_id)
+    service.items.add_to_category(item.item_id, category.category_id)
     tag = service.tags.create("tag")
-    service.items.tag(item.item_id, tag.tag_id)
-    service.items.tag(other.item_id, tag.tag_id)
-    service.items.relate(item.item_id, other.item_id, "covers")
-    service.items.relate(other.item_id, item.item_id, "samples")
+    service.items.add_tag(item.item_id, tag.tag_id)
+    service.items.add_tag(other.item_id, tag.tag_id)
+    service.items.add_relation(item.item_id, other.item_id, "covers")
+    service.items.add_relation(other.item_id, item.item_id, "samples")
     return _Scene(category.category_id, item.item_id, tag.tag_id)
 
 

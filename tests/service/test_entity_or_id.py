@@ -43,11 +43,11 @@ def build(service: TaxomeshService) -> World:
     service.categories.add_parent(jazz.category_id, music.category_id)
     song = service.items.create("Song")
     tune = service.items.create("Tune")
-    service.items.place_in(song.item_id, jazz.category_id)
-    service.items.place_in(tune.item_id, jazz.category_id, sort_index=1)
+    service.items.add_to_category(song.item_id, jazz.category_id)
+    service.items.add_to_category(tune.item_id, jazz.category_id, sort_index=1)
     live = service.tags.create("live")
-    service.items.tag(song.item_id, live.tag_id)
-    service.items.relate(song.item_id, tune.item_id, "covers")
+    service.items.add_tag(song.item_id, live.tag_id)
+    service.items.add_relation(song.item_id, tune.item_id, "covers")
     return World(music=music, jazz=jazz, rock=rock, song=song, tune=tune, live=live)
 
 
@@ -194,15 +194,15 @@ class TestAWriteTakesTheRow:
         del service.categories[w.jazz]
         assert w.jazz.category_id not in service.categories
 
-    def test_place_move_and_remove_an_item(self, service: TaxomeshService) -> None:
+    def test_add_move_and_remove_an_item(self, service: TaxomeshService) -> None:
         w = build(service)
 
-        service.items.place_in(w.song, w.rock)
+        service.items.add_to_category(w.song, w.rock)
         assert w.song in service.items.list(category=w.rock)
         link = service.items.move(w.tune, from_category=w.jazz, to_category=w.rock, before=w.song)
         assert link.category_id == w.rock.category_id
         assert [i.name for i in service.items.list(category=w.rock)] == ["Tune", "Song"]
-        service.items.remove_from(w.song, w.rock)
+        service.items.remove_from_category(w.song, w.rock)
         assert [i.name for i in service.items.list(category=w.rock)] == ["Tune"]
 
     def test_reorder_items(self, service: TaxomeshService) -> None:
@@ -212,20 +212,20 @@ class TestAWriteTakesTheRow:
 
         assert [i.name for i in service.items.list(category=w.jazz)] == ["Tune", "Song"]
 
-    def test_tag_and_untag(self, service: TaxomeshService) -> None:
+    def test_tag_and_remove_tag(self, service: TaxomeshService) -> None:
         w = build(service)
 
-        service.items.tag(w.tune, w.live)
+        service.items.add_tag(w.tune, w.live)
         assert w.live in service.tags.list(item=w.tune)
-        service.items.untag(w.tune, w.live)
+        service.items.remove_tag(w.tune, w.live)
         assert service.tags.list(item=w.tune) == ()
 
-    def test_relate_and_unrelate(self, service: TaxomeshService) -> None:
+    def test_add_relation_and_remove_relation(self, service: TaxomeshService) -> None:
         w = build(service)
 
-        link = service.items.relate(w.tune, w.song, "samples")
+        link = service.items.add_relation(w.tune, w.song, "samples")
         assert (link.source_item_id, link.target_item_id) == (w.tune.item_id, w.song.item_id)
-        service.items.unrelate(w.tune, w.song, "samples")
+        service.items.remove_relation(w.tune, w.song, "samples")
         assert service.items.list_relation_links(w.tune) == ()
 
     def test_update_and_delete_an_item(self, service: TaxomeshService) -> None:
@@ -305,7 +305,7 @@ CATEGORY_FORMS: list[tuple[str, Probe]] = [
     ("categories.reorder(x, [])", lambda s, w, x: s.categories.reorder(x, [])),
     ("categories.reorder(None, [x])", lambda s, w, x: s.categories.reorder(None, [x])),
     ("items.list(category=x)", lambda s, w, x: s.items.list(category=x)),
-    ("items.place_in(item, x)", lambda s, w, x: s.items.place_in(w.tune, x)),
+    ("items.add_to_category(item, x)", lambda s, w, x: s.items.add_to_category(w.tune, x)),
     ("items.move(to_category=x)", lambda s, w, x: s.items.move(w.song, from_category=w.jazz, to_category=x)),
     ("graph(root=x)", lambda s, w, x: s.graph(root=x)),
     ("graph[x]", lambda s, w, x: s.graph()[x]),
@@ -321,13 +321,13 @@ ITEM_FORMS: list[tuple[str, Probe]] = [
     ("items.delete(x)", lambda s, w, x: s.items.delete(x)),
     ("items.get_many([x])", lambda s, w, x: s.items.get_many([x])),
     ("items.update(x)", lambda s, w, x: s.items.update(x, name="Air")),
-    ("items.place_in(x, category)", lambda s, w, x: s.items.place_in(x, w.rock)),
-    ("items.remove_from(x, category)", lambda s, w, x: s.items.remove_from(x, w.jazz)),
+    ("items.add_to_category(x, category)", lambda s, w, x: s.items.add_to_category(x, w.rock)),
+    ("items.remove_from_category(x, category)", lambda s, w, x: s.items.remove_from_category(x, w.jazz)),
     ("items.move(x)", lambda s, w, x: s.items.move(x, from_category=w.jazz, to_category=w.rock)),
     ("items.reorder(category, [x])", lambda s, w, x: s.items.reorder(w.jazz, [x])),
-    ("items.tag(x, tag)", lambda s, w, x: s.items.tag(x, w.live)),
-    ("items.relate(x, target)", lambda s, w, x: s.items.relate(x, w.tune, "samples")),
-    ("items.unrelate(source, x)", lambda s, w, x: s.items.unrelate(w.song, x, "covers")),
+    ("items.add_tag(x, tag)", lambda s, w, x: s.items.add_tag(x, w.live)),
+    ("items.add_relation(x, target)", lambda s, w, x: s.items.add_relation(x, w.tune, "samples")),
+    ("items.remove_relation(source, x)", lambda s, w, x: s.items.remove_relation(w.song, x, "covers")),
     ("items.list_relation_links(x)", lambda s, w, x: s.items.list_relation_links(x)),
     ("items.list_related(x)", lambda s, w, x: s.items.list_related(x)),
     ("items.get_many_related([x])", lambda s, w, x: s.items.get_many_related([x])),
@@ -343,8 +343,8 @@ TAG_FORMS: list[tuple[str, Probe]] = [
     ("tags.delete(x)", lambda s, w, x: s.tags.delete(x)),
     ("tags.get_many([x])", lambda s, w, x: s.tags.get_many([x])),
     ("tags.update(x)", lambda s, w, x: s.tags.update(x, name="studio")),
-    ("items.tag(item, x)", lambda s, w, x: s.items.tag(w.tune, x)),
-    ("items.untag(item, x)", lambda s, w, x: s.items.untag(w.song, x)),
+    ("items.add_tag(item, x)", lambda s, w, x: s.items.add_tag(w.tune, x)),
+    ("items.remove_tag(item, x)", lambda s, w, x: s.items.remove_tag(w.song, x)),
     ("items.list(tag=x)", lambda s, w, x: s.items.list(tag=x)),
 ]
 
@@ -368,7 +368,7 @@ SUBJECT_FORM_LABELS = {
     "x in categories",
     "categories.delete(x)",
     "items[x]",
-    "items.place_in(x, category)",
+    "items.add_to_category(x, category)",
     "tags[x]",
     "tags.update(x)",
 }

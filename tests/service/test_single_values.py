@@ -36,7 +36,7 @@ def build(service: TaxomeshService) -> World:
     song = service.items.create("Song", external_id="ab")
     tune = service.items.create("Tune", external_id="a")
     live = service.tags.create("live")
-    service.items.relate(song, tune, "covers")
+    service.items.add_relation(song, tune, "covers")
     return World(music=music, jazz=jazz, song=song, tune=tune, live=live)
 
 

@@ -20,7 +20,14 @@ from taxomesh.exceptions import TaxomeshValidationError
 from tests.contrib.django._process import Printed, run_helper
 
 HELPER = "tests.contrib.django._transaction_failures"
-WRITES = ("categories.create", "categories.update", "items.create", "items.place_in", "tags.create", "tags.delete")
+WRITES = (
+    "categories.create",
+    "categories.update",
+    "items.create",
+    "items.add_to_category",
+    "tags.create",
+    "tags.delete",
+)
 REPOSITORY_ERROR = {"error": "TaxomeshRepositoryError", "taxomesh": True, "cause": "OperationalError"}
 
 

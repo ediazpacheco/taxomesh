@@ -19,7 +19,7 @@ def test_a_parent_link_names_the_child_under_its_parent() -> None:
     assert str(link) == f"{A} under {B} (sort_index: 2)"
 
 
-def test_a_placement_names_the_item_in_its_category() -> None:
+def test_an_item_category_link_names_the_item_in_its_category() -> None:
     assert str(ItemCategoryLink(item_id=A, category_id=B)) == f"{A} in {B} (sort_index: 0)"
 
 

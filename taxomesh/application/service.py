@@ -51,7 +51,7 @@ class _GraphRows:
         categories: Every category row that the ``enabled`` filter selects. It includes the implicit
             root when the filter selects it, and the assembler leaves the implicit root out.
         category_links: Every parent link, unfiltered.
-        item_links: The item placements, or empty when the service builds the graph without items.
+        item_links: The category links, or empty when the service builds the graph without items.
         items: The item rows that the ``enabled`` filter selects, or empty when the service builds
             the graph without items.
     """
@@ -252,7 +252,7 @@ class TaxomeshService:
 
         Args:
             enabled: ``True`` enabled only, ``False`` disabled only, ``None`` all.
-            include_items: Whether to read the item placements and the items. When it is ``False``,
+            include_items: Whether to read the category links and the items. When it is ``False``,
                 the method makes neither read. The purpose is to save the two reads, not to return
                 empty fields.
 
@@ -292,8 +292,8 @@ class TaxomeshService:
         """Build and return a snapshot of the whole category graph, or of one category and its descendants.
 
         The service reads, from the repository, the categories and items that the ``enabled``
-        filter selects, every parent link and every item placement. With ``include_items=False``,
-        it reads no item and no placement. With ``root``, it first reads the row of that category,
+        filter selects, every parent link and every category link. With ``include_items=False``,
+        it reads no item and no category link. With ``root``, it first reads the row of that category,
         whatever its state. The snapshot holds each of its categories as one node, however many
         paths reach it. The implicit root is never one of them.
 
@@ -367,13 +367,13 @@ class TaxomeshService:
         }
 
         items_by_id = {item.item_id: item for item in rows.items}
-        placements: dict[UUID, list[ItemCategoryLink]] = {}
-        for placement in rows.item_links:
-            if placement.item_id in items_by_id:
-                placements.setdefault(placement.category_id, []).append(placement)
+        item_category_links: dict[UUID, list[ItemCategoryLink]] = {}
+        for item_category_link in rows.item_links:
+            if item_category_link.item_id in items_by_id:
+                item_category_links.setdefault(item_category_link.category_id, []).append(item_category_link)
         items = {
             category_id: [items_by_id[p.item_id] for p in sorted(group, key=lambda p: p.sort_index)]
-            for category_id, group in placements.items()
+            for category_id, group in item_category_links.items()
         }
 
         if root_id is not None:
@@ -414,7 +414,7 @@ class TaxomeshService:
                 identifier.
             children: The child identifiers of each category, in display order.
             parents: The parent identifiers of each category.
-            items: The items of each category, in placement order.
+            items: The items of each category, in category link order.
 
         Returns:
             A snapshot that holds ``root_id`` and its descendants, with ``root_id`` as the only

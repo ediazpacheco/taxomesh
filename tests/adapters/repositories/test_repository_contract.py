@@ -1215,12 +1215,12 @@ def test_the_backends_that_order_item_identifiers(repo: TaxomeshRepositoryBase) 
     assert _has(repo, "list_item_ids_in_categories") is (type(repo).__name__ == "DjangoRepository")
 
 
-class TestPlacedItemIds:
-    """``list_item_ids_in_categories`` orders items by their category, then by their placement, each item once."""
+class TestItemIdsInCategories:
+    """``list_item_ids_in_categories`` orders items by their category, then by their category link, each item once."""
 
     @pytest.fixture(params=PAGED_BACKEND_PARAMS)
     def ids_repo(self, request: pytest.FixtureRequest, tmp_path: Path) -> _FullRepository:
-        """Three categories with ties, a disabled item (104) and an item (101) placed in each category."""
+        """Three categories with ties, a disabled item (104) and an item (101) in each category."""
         repo: TaxomeshRepositoryBase = _build_repository(request, tmp_path)
         _store_categories(repo, 1, 2, 3)
         for n in range(101, 107):
@@ -1302,8 +1302,8 @@ class TestBatchLinks:
         return repo
 
     @staticmethod
-    def _placements(*positions: tuple[int, int]) -> list[ItemCategoryLink]:
-        """Return a placement in category 1 for each ``(item, sort_index)``."""
+    def _item_category_links(*positions: tuple[int, int]) -> list[ItemCategoryLink]:
+        """Return a category link in category 1 for each ``(item, sort_index)``."""
         return [ItemCategoryLink(item_id=_uuid(n), category_id=_uuid(1), sort_index=index) for n, index in positions]
 
     @staticmethod
@@ -1314,10 +1314,12 @@ class TestBatchLinks:
             for n, index in positions
         ]
 
-    def test_placements_are_inserted_and_updated_in_one_batch(self, stored: TaxomeshRepositoryBase) -> None:
-        stored.save_item_category_link(self._placements((1, 0))[0])
-        self._batch(stored).save_item_category_links(self._placements((1, 2), (2, 1), (3, 0)))
-        assert stored.list_item_category_links(category_ids=[_uuid(1)]) == self._placements((3, 0), (2, 1), (1, 2))
+    def test_item_category_links_are_inserted_and_updated_in_one_batch(self, stored: TaxomeshRepositoryBase) -> None:
+        stored.save_item_category_link(self._item_category_links((1, 0))[0])
+        self._batch(stored).save_item_category_links(self._item_category_links((1, 2), (2, 1), (3, 0)))
+        assert stored.list_item_category_links(category_ids=[_uuid(1)]) == self._item_category_links(
+            (3, 0), (2, 1), (1, 2)
+        )
 
     def test_parent_links_are_inserted_and_updated_in_one_batch(self, stored: TaxomeshRepositoryBase) -> None:
         stored.save_category_parent_link(self._parent_links((2, 0))[0])
@@ -1328,24 +1330,24 @@ class TestBatchLinks:
 
     def test_the_last_of_two_links_with_the_same_ends_is_stored(self, stored: TaxomeshRepositoryBase) -> None:
         batch = self._batch(stored)
-        batch.save_item_category_links(self._placements((1, 0), (2, 1), (1, 2)))
+        batch.save_item_category_links(self._item_category_links((1, 0), (2, 1), (1, 2)))
         batch.save_category_parent_links(self._parent_links((2, 0), (3, 1), (2, 2)))
-        assert stored.list_item_category_links(category_ids=[_uuid(1)]) == self._placements((2, 1), (1, 2))
+        assert stored.list_item_category_links(category_ids=[_uuid(1)]) == self._item_category_links((2, 1), (1, 2))
         assert stored.list_category_parent_links(parent_category_ids=[_uuid(1)]) == self._parent_links((3, 1), (2, 2))
 
     def test_the_other_links_stay(self, stored: TaxomeshRepositoryBase) -> None:
-        placements, parent_links = stored.list_item_category_links(), stored.list_category_parent_links()
+        item_category_links, parent_links = stored.list_item_category_links(), stored.list_category_parent_links()
         batch = self._batch(stored)
-        batch.save_item_category_links(self._placements((1, 0)))
+        batch.save_item_category_links(self._item_category_links((1, 0)))
         batch.save_category_parent_links(self._parent_links((3, 0)))
-        assert stored.list_item_category_links(category_ids=[_uuid(2)]) == placements
+        assert stored.list_item_category_links(category_ids=[_uuid(2)]) == item_category_links
         assert stored.list_category_parent_links(parent_category_ids=[_uuid(2)]) == parent_links
 
     def test_an_empty_batch_writes_nothing(self, stored: TaxomeshRepositoryBase) -> None:
-        placements, parent_links = stored.list_item_category_links(), stored.list_category_parent_links()
+        item_category_links, parent_links = stored.list_item_category_links(), stored.list_category_parent_links()
         self._batch(stored).save_item_category_links([])
         self._batch(stored).save_category_parent_links([])
-        assert stored.list_item_category_links() == placements
+        assert stored.list_item_category_links() == item_category_links
         assert stored.list_category_parent_links() == parent_links
 
 
@@ -1363,8 +1365,8 @@ def test_the_backends_that_find_the_last_link(repo: TaxomeshRepositoryBase) -> N
     )
 
 
-class TestLastPlacement:
-    """``find_last_item_category_link`` returns the placement of one category with the largest sort index."""
+class TestLastItemCategoryLink:
+    """``find_last_item_category_link`` returns the category link of one category with the largest sort index."""
 
     CATEGORY = _uuid(1)
     OTHER = _uuid(2)
@@ -1383,22 +1385,22 @@ class TestLastPlacement:
         assert _has(repo, "find_last_item_category_link", "find_last_category_parent_link")
         return repo.find_last_item_category_link(category_id)
 
-    def _place(self, repo: TaxomeshRepositoryBase, category_id: UUID, *sort_indexes: int) -> None:
-        """Place items 101, 102, … in the category, each at the next of these positions."""
+    def _add_to_category(self, repo: TaxomeshRepositoryBase, category_id: UUID, *sort_indexes: int) -> None:
+        """Add items 101, 102, … to the category, each at the next of these positions."""
         for n, sort_index in enumerate(sort_indexes, start=101):
             repo.save_item_category_link(
                 ItemCategoryLink(item_id=_uuid(n), category_id=category_id, sort_index=sort_index)
             )
 
     def test_the_largest_sort_index_is_last(self, last_repo: TaxomeshRepositoryBase) -> None:
-        self._place(last_repo, self.CATEGORY, 3, 40, -2)
+        self._add_to_category(last_repo, self.CATEGORY, 3, 40, -2)
 
         last = self._last(last_repo, self.CATEGORY)
 
         assert last == ItemCategoryLink(item_id=_uuid(102), category_id=self.CATEGORY, sort_index=40)
 
-    def test_of_a_tie_any_placement_is_last(self, last_repo: TaxomeshRepositoryBase) -> None:
-        self._place(last_repo, self.CATEGORY, 5, 5, 0)
+    def test_of_a_tie_any_item_category_link_is_last(self, last_repo: TaxomeshRepositoryBase) -> None:
+        self._add_to_category(last_repo, self.CATEGORY, 5, 5, 0)
 
         last = self._last(last_repo, self.CATEGORY)
 
@@ -1407,22 +1409,22 @@ class TestLastPlacement:
         assert last.item_id in {_uuid(101), _uuid(102)}
 
     def test_another_category_does_not_count(self, last_repo: TaxomeshRepositoryBase) -> None:
-        self._place(last_repo, self.OTHER, 90, 91)
-        self._place(last_repo, self.CATEGORY, -7)
+        self._add_to_category(last_repo, self.OTHER, 90, 91)
+        self._add_to_category(last_repo, self.CATEGORY, -7)
 
         last = self._last(last_repo, self.CATEGORY)
 
         assert last == ItemCategoryLink(item_id=_uuid(101), category_id=self.CATEGORY, sort_index=-7)
 
-    def test_with_no_placement_there_is_none(self, last_repo: TaxomeshRepositoryBase) -> None:
-        self._place(last_repo, self.OTHER, 1)
+    def test_with_no_item_category_link_there_is_none(self, last_repo: TaxomeshRepositoryBase) -> None:
+        self._add_to_category(last_repo, self.OTHER, 1)
 
         assert self._last(last_repo, self.CATEGORY) is None
         assert self._last(last_repo, _uuid(999)) is None
 
     def test_it_sees_the_writes_of_its_block(self, last_repo: TaxomeshRepositoryBase) -> None:
         with last_repo.atomic():
-            self._place(last_repo, self.CATEGORY, 8)
+            self._add_to_category(last_repo, self.CATEGORY, 8)
             last = self._last(last_repo, self.CATEGORY)
 
         assert last is not None

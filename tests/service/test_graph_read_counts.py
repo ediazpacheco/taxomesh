@@ -9,7 +9,7 @@ All four forms are pinned here:
 
 * ``graph(include_items=False)`` — **2** reads, and **no item row touched at all**, so a caller
   drawing a navigation menu does not load every item.
-* ``graph()`` — **4**, the two above plus the item placements and the items.
+* ``graph()`` — **4**, the two above plus the category links and the items.
 * ``graph(root=X, include_items=False)`` — **3**, the validation of ``X`` then the two
   structure reads, however large the subtree, where a node-by-node walk costs a read per
   category.
@@ -104,7 +104,7 @@ def build_tree(service: TaxomeshService, width: int, depth: int) -> list[str]:
         service.categories.add_parent(level[0].category_id, roots[1].category_id)
     for i in range(5):
         item = service.items.create(f"i{i}")
-        service.items.place_in(item.item_id, roots[0].category_id)
+        service.items.add_to_category(item.item_id, roots[0].category_id)
     return names
 
 

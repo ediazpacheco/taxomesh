@@ -71,7 +71,7 @@ def _parents(category: Category) -> dict[UUID, int]:
 
 
 def _rows() -> tuple[set[tuple[UUID, UUID, int]], set[tuple[UUID, UUID, int]], set[tuple[UUID, str]]]:
-    """Every parent link, every placement and every category, as stored."""
+    """Every parent link, every category link and every category, as stored."""
     return (
         set(CategoryParentLinkModel.objects.values_list("category_id", "parent_category_id", "sort_index")),
         set(ItemCategoryLinkModel.objects.values_list("item_id", "category_id", "sort_index")),
@@ -118,7 +118,7 @@ class TestTheMigrationStoresOneRoot:
         jazz = service.categories.create("Jazz")
         service.categories.add_parent(jazz, music, sort_index=2)
         song = service.items.create("Song")
-        service.items.place_in(song, music, sort_index=5)
+        service.items.add_to_category(song, music, sort_index=5)
         before = _rows()
 
         _forward()

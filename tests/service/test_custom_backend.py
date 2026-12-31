@@ -45,7 +45,7 @@ def test_service_delegates_tag_writes_to_custom_backend() -> None:
 
 
 # ---------------------------------------------------------------------------
-# tags.delete and items.place_in call the custom backend
+# tags.delete and items.add_to_category call the custom backend
 # ---------------------------------------------------------------------------
 
 
@@ -57,12 +57,12 @@ def test_service_delegates_tags_delete_to_backend() -> None:
     assert tag.tag_id not in repo._tags
 
 
-def test_service_delegates_place_in_to_backend() -> None:
+def test_service_delegates_add_to_category_to_backend() -> None:
     repo = InMemoryRepository()
     svc = TaxomeshService(repository=repo)
     item = svc.items.create(name="x", external_id="x")
     cat = svc.categories.create(name="C")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     assert len(repo._item_category_links) == 1
 
 
@@ -100,9 +100,9 @@ def test_a_service_over_a_backend_of_the_1_0_port_reads_every_page() -> None:
         child = svc.categories.create(f"Child {n}")
         svc.categories.add_parent(child, parent)
         item = svc.items.create(f"Item {n}")
-        svc.items.place_in(item, child)
-        svc.items.place_in(item, parent, sort_index=n)
-        svc.items.tag(item, tag)
+        svc.items.add_to_category(item, child)
+        svc.items.add_to_category(item, parent, sort_index=n)
+        svc.items.add_tag(item, tag)
     listings: list[Callable[..., Sequence[object]]] = [
         svc.items.list,
         lambda **page: svc.items.list(category=parent, **page),
@@ -182,9 +182,9 @@ def _nested(svc: TaxomeshService) -> tuple[Category, Category]:
     svc.categories.add_parent(child, parent)
     items = [svc.items.create(f"Item {n}") for n in range(5)]
     for item in items[:3]:
-        svc.items.place_in(item, child)
+        svc.items.add_to_category(item, child)
     for item in items[2:]:
-        svc.items.place_in(item, parent)
+        svc.items.add_to_category(item, parent)
     return parent, child
 
 

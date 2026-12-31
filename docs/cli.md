@@ -22,7 +22,7 @@ what to fix and exits with status 1. A console script does not put the working d
 import path, so a settings module in it needs `PYTHONPATH=.`.
 
 Each command of the `category`, `item` and `tag` groups is the name of the member that it calls,
-with `_` written `-`: `taxomesh item place-in` calls `svc.items.place_in`. Each option is an
+with `_` written `-`: `taxomesh item add-to-category` calls `svc.items.add_to_category`. Each option is an
 argument of that member. Three options have their own names: `--state` and `--enable`/`--disable`
 are `enabled`, and `--relation-type`, repeated, is `relation_types`. An option that names an entity
 ends in `-id`, as HTTP names it: `--parent-id`, `--category-id`, `--item-id`, `--tag-id`. `graph`
@@ -47,13 +47,13 @@ $ taxomesh item create --name "Kind of Blue" --external-id kind-of-blue
 Kind of Blue (id: <item-id>, external_id: kind-of-blue)
 $ taxomesh item create --name Milestones
 Milestones (id: <other-item-id>)
-$ taxomesh item place-in <item-id> --category-id <music-id>
-Placed item <item-id> in category <music-id> at sort index 0
+$ taxomesh item add-to-category <item-id> --category-id <music-id>
+Added item <item-id> to category <music-id> at sort index 0
 $ taxomesh tag create --name live
 live (id: <tag-id>)
-$ taxomesh item tag <item-id> --tag-id <tag-id>
+$ taxomesh item add-tag <item-id> --tag-id <tag-id>
 Added tag <tag-id> to item <item-id>
-$ taxomesh item relate <item-id> <other-item-id> same-artist
+$ taxomesh item add-relation <item-id> <other-item-id> same-artist
 Stored relation: <item-id> --[same-artist]--> <other-item-id>
 $ taxomesh category list-roots
 --- Categories ---
@@ -78,7 +78,7 @@ A script generates these tables from the application, and a test fails when they
 |---|---|
 | `taxomesh version` | Print the taxomesh package version and exit. |
 | `taxomesh graph [--show-relations/--no-show-relations] [--max-depth INTEGER] [--state enabled\|disabled\|all]` | Draw the category graph as a tree, from the top-level categories down. |
-| `taxomesh category list [--parent-id UUID] [--item-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List categories: every one, the children of a parent, or the categories an item is placed in. |
+| `taxomesh category list [--parent-id UUID] [--item-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List categories: every one, the children of a parent, or the categories an item is in. |
 | `taxomesh category list-roots [--state enabled\|disabled\|all]` | List the top level: the categories that have no parent. |
 | `taxomesh category create --name TEXT [--description TEXT] [--slug TEXT] [--external-id TEXT]` | Create a category at the top level. |
 | `taxomesh category add-parent CATEGORY_ID --parent-id UUID [--sort-index INTEGER]` | Add a parent to a category. A category with a parent is not at the top level. |
@@ -89,12 +89,12 @@ A script generates these tables from the application, and a test fails when they
 | `taxomesh item create --name TEXT [--slug TEXT] [--external-id TEXT]` | Create an item. |
 | `taxomesh item update ITEM_ID [--name TEXT] [--slug TEXT] [--enable/--disable]` | Update an item's name, slug or enabled state. An omitted option keeps the stored value. |
 | `taxomesh item delete ITEM_ID` | Delete an item, and every link that names it. |
-| `taxomesh item place-in ITEM_ID --category-id UUID [--sort-index INTEGER]` | Place an item in a category (idempotent). |
-| `taxomesh item remove-from ITEM_ID --category-id UUID` | Remove an item from one category. Its other placements stay (idempotent). |
-| `taxomesh item tag ITEM_ID --tag-id UUID` | Tag an item (idempotent). |
-| `taxomesh item untag ITEM_ID --tag-id UUID` | Remove a tag from an item (idempotent). |
-| `taxomesh item relate SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE [--sort-index INTEGER] [--metadata TEXT ...]` | Create or update a directed relation between two items. |
-| `taxomesh item unrelate SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE` | Remove a directed relation between two items (idempotent). |
+| `taxomesh item add-to-category ITEM_ID --category-id UUID [--sort-index INTEGER]` | Add an item to a category (idempotent). |
+| `taxomesh item remove-from-category ITEM_ID --category-id UUID` | Remove an item from one category. Its other category links stay (idempotent). |
+| `taxomesh item add-tag ITEM_ID --tag-id UUID` | Add a tag to an item (idempotent). |
+| `taxomesh item remove-tag ITEM_ID --tag-id UUID` | Remove a tag from an item (idempotent). |
+| `taxomesh item add-relation SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE [--sort-index INTEGER] [--metadata TEXT ...]` | Create or update a directed relation between two items. |
+| `taxomesh item remove-relation SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE` | Remove a directed relation between two items (idempotent). |
 | `taxomesh item list-relation-links ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both]` | List an item's relations. |
 | `taxomesh item list-related ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both] [--state enabled\|disabled\|all]` | List the items related to an item. |
 | `taxomesh tag list [--item-id UUID]` | List tags: every one, or the tags on an item. |

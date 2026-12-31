@@ -106,7 +106,7 @@ class TestAnAbsentRowIsSkipped:
     ) -> None:
         source = holding_service.items.create("Source")
         kept = holding_service.items.create("Kept")
-        holding_service.items.relate(source, kept, "covers")
+        holding_service.items.add_relation(source, kept, "covers")
         _plant(holding_service, source.item_id, uuid4())
 
         with caplog.at_level(logging.WARNING, logger=SERVICE_LOGGER):
@@ -150,8 +150,8 @@ class TestADisabledRowIsFiltered:
         source = service.items.create("Source")
         on = service.items.create("On")
         off = service.items.create("Off")
-        service.items.relate(source, on, "covers")
-        service.items.relate(source, off, "covers", sort_index=1)
+        service.items.add_relation(source, on, "covers")
+        service.items.add_relation(source, off, "covers", sort_index=1)
         service.items.update(off, enabled=False)
 
         with caplog.at_level(logging.DEBUG, logger=SERVICE_LOGGER):
@@ -163,8 +163,8 @@ class TestADisabledRowIsFiltered:
         source = service.items.create("Source")
         on = service.items.create("On")
         off = service.items.create("Off")
-        service.items.relate(source, on, "covers")
-        service.items.relate(source, off, "covers", sort_index=1)
+        service.items.add_relation(source, on, "covers")
+        service.items.add_relation(source, off, "covers", sort_index=1)
         service.items.update(off, enabled=False)
 
         assert read(service, source, enabled=True) == ["On"]
@@ -176,7 +176,7 @@ class TestADisabledRowIsFiltered:
     ) -> None:
         source = service.items.create("Source")
         target = service.items.create("Target")
-        service.items.relate(source, target, "covers")
+        service.items.add_relation(source, target, "covers")
         service.items.update(source, enabled=False)
 
         assert read(service, source) == ["Target"]
