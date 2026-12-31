@@ -78,11 +78,11 @@ A script generates these tables from the application, and a test fails when they
 | Command | Description |
 |---|---|
 | `taxomesh version` | Print the taxomesh package version and exit. |
-| `taxomesh graph [--show-relations/--no-show-relations] [--max-depth INTEGER] [--state enabled\|disabled\|all]` | Draw the category graph as a tree, from the top-level categories down. |
+| `taxomesh graph [--show-relations/--no-show-relations] [--max-depth INTEGER] [--state enabled\|disabled\|all]` | Draw the category graph as a tree, from the root categories down. |
 | `taxomesh category list [--parent-category-id UUID] [--item-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List categories: every one, the children of a parent, or the categories an item is in. |
-| `taxomesh category list-roots [--state enabled\|disabled\|all]` | List the top level: the categories that have no parent. |
-| `taxomesh category create --name TEXT [--description TEXT] [--slug TEXT] [--external-id TEXT]` | Create a category at the top level. |
-| `taxomesh category add-parent CATEGORY_ID --parent-category-id UUID [--sort-index INTEGER]` | Add a parent to a category. A category with a parent is not at the top level. |
+| `taxomesh category list-roots [--state enabled\|disabled\|all]` | List the root categories: the categories that have no parent. |
+| `taxomesh category create --name TEXT [--description TEXT] [--slug TEXT] [--external-id TEXT]` | Create a root category. |
+| `taxomesh category add-parent CATEGORY_ID --parent-category-id UUID [--sort-index INTEGER]` | Add a parent to a category. A category with a parent is not a root category. |
 | `taxomesh category remove-parent CATEGORY_ID --parent-category-id UUID` | Remove one parent from a category. Its other parents stay (idempotent). |
 | `taxomesh category update CATEGORY_ID [--name TEXT] [--description TEXT] [--slug TEXT] [--enable/--disable]` | Update a category's name, description, slug or enabled state. An omitted option keeps the stored value. |
 | `taxomesh category delete CATEGORY_ID` | Delete a category, and every link that names it. |
@@ -114,7 +114,7 @@ Taxonomy
 ```
 
 `graph` draws three levels in full by default, and the categories one level below them without
-their items or children. `--max-depth 0` removes the limit. The tree goes down from the top-level
+their items or children. `--max-depth 0` removes the limit. The tree goes down from the root
 categories, one branch for each path, and the drawing ends on any stored shape, at every depth:
 
 - A category that several parents share is drawn under each of them, so nested shared branches add
@@ -122,16 +122,16 @@ categories, one branch for each path, and the drawing ends on any stored shape, 
   asks for a smaller `--max-depth`.
 - A category that is already on the path being drawn is drawn again, marked `↻ cycle`, with its
   items within `--max-depth`. Its children are not drawn. Only a cycle in stored data does this.
-- A category that no top-level category reaches is not drawn:
+- A category that no root category reaches is not drawn:
   - on Django, a category with no parent link at all, which only a write to the repository, not
     through the service, can leave;
-  - a member of a stored cycle that no top-level category reaches, and a category reached only
+  - a member of a stored cycle that no root category reaches, and a category reached only
     through those;
   - a category that passes `--state` while every parent fails it.
 
-  On YAML and JSON, the repository puts a category with no parent link at the top level.
+  On YAML and JSON, the repository makes a category with no parent link a root category.
 
-When the graph has no top-level category to draw, `graph` prints *No categories found*.
+When the graph has no root category to draw, `graph` prints *No categories found*.
 
 The outgoing relations of each drawn item are drawn below it, read in one batch for every item
 drawn. `--no-show-relations` leaves them out. A relation is drawn when its related item passes

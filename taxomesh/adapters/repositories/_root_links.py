@@ -1,4 +1,4 @@
-"""The top-level invariant that both file repositories restore when they load a store or store its root."""
+"""The root invariant that both file repositories restore when they load a store or store its root."""
 
 from collections.abc import Mapping, Sequence
 from uuid import UUID
@@ -12,7 +12,7 @@ def normalise_root_links(
     category_links: Sequence[CategoryParentLink],
     item_links: Sequence[ItemCategoryLink],
 ) -> tuple[list[CategoryParentLink], list[ItemCategoryLink]]:
-    """Return a store's links with the top-level invariant restored.
+    """Return a store's links with the root invariant restored.
 
     A category holds a link to the implicit root exactly when it holds no other parent link, and no
     item is in the root. So the function drops a root link that a category holds beside

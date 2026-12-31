@@ -89,7 +89,7 @@ backends.
 - **`relation_types` is a collection.** The two relation listings raise `TypeError` for a `str`.
 - **The port stores the links it is given.** The implicit root is a `Category` row named `__root__`,
   which the service stores when none is stored. A category holds a link to it exactly when it holds
-  no other parent link. A category with no link is not at the top level, and nothing raises. So a
+  no other parent link. A category with no link is not a root category, and nothing raises. So a
   custom backend that loads a store written without these links first stores the root, then links
   each such category to it. The file backends link them when they load a file that holds the root,
   or in the write that stores it, and Django's migrations `0011` and `0012` do it once.

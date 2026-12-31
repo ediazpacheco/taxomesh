@@ -322,7 +322,7 @@ class TestMoveBefore:
             service.categories.move(moved, from_parent=parent, to_parent=None, before=child)
 
         assert str(child.category_id) in str(caught.value)
-        assert "top level" in str(caught.value)
+        assert "root category" in str(caught.value)
         assert _stored_links(service) == links
 
     def test_the_moving_category_is_refused(self, service: TaxomeshService) -> None:

@@ -44,26 +44,26 @@ result and its errors. A renamed error keeps its base classes, its message and i
 |---|---|---|
 | `svc.items` | `place_in`, `remove_from` | `add_to_category`, `remove_from_category` |
 | | `tag`, `untag`, `relate`, `unrelate` | `add_tag`, `remove_tag`, `add_relation`, `remove_relation` |
-| | `list_relations` | `list_relation_links` |
+| | `list_relations`, `list_related`, `get_many_related` | `list_relation_links`, `list_related_items`, `get_many_related_items` |
 | `svc.categories` | `roots` | `list_roots` |
-| `svc.info` | `item_corpus_size`, `category_corpus_size` | `item_search_corpus_size`, `category_search_corpus_size` |
+| `svc` | `graph()`, `info.item_corpus_size`, `info.category_corpus_size` | `load_graph()`, `info.item_search_corpus_size`, `info.category_search_corpus_size` |
 | Errors | `TaxomeshCyclicDependencyError`, `TaxomeshRelationError` | `TaxomeshCycleError`, `TaxomeshInvalidRelationError` |
 | | `TaxomeshExternalIdConflictError` | `TaxomeshDuplicateExternalIdError` |
 | | `TaxomeshRootCategoryError` | `TaxomeshReservedNameError` |
-| Models | `ItemParentLink` | `ItemCategoryLink` |
-| Commands | `item place-in`, `remove-from`, `tag`, `untag`, `relate`, `unrelate`, `list-relations` | `item add-to-category`, `remove-from-category`, `add-tag`, `remove-tag`, `add-relation`, `remove-relation`, `list-relation-links` |
-| | `category roots` | `category list-roots` |
-| HTTP | `schemas.PlaceItemRequest`, `errors.to_tuple` | `schemas.AddItemToCategoryRequest`, `errors.to_status_and_body` |
+| Models | `ItemParentLink`, `RelatedItems.of_type()`, the methods `CategoryNode.ancestors()` and `descendants()` | `ItemCategoryLink`, `RelatedItems.list_items_of_type()`, the properties `CategoryNode.ancestors` and `descendants` |
+| Commands | `item place-in`, `remove-from`, `tag`, `untag`, `relate`, `unrelate`, `list-relations`, `list-related`, the output `Stored relation: …` | `item add-to-category`, `remove-from-category`, `add-tag`, `remove-tag`, `add-relation`, `remove-relation`, `list-relation-links`, `list-related-items`, `Added relation: …` |
+| | `category roots`, the option `--parent-id` | `category list-roots`, `--parent-category-id` |
+| HTTP | `schemas.PlaceItemRequest`, `errors.to_tuple`, the field `parent_id` of two schemas | `schemas.AddItemToCategoryRequest`, `errors.to_status_and_body`, `parent_category_id` |
 | Port | `find_category`, `find_item`, `find_tag` | `find_category_by_id`, `find_item_by_id`, `find_tag_by_id` |
 | | `save_item_parent_link`, `delete_item_parent_link`, `list_item_parent_links` | `save_item_category_link`, `delete_item_category_link`, `list_item_category_links` |
 | Django | `ItemParentLinkModel`, table `taxomesh_item_parent_link` | `ItemCategoryLinkModel`, table `taxomesh_item_category_link` |
-| Django admin | `ItemParentLinkInline`, `ItemCategoryAssignmentMixin`, `OutgoingRelationInline`, `IncomingRelationInline`, `HasSlugFilter` | `ItemCategoryLinkInline`, `TaxomeshItemCategoriesMixin`, `OutgoingRelationLinkInline`, `IncomingRelationLinkInline`, `HasSlugListFilter` |
+| Django admin | `ItemParentLinkInline`, `ItemCategoryAssignmentMixin`, `OutgoingRelationInline`, `IncomingRelationInline`, `HasSlugFilter`, `linked_object_url`, `HasLinkedObjectListFilter`, `?has_linked_object=` | `ItemCategoryLinkInline`, `TaxomeshItemCategoriesMixin`, `OutgoingRelationLinkInline`, `IncomingRelationLinkInline`, `HasSlugListFilter`, `linked_record_url`, `HasLinkedRecordListFilter`, `?has_linked_record=` |
 | YAML and JSON files | the key `item_parent_links` | `item_category_links` |
 
-- **Why.** An item in a category has one name, `ItemCategoryLink`, where the model said "parent" and
-  the service "place". Every link is added and removed with `add_` and `remove_`. A member that
-  returns a sequence of rows says `list`, and a lookup of the port names its key. "Conflict" names
-  `TaxomeshVersionConflictError` alone. `svc.graph().roots` is an attribute, and keeps its name.
+- **Why.** One concept has one name: an item in a category is an `ItemCategoryLink`, and the
+  identifier of a parent is `parent_category_id`. Every link is added and removed with `add_` and
+  `remove_`. A method starts with a verb that tells what it returns, and what a noun names is a
+  property. "Conflict" names `TaxomeshVersionConflictError` alone.
 - **Django.** Migration `0014_item_category_link` renames the model, the table and the four
   permissions of the model. It keeps every row, and every permission that a user or a group holds:
   run `migrate` when you upgrade. SQL that names the table changes, and so does a check of

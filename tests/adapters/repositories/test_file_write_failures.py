@@ -124,9 +124,9 @@ def _names(read: Callable[[], Sequence[Category] | Sequence[Item]]) -> list[str]
 
 
 def _seen(svc: TaxomeshService, world: World) -> dict[str, list[str] | str]:
-    """What a caller of ``svc`` sees of the world: the top level, each category's rows, and a search."""
+    """What a caller of ``svc`` sees of the world: the root categories, each category's rows, and a search."""
     reads: dict[str, Callable[[], Sequence[Category] | Sequence[Item]]] = {
-        "the top level": svc.categories.list_roots,
+        "the root categories": svc.categories.list_roots,
         "under P": lambda: svc.categories.list(parent=world.p),
         "under Q": lambda: svc.categories.list(parent=world.q),
         "in A": lambda: svc.items.list(category=world.a),

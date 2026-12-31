@@ -38,7 +38,7 @@ def hand_built_graph(
         names: Every category in the graph.
         children: Each category's children, by name, in stored order. A category's parents are
             listed in the order the parents appear here.
-        roots: The top-level categories, by name, in order.
+        roots: The root categories, by name, in order.
 
     Returns:
         The graph, and each name's identifier.
@@ -59,7 +59,7 @@ def hand_built_graph(
 
 
 def two_parent_diamond() -> tuple[TaxomeshGraph, dict[str, UUID]]:
-    """Build two top-level categories, a category under both, and a diamond under the first.
+    """Build two root categories, a category under both, and a diamond under the first.
 
     Shape::
 
@@ -80,7 +80,7 @@ def two_parent_diamond() -> tuple[TaxomeshGraph, dict[str, UUID]]:
 
 
 def stored_cycle() -> tuple[TaxomeshGraph, dict[str, UUID]]:
-    """Build a cycle under a top-level category, as stored data can hold one.
+    """Build a cycle under a root category, as stored data can hold one.
 
     Shape: ``Top → A → B → A``. The service refuses to write the last link; storage can still
     hold it, having been written by direct SQL, a migration or a restored backup.
@@ -196,7 +196,7 @@ class TestAncestors:
         assert names(graph[ids["Jazz"]].ancestors) == ["Music", "Genres"]
 
     def test_a_top_level_category_has_none(self) -> None:
-        """The implicit root is no node, so a top-level category answers an empty tuple."""
+        """The implicit root is no node, so a root category answers an empty tuple."""
         graph, ids = two_parent_diamond()
 
         assert graph[ids["Music"]].ancestors == ()

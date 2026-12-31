@@ -36,7 +36,7 @@ pytestmark = pytest.mark.django_db
 
 @dataclass(frozen=True)
 class Store:
-    """The real root, a top-level category, the namesake under it, and a child of the namesake."""
+    """The real root, a root category, the namesake under it, and a child of the namesake."""
 
     root: UUID
     top: UUID
@@ -68,7 +68,7 @@ def test_a_new_service_takes_the_real_root(store: Store) -> None:
     assert service.categories.list(limit=10) == service.categories.list()
     assert service.categories[store.namesake].name == ROOT_CATEGORY_NAME
     assert [row.category_id for row in service.categories.list_roots()] == [store.top]
-    added = service.categories.create("Another top-level category")
+    added = service.categories.create("Another root category")
     assert CategoryParentLinkModel.objects.get(category_id=added.category_id).parent_category_id == store.root
 
 

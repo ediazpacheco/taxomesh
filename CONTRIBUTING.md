@@ -90,7 +90,7 @@ the entries of published releases, or messages that another library writes.
 3. Write a procedure as instructions in the imperative, and behavior as statements of fact.
 4. Use one term for one concept, as the terminology list gives it, and define a technical term before
    you use it. Keep a familiar Python term where it is precise, such as subscript or `KeyError`.
-   Never rename a Python name to fit a term: `list_roots()` lists the top-level categories.
+   Never rename a Python name to fit a term: the port's `find_item_by_id` is a lookup.
 5. Keep each qualification, exception, scope and unit. Do not make a claim simpler if the simpler
    claim is false.
 6. Use a list or a table for parallel facts. Keep the reasons and the examples that a reader needs.
@@ -121,8 +121,8 @@ Each term has one meaning in the project's text.
 | category link | An `ItemCategoryLink`: one item in one category, with its own `sort_index`. | "Add an item to a category", "remove an item from a category", "the items in a category". Never "parent" for the category of an item, and never "place" or "placement". |
 | relation | An `ItemRelationLink`: a directed, typed link from a source item to a target item. | "Item-to-item relation" when the text also names other links. "Relation link" only in the member that lists them, `items.list_relation_links`. |
 | tag link | An `ItemTagLink`: one tag on one item. | "Add a tag to an item", "remove a tag from an item". |
-| top level | The categories that have no parent. `list_roots()` and `load_graph().roots` list them, and `None` stands for the top level in `move` and `reorder`. | "Top-level category". |
-| implicit root | The stored category named `__root__`. In storage, each top-level category has a parent link to it. No member returns it, and every member treats its identifier as that of a category that is not stored. | Always "the implicit root". Never "root" for a top-level category. In `svc.load_graph(root=…)`, `root` is the category that a smaller graph starts at. |
+| root category | A category that has no parent. `list_roots()` and `load_graph().roots` list the root categories, and `None` stands for no parent in `move` and `reorder`. | "A root category", "the root categories". Never "top level" or "top-level category". |
+| implicit root | The stored category named `__root__`. In storage, each root category has a parent link to it. No member returns it, and every member treats its identifier as that of a category that is not stored. | Always "the implicit root", in full: it is not a root category, and "root" alone names neither. In `svc.load_graph(root=…)`, `root` is the category that a smaller graph starts at. |
 | collection | `svc.categories`, `svc.items` or `svc.tags`: the object that has the members for one kind of entity. The service builds the three. | "Container" only for the forms that the collections share with the graph snapshot. |
 | subject | The entity that a member acts on, given positionally, such as the item of `items.add_tag(item, tag)`. | A filter is not a subject. |
 | lookup | A member that finds rows, or their identifiers, by key and answers a miss without raising, unless a batch lookup is given `strict=True`: `get`, `get_by_*` and `get_many*`, and on the port `find_*` and `map_*`. | "Batch lookup" for `get_many*` and `map_*`. |
@@ -140,7 +140,7 @@ Each term has one meaning in the project's text.
 | service | One `TaxomeshService` object. It owns one repository, one cache and the three collections. | |
 | absent, a miss | A key that names no stored entity. A `get*` member answers a miss with `None`, with its default, or by leaving the key out. A batch lookup, or a `list` or `count` given `external_ids`, raises its not-found error instead when it is given `strict=True`. | "Absent", "a miss". Not "missing". |
 | wrong address | A subject or a filter that names an entity that is not stored. The member raises the not-found error of that entity. | A wrong address is not a miss. |
-| `None` | A Python value whose meaning each parameter sets: no value (`external_id`), every row (`enabled`), the top level (`move`, `reorder`), or no filter (`parent`, `item`, `category`, `tag`, `external_ids`). A `get*` member returns it for a miss. | Say what `None` means at that parameter. "Null" only for JSON. |
+| `None` | A Python value whose meaning each parameter sets: no value (`external_id`), every row (`enabled`), no parent (`move`, `reorder`), or no filter (`parent`, `item`, `category`, `tag`, `external_ids`). A `get*` member returns it for a miss. | Say what `None` means at that parameter. "Null" only for JSON. |
 | `UNSET` | The default of each `update` field. It keeps the stored value. | `UNSET` is not `None`: `external_id=None` clears the external id. |
 | default | The value that a parameter takes when the call omits it, as the signature shows. | |
 | omitted argument | An argument that a call does not give, so that it takes its default. An HTTP update request keeps the stored value of an omitted field. | "Omit", "omitted". |

@@ -1,18 +1,18 @@
-"""``list()`` means every category, ``list_roots()`` means the top level, on every surface.
+"""``list()`` means every category, ``list_roots()`` means the root categories, on every surface.
 
 ``categories.list()`` with no filters answers every category, and ``list_roots()`` the categories with
-no parent. The recorded top-level rows are ``{Alpha, Beta}`` enabled, ``{Dim}`` disabled, and all
+no parent. The recorded root categories are ``{Alpha, Beta}`` enabled, ``{Dim}`` disabled, and all
 three unfiltered.
 
 Two classes, one per side of the rule:
 
-* the collection, where ``list()`` sees a category below the top level, and
+* the collection, where ``list()`` sees a category below the root categories, and
 * the periphery, where the CLI's commands, each named after the member it calls, answer that
-  member's meaning: ``category list`` every category, ``category list-roots`` the top level.
+  member's meaning: ``category list`` every category, ``category list-roots`` the root categories.
 
 The periphery half is here rather than beside its own suites because it is the half nothing else
 could catch: every other parentless fixture in the suite is a flat taxonomy, so "all categories"
-and "the top level" return the same rows there and a surface calling the wrong member stays
+and "the root categories" return the same rows there and a surface calling the wrong member stays
 invisible. ``Deep`` exists to break that symmetry.
 
 Sets rather than sequences for the unfiltered comparisons: this file asserts which categories each
@@ -39,10 +39,10 @@ runner = typer.testing.CliRunner()
 
 
 def _build_taxonomy(service: TaxomeshService) -> None:
-    """Create Alpha and Beta at the top level, Deep under Alpha only, and disabled Dim.
+    """Create Alpha and Beta among the root categories, Deep under Alpha only, and disabled Dim.
 
     ``Deep`` is the row the split turns up: every category is listed, and only the ones with no
-    parent are at the top level.
+    parent are root categories.
     """
     alpha = service.categories.create("Alpha")
     service.categories.create("Beta")
@@ -71,7 +71,7 @@ def _cli_build_result() -> BuildResult:
 
 
 class TestTheSplit:
-    """``svc.categories``: ``list()`` means every category, ``list_roots()`` the top level."""
+    """``svc.categories``: ``list()`` means every category, ``list_roots()`` the root categories."""
 
     def test_list_returns_a_category_below_the_top_level(self, service: TaxomeshService) -> None:
         """``Deep`` sits under Alpha only, and ``list()`` returns it."""
@@ -85,7 +85,7 @@ class TestTheSplit:
         assert "Deep" not in _names(service.categories.list_roots(enabled=None))
 
     def test_roots_reproduces_the_recorded_listing_for_every_enabled_state(self, service: TaxomeshService) -> None:
-        """The top level in each enabled state: ``{Alpha, Beta}``, ``{Dim}``, and all three."""
+        """The root categories in each enabled state: ``{Alpha, Beta}``, ``{Dim}``, and all three."""
         _build_taxonomy(service)
 
         assert _names(service.categories.list_roots()) == {"Alpha", "Beta"}
@@ -100,7 +100,7 @@ class TestTheSplit:
         assert _names(service.categories.list(enabled=None)) == {"Alpha", "Beta", "Deep", "Dim"}
 
     def test_roots_returns_a_subset_of_list(self, service: TaxomeshService) -> None:
-        """Whatever the top level holds, the whole taxonomy holds too."""
+        """Whatever the root categories hold, the whole taxonomy holds too."""
         _build_taxonomy(service)
 
         assert _names(service.categories.list_roots(enabled=None)) <= _names(service.categories.list(enabled=None))
@@ -126,7 +126,7 @@ class TestThePeripherySpeaksTheSameMeaning:
     """The CLI answers what the member it is named after answers.
 
     ``category list`` answers ``list()``, every category, and ``category list-roots`` answers
-    ``list_roots()``, the top level.
+    ``list_roots()``, the root categories.
     """
 
     def test_cli_category_list_shows_every_category(self) -> None:

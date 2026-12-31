@@ -217,7 +217,7 @@ def test_graph_no_tag_data_in_graph() -> None:
 def test_graph_roots_break_a_sort_index_tie_by_category_id() -> None:
     """Roots sharing a sort index are ordered by category id.
 
-    ``create`` puts each new category after the last, but a top level that a migration or a file
+    ``create`` puts each new category after the last, but root categories that a migration or a file
     load brought to the root invariant holds every added link at 0, so its sort keys tie. The
     iteration order of a set would resolve the tie by an arbitrary function of the stored
     identifiers, agreeing with id order no more than chance.

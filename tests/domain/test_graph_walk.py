@@ -14,7 +14,7 @@ a cycle — recorded below rather than assumed. Data still arrives by direct SQL
 restored backup, so the cycles here are written through the repository port, which runs no such
 check. Two shapes are pinned, because they reach the walk by *different halves*: a two-category
 cycle leaves ``roots`` **empty**, so only the orphan sweep finds it at all, while a cycle hanging
-under a top-level category is reached from the roots and is where a naive recursive traversal
+under a root category is reached from the roots and is where a naive recursive traversal
 never returns.
 
 One visited set does both jobs — each node once in a DAG with shared branches, and termination on
@@ -137,7 +137,7 @@ class TestWalkEnumeratesEveryNode:
         """The contract says ``Iterator``, so a caller may consume it one node at a time.
 
         *Which* root comes first is not asserted. ``create`` puts each new category after the last,
-        and ``roots`` orders the top level by sort index, then by identifier. That order belongs to
+        and ``roots`` orders the root categories by sort index, then by identifier. That order belongs to
         ``roots``, not to the walk, so this test does not pin it.
         """
         service = TaxomeshService(repository=InMemoryRepository())
@@ -223,7 +223,7 @@ class TestWalkIncludesOrphans:
     def test_an_orphan_brings_its_own_subtree(self) -> None:
         """The sweep descends from what it finds; it does not merely yield the stray row.
 
-        ``add_parent`` takes the child off the top level, so its one parent is the orphan and the
+        ``add_parent`` takes the child off the root categories, so its one parent is the orphan and the
         only route to it is through a category the roots cannot reach.
         """
         service = TaxomeshService(repository=InMemoryRepository())
@@ -252,7 +252,7 @@ class TestWalkTerminatesOnStoredCycles:
             service.categories.add_parent(first.category_id, second.category_id)
 
     def test_a_cycle_invisible_from_the_roots_terminates(self) -> None:
-        """Two categories parenting each other, linked to no root, are top-level by neither route.
+        """Two categories parenting each other, linked to no root, are root categories by neither route.
 
         ``roots`` is empty, so the descent yields nothing at all and the orphan sweep is the only
         thing that reaches this cycle — the half a roots-down walk cannot cover.

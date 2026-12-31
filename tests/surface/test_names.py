@@ -40,7 +40,7 @@ class TestTheListingOfRelationLinks:
 
 
 class TestTheListingOfTheTopLevel:
-    """A member that returns a list says ``list``, so the top level is ``list_roots``."""
+    """A member that returns a list says ``list``, so the root categories are ``list_roots``."""
 
     def test_the_collection_says_list(self) -> None:
         assert hasattr(CategoryCollection, "list_roots")

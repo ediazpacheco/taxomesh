@@ -43,7 +43,7 @@ NOT_ENDED: Final[str] = "did not end"
 class Scene:
     """The rows stored before a race, by identifier, and the name each identifier shows as.
 
-    Categories A, B, P, X, Y and Z are at the top level; C and D are the children of P, with no other
+    Categories A, B, P, X, Y and Z are root categories; C and D are the children of P, with no other
     parent. Item I is in X, and J and K in Y, in that order. T is a tag on no item.
     """
 
@@ -201,7 +201,7 @@ def _links_above_b(scene: Scene) -> Read:
 
 
 # The first write makes A a child of B, so the second write, which would make B a child of A, is a
-# cycle; A leaves the top level.
+# cycle; A leaves the root categories.
 _CYCLE_REFUSED: Final = _ended(second="TaxomeshCycleError", added=("A -> B",), removed=("A -> __root__",))
 
 SCHEDULES: Final[tuple[Schedule, ...]] = (
@@ -227,7 +227,7 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
         expected=_CYCLE_REFUSED,
     ),
     Schedule(
-        name="move to the top level/add_parent",
+        name="move to the root categories/add_parent",
         first=lambda svc, s: svc.categories.move(s.b, from_parent=None, to_parent=None),
         after=_links_above_b,
         second=lambda svc, s: svc.categories.add_parent(s.b, s.a),

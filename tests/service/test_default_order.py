@@ -1,6 +1,6 @@
 """With no position given, a new link goes after the last one, and a position that is given still wins.
 
-The top level, a parent's children, a category's items and an item's relations are each listed by
+The root categories, a parent's children, a category's items and an item's relations are each listed by
 position. A member that adds a link with no position puts it after the last link of the same parent,
 category or source item, so a store lists them in the order they were made. A link that is stored
 already keeps its position unless a position is given. ``node.parents`` lists a category's parents

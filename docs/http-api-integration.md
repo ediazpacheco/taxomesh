@@ -88,8 +88,8 @@ stored row is at that version.
 
 A row is a pydantic model: `row.model_dump(mode="json")` is its JSON form. `serializers.items_to_list`
 and `serializers.categories_to_list` do that for a listing or a search.
-`serializers.graph_to_dict` starts at `graph.roots`, the top-level categories. So a category that no
-top-level category reaches is not in the document, though the graph holds it and `walk()` yields it.
+`serializers.graph_to_dict` starts at `graph.roots`, the root categories. So a category that no
+root category reaches is not in the document, though the graph holds it and `walk()` yields it.
 A category with several parents is written once for each path to it. Past
 `serializers.MAX_EMITTED_NODES` (100,000) nodes, `graph_to_dict` raises `TaxomeshGraphTooLargeError`.
 

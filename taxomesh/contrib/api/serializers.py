@@ -48,7 +48,7 @@ def graph_to_dict(graph: TaxomeshGraph) -> dict[str, Any]:
     ``roots`` reaches:
 
     - A category whose parents the ``enabled`` filter left out.
-    - The categories of a stored cycle that no top-level category reaches.
+    - The categories of a stored cycle that no root category reaches.
     - Each category that only those reach.
 
     ``graph.walk()`` yields them all.

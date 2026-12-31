@@ -1,4 +1,4 @@
-"""A data migration brings a Django store to the top-level invariant, and leaves a normal one alone.
+"""A data migration brings a Django store to the root invariant, and leaves a normal one alone.
 
 The invariant: a category holds a link to the implicit root exactly when it holds no other parent
 link, and no item is in the root. The migration deletes a root link held beside another

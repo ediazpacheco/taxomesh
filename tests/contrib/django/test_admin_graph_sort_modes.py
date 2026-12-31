@@ -154,7 +154,7 @@ def test_default_sort_modes_registry() -> None:
 
 
 def _create_sorted_categories() -> tuple[str, str, str]:
-    """Create three top-level categories with known sort_index values. Return their names in asc order."""
+    """Create three root categories with known sort_index values. Return their names in asc order."""
     from taxomesh import TaxomeshService  # noqa: PLC0415
     from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: PLC0415
 

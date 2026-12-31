@@ -1,9 +1,9 @@
-"""A category is at the top level exactly when it has no other parent, on every backend.
+"""A category is a root category exactly when it has no other parent, on every backend.
 
 Storage keeps the implicit root and its links, under one invariant: a category holds a link to the
 root if and only if it holds no other parent link. ``add_parent`` drops the root link, and every
 write that takes a category's last parent gives it back, as ``create`` makes it: ``remove_parent``,
-``move`` and deleting that parent. ``None`` spells the top level in ``move`` and ``reorder``, and
+``move`` and deleting that parent. ``None`` spells the root categories in ``move`` and ``reorder``, and
 ``categories.list_roots()`` and ``load_graph().roots`` hold the same categories, in the same order, at every
 ``enabled`` setting.
 """
@@ -208,7 +208,7 @@ class TestMove:
         _assert_invariant(service)
 
     def test_off_the_top_level_deletes_the_root_link_once(self, service: TaxomeshService) -> None:
-        """Leaving the top level and joining a parent both name the root link, which goes once."""
+        """Leaving the root categories and joining a parent both name the root link, which goes once."""
         music = service.categories.create("Music")
         jazz = service.categories.create("Jazz")
         repository = service.repository
@@ -262,7 +262,7 @@ class TestMove:
     def test_within_the_top_level_with_a_parent_held_raises_and_changes_nothing(
         self, service: TaxomeshService
     ) -> None:
-        """Taking a category off the top level it is not at removes nothing, so its parent remains."""
+        """A move from no parent, of a category that has a parent, removes nothing, so its parent remains."""
         music = service.categories.create("Music")
         jazz = service.categories.create("Jazz")
         service.categories.add_parent(jazz.category_id, music.category_id)
@@ -409,8 +409,8 @@ class TestRootsAgree:
 class TestAddedReads:
     """What the invariant costs: two reads on ``remove_parent``, up to three on ``delete``, none on ``move``.
 
-    A category that goes back to the top level goes after its last category, which takes one read: of
-    the last link there, or of the top level's links on a backend that does not find it.
+    A category that is a root category again goes after the last one, which takes one read: of the
+    last link to the implicit root, or of every link to it on a backend that does not find the last.
     """
 
     def test_removing_the_last_parent_reads_the_remaining_links_and_the_top_level(

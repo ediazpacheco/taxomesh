@@ -235,11 +235,11 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         return dict(self._repo.map_categories_by_id(category_ids, enabled=enabled))
 
     def _top_level_links(self, category_ids: Sequence[UUID], /) -> list[CategoryParentLink]:
-        """Return the links that put these categories at the top level, after its last category, in this order.
+        """Return the links that make these categories root categories, after the last one, in this order.
 
         A category holds such a link exactly when it holds no other parent link. So :meth:`create`
         stores one, and every write that takes a category's last parent stores it again. The method
-        reads the last link of the top level, so the caller calls it inside its block.
+        reads the last link to the implicit root, so the caller calls it inside its block.
         """
         start = _position_among(self._last_links_of(self._root_id))
         return [
@@ -259,7 +259,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         return () if last is None else (last,)
 
     def _links_above(self, parent_id: UUID, /) -> Sequence[CategoryParentLink]:
-        """Return the parent links from this category up to the top level: those that a cycle check needs.
+        """Return the parent links from this category up to the root categories: those that a cycle check needs.
 
         The method reads one level of ancestors at a time, each category once, so a stored cycle ends
         it. With ancestors left after ``_MAX_ANCESTOR_LEVELS``, it reads every parent link instead.
@@ -280,8 +280,8 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         """Delete a category, with its links to its parents and its children and its category links.
 
         The method does not delete the items that were in it, or the categories under it. A
-        child left with no other parent moves to the top level, after its last category, in the
-        same ``atomic()`` block.
+        child left with no other parent becomes a root category, after the last one, in the same
+        ``atomic()`` block.
 
         Args:
             key: The category to delete, or its identifier.
@@ -460,7 +460,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         Args:
             parent: When given, this parent's children, ordered by sort index. The category or
-                its identifier. ``None`` (the default) is no filter, not the top level, which
+                its identifier. ``None`` (the default) is no filter, not the root categories, which
                 :meth:`list_roots` lists.
             item: When given, the categories this item is in, ordered by the sort index
                 of each category link. The item or its identifier.
@@ -514,7 +514,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         Note:
             The method never returns the implicit root, with any filter. Every member treats its
             identifier as that of a category that is not stored (:meth:`_is_root`), so the root
-            never takes a position in a page. :meth:`list_roots` lists the top level.
+            never takes a position in a page. :meth:`list_roots` lists the root categories.
         """
         _require_enabled(enabled)
         _require_page(limit, offset)
@@ -759,7 +759,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         return found
 
     def list_roots(self, *, enabled: bool | None = True) -> Sequence[Category]:
-        """Return the top level: the categories that have no parent.
+        """Return the root categories: the categories that have no parent.
 
         The same categories, in the same order, as ``service.load_graph(enabled=enabled).roots``. The
         method primes each row into the cache of single rows, as :meth:`list` primes it.
@@ -768,10 +768,10 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
 
         Returns:
-            The top-level categories, ordered by sort index.
+            The root categories, ordered by sort index.
 
         Raises:
-            TaxomeshCategoryNotFoundError: If a link to the top level names a category that is not
+            TaxomeshCategoryNotFoundError: If a link to the implicit root names a category that is not
                 stored, as when another writer deletes it during the call.
             TypeError: If ``enabled`` is neither a ``bool`` nor ``None``.
 
@@ -852,7 +852,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         # Any: metadata is the caller's own JSON — arbitrary keys, heterogeneous values.
         metadata: dict[str, Any] | None = None,
     ) -> Category:
-        """Create a category at the top level, after its last category.
+        """Create a root category, after the last one.
 
         Args:
             name: The name of the category.
@@ -877,7 +877,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
                 tuples, and such dicts. taxomesh takes a tuple as a list, and a ``StrEnum`` or
                 ``IntEnum`` member as its value. For another ``Enum``, pass ``.value``.
             TaxomeshRepositoryError: If storage fails while writing the category or its link to the
-                top level.
+                implicit root.
             TypeError: If an argument is of a type the model does not take, or ``description`` is
                 ``None``. Also if ``external_id`` is not text, an integer, a UUID or ``None``.
         """
@@ -997,7 +997,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     ) -> CategoryParentLink:
         """Give a category an additional parent.
 
-        A category with a parent is not at the top level. So a category that was at the top
+        A category with a parent is not a root category. So a category that was at the top
         level leaves it, in the same ``atomic()`` block.
 
         Args:
@@ -1049,8 +1049,8 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     def remove_parent(self, category: CategoryRef, parent: CategoryRef) -> None:
         """Remove one parent link from a category.
 
-        A no-op when the link is not stored. A category that loses its last parent moves to the
-        top level, after its last category, in the same ``atomic()`` block.
+        A no-op when the link is not stored. A category that loses its last parent becomes a
+        root category, after the last one, in the same ``atomic()`` block.
 
         Args:
             category: The category that loses a parent, or its identifier.
@@ -1080,17 +1080,17 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         to_parent: CategoryRef | None,
         before: CategoryRef | None = None,
     ) -> None:
-        """Move a category from one parent to another, onto the top level, or off it.
+        """Move a category from one parent to another, to no parent, or from no parent.
 
-        ``None`` on either side is the top level. Every check comes before the first write, so a
-        refused move changes nothing. The caller gives each category as the row or as its
-        identifier.
+        ``None`` on either side is no parent: there the category is a root category. Every check
+        comes before the first write, so a refused move changes nothing. The caller gives each
+        category as the row or as its identifier.
 
         Args:
             category: The category to move.
-            from_parent: The parent that it leaves, or ``None`` to take it off the top level.
-            to_parent: The parent that it joins, or ``None`` to put it at the top level.
-            before: The sibling to put it before: a child of ``to_parent``, or a top-level
+            from_parent: The parent that it leaves, or ``None`` when it is a root category.
+            to_parent: The parent that it joins, or ``None`` to make it a root category.
+            before: The sibling to put it before: a child of ``to_parent``, or a root
                 category when ``to_parent`` is ``None``, other than the category that moves. When it
                 is ``None``, the category goes last.
 
@@ -1100,9 +1100,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             TaxomeshCycleError: If ``to_parent`` is the category or one of its
                 descendants.
             TaxomeshValidationError: If ``to_parent`` is ``None`` and the category keeps another
-                parent: a category with a parent is not at the top level. Also if ``before`` is the
+                parent: a category with a parent is not a root category. Also if ``before`` is the
                 category that moves, or is not a child of ``to_parent``, or, for ``None``, is not
-                at the top level.
+                a root category.
             TaxomeshRepositoryError: If storage fails while writing the move.
             TypeError: If one of them is neither a ``Category`` nor a ``UUID``.
 
@@ -1129,7 +1129,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
                 kept = {lnk.parent_category_id for lnk in own}
                 if kept - {leaving, self._root_id}:
                     raise TaxomeshValidationError(
-                        f"Category {category_id} keeps another parent, so it cannot be at the top level"
+                        f"Category {category_id} keeps another parent, so it cannot be a root category"
                     )
             else:
                 check_no_cycle(category_id, to_parent_id, self._links_above(to_parent_id), names)
@@ -1179,7 +1179,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         Args:
             before_id: The category that the moving category goes before.
             category_id: The category that moves.
-            parent_id: The parent that it joins, or ``None`` for the top level.
+            parent_id: The parent that it joins, or ``None`` for no parent.
             siblings: The links of that parent, the moving category's own left out, in order.
 
         Returns:
@@ -1187,7 +1187,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         Raises:
             TaxomeshValidationError: If ``before`` is the category that moves, or is not a child of
-                the parent, or, for ``None``, not at the top level.
+                the parent, or, for ``None``, not a root category.
             TaxomeshCategoryNotFoundError: If ``before`` names no stored category, or the implicit
                 root.
         """
@@ -1197,15 +1197,15 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             if link.category_id == before_id:
                 return position
         self._require_stored(before_id)
-        where = "at the top level" if parent_id is None else f"a child of {parent_id}"
+        where = "a root category" if parent_id is None else f"a child of {parent_id}"
         raise TaxomeshValidationError(f"before names category {before_id}, which is not {where}")
 
     def reorder(self, parent: CategoryRef | None, categories: Sequence[CategoryRef]) -> None:
-        """Set the order of a parent's children, or of the top level.
+        """Set the order of a parent's children, or of the root categories.
 
         Args:
             parent: The parent whose children get the order, or its identifier, or ``None`` for
-                the top level.
+                the root categories.
             categories: The children of that parent, in the new order, each the category or its
                 identifier. A child left out keeps its position.
 
@@ -1213,7 +1213,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             TaxomeshCategoryNotFoundError: If the parent is not stored, or is the implicit root.
             TaxomeshValidationError: If ``categories`` names a category twice, as the category or as
                 its identifier. The method checks that before it reads storage. Also if a category is
-                not a child of that parent, or, for ``None``, not at the top level.
+                not a child of that parent, or, for ``None``, not a root category.
             TaxomeshRepositoryError: If storage fails while writing the order.
             TypeError: If the parent or a category is neither a ``Category`` nor a ``UUID``. Also
                 if ``categories`` is not a sequence, such as a set, a mapping or an iterator.
@@ -1230,7 +1230,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             existing = {lnk.category_id: lnk for lnk in stored}
             for uid in category_ids:
                 if uid not in existing:
-                    where = "at the top level" if parent_id is None else f"a child of {parent_id}"
+                    where = "a root category" if parent_id is None else f"a child of {parent_id}"
                     raise TaxomeshValidationError(f"Category {uid} is not {where}")
             self._save_parent_links(
                 [existing[uid].model_copy(update={"sort_index": i}) for i, uid in enumerate(category_ids)]

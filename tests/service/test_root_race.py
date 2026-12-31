@@ -3,7 +3,7 @@
 A host that starts several threads at once may build a service on each, over one repository. The
 build reads the store and, when it finds no implicit root, reads it again inside one ``atomic()``
 block, which holds the repository's lock, and stores the root only if it is still absent. So the
-second build finds the root that the first one stored, and both services show the same top level.
+second build finds the root that the first one stored, and both services list the same root categories.
 ``_root_race.py`` holds the schedule that makes both builds read the empty store first.
 """
 

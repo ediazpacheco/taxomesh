@@ -25,7 +25,7 @@ from tests.service.conftest import CountedService
 
 @dataclass(frozen=True, slots=True)
 class World:
-    """A small taxonomy: Jazz under Music, Rock at the top level, two items in Jazz."""
+    """A small taxonomy: Jazz under Music, Rock among the root categories, two items in Jazz."""
 
     music: Category
     jazz: Category

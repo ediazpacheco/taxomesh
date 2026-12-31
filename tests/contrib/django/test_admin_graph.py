@@ -216,7 +216,7 @@ class TestLinkedModel:
         repo = DjangoRepository()
         svc = TaxomeshService(repository=repo)
         cats = svc.categories.list_roots()
-        assert cats, "Expected at least one top-level category"
+        assert cats, "Expected at least one root category"
         cat = cats[0]
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
@@ -327,15 +327,15 @@ class TestDepthAndRelations:
         svc.items.add_relation(item_a.item_id, item_b.item_id, "related_to")
 
     def test_admin_graph_omits_nodes_beyond_default_depth(self, admin_client: Client) -> None:
-        """Initial graph view shows only top-level categories; subcategories load lazily."""
+        """Initial graph view shows only root categories; subcategories load lazily."""
         from django.urls import reverse  # noqa: PLC0415
 
         self._setup_deep_taxonomy()
         url = reverse("admin:taxomesh_contrib_django_graph")
         response = admin_client.get(url)
         content = response.content.decode()
-        # L0admin is the top-level category and must appear in the initial page
-        assert "L0admin" in content, "L0admin (top-level) must appear in the initial graph page"
+        # L0admin is the root category and must appear in the initial page
+        assert "L0admin" in content, "L0admin (a root category) must appear in the initial graph page"
         # L1admin is a subcategory and must NOT appear in the initial page (lazy-loaded)
         assert "L1admin" not in content, "L1admin (subcategory) must not appear in initial page — lazy-loaded"
         # data-depth-limited concept is removed; no such attribute
@@ -387,14 +387,14 @@ class TestDepthAndRelations:
         )
 
     def test_admin_graph_depth_limited_category_shows_clickable_expand_button(self, admin_client: Client) -> None:
-        """A top-level category with subcategories must show a [+] toggle button in the initial graph page."""
+        """A root category with subcategories must show a [+] toggle button in the initial graph page."""
         from django.urls import reverse  # noqa: PLC0415
 
         self._setup_deep_taxonomy()
         url = reverse("admin:taxomesh_contrib_django_graph")
         response = admin_client.get(url)
         content = response.content.decode()
-        # L0admin is at the top level and has descendants (L1admin), so it must show a toggle button
+        # L0admin is a root category and has descendants (L1admin), so it must show a toggle button
         assert "L0admin" in content, "L0admin must be present in the initial graph"
         assert "taxomesh-depth-limited" not in content, (
             "taxomesh-depth-limited class must be absent — depth limiting concept removed"

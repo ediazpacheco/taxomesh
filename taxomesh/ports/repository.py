@@ -41,10 +41,10 @@ class TaxomeshRepositoryBase(Protocol):
 
     A store holds the implicit root: a ``Category`` row named ``__root__``. Its identifier can be
     any ``UUID``, because the service finds the row by its name. When the service is built over a
-    store that holds no such row, it stores one. Each top-level category holds a parent link to the
+    store that holds no such row, it stores one. Each root category holds a parent link to the
     implicit root, and the service writes these links.
 
-    A category that holds no parent link is not at the top level: ``svc.categories.list_roots()`` and
+    A category that holds no parent link is not a root category: ``svc.categories.list_roots()`` and
     ``svc.load_graph().roots`` leave it out, and nothing raises. So a backend that loads a store written
     without these links repairs it. It first stores the implicit root, when the store holds none.
     Then it links each category that holds no parent link to the root. The file repositories link
@@ -899,7 +899,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
       service stores the links one at a time.
     - ``find_last_item_category_link`` and ``find_last_category_parent_link`` find the last link of a
       category when a new link gets no position: in ``items.add_to_category`` and ``categories.add_parent``
-      given no ``sort_index``, and in every write that puts a category at the top level. Without
+      given no ``sort_index``, and in every write that makes a category a root category. Without
       one, the service lists the links of the category.
     - ``count_items``, ``count_categories`` and ``count_tags`` count rows for ``count`` given no
       ``external_ids``, when the cache does not hold the listing, and for ``len()`` of a collection.
@@ -1081,7 +1081,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         A tie and the writes of the block are as for :meth:`find_last_item_category_link`.
 
         Args:
-            parent_category_id: The identifier of the parent. For the top level, the service gives
+            parent_category_id: The identifier of the parent. For the root categories, the service gives
                 the identifier of the implicit root.
 
         Returns:

@@ -3,7 +3,7 @@
 One rule, applied without exception: **the root's identifier answers not-found wherever a member
 takes a category**, whether it hands a category back, filters by one, or adds or moves something
 under one. The root is a storage mechanism, not a domain entity — the link target that makes
-``list_roots()`` computable — and the top level is reached through ``list_roots()`` and ``None`` in ``move``
+``list_roots()`` computable — and the root categories are reached through ``list_roots()`` and ``None`` in ``move``
 and ``reorder`` alone.
 
 The root remains a genuine stored ``Category`` throughout. This is a visibility rule at the service
@@ -138,7 +138,7 @@ class TestTheRootIsNotARow:
 class TestTheRootIsNotALocation:
     """Every member that takes a category as a parent, a filter or a category link answers not-found.
 
-    The top level is reached through ``list_roots()`` and ``None`` in ``move`` and ``reorder`` alone.
+    The root categories are reached through ``list_roots()`` and ``None`` in ``move`` and ``reorder`` alone.
     Each refused write is asserted with the links it would have changed, because the root is a
     stored row: a guard that went missing would let the write succeed.
     """

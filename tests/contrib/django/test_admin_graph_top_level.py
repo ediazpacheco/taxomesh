@@ -1,7 +1,7 @@
-"""The admin graph's drag-and-drop names the top level with an empty parent, never the root's id.
+"""The admin graph's drag-and-drop names the root categories with an empty parent, never the root's id.
 
-The graph page renders a top-level category with an empty ``data-parent-uuid``, and the reorder and
-reparent endpoints read an empty parent as the top level: ``None`` in ``categories.reorder`` and
+The graph page renders a root category with an empty ``data-parent-uuid``, and the reorder and
+reparent endpoints read an empty parent as the root categories: ``None`` in ``categories.reorder`` and
 ``categories.move``. The root's identifier is refused there, as everywhere a category is taken.
 """
 

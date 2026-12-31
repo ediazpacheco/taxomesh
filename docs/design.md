@@ -101,7 +101,7 @@ A type's name says what kind of thing it is:
 `tests/test_architecture.py` asserts the `Base` suffix. `tests/test_packaging.py` asserts that
 `YamlRepository` has no alias spelled `YAMLRepository`.
 
-Two more rules apply to a member's name:
+These rules apply to the name of a member:
 
 - No public name of the service, its collections or the port contains `_for_`.
 - `_by_` names the field of the row that a member finds rows by. For a lookup it is a unique key:
@@ -111,8 +111,12 @@ Two more rules apply to a member's name:
 - The first word of a name tells what the member returns. `list` returns a sequence. `get`, and the
   port's `find`, return one row or `None`. `get_many`, and the port's `map`, return a mapping.
   `count` returns an `int`. A sequence of rows comes from a `list` member alone, or from `search`:
-  the top level is `categories.list_roots()`.
+  the root categories are `categories.list_roots()`.
 
+- A method starts with a verb, and what a noun names is a property. `node.ancestors`, `graph.roots`
+  and `svc.info` are properties. `svc.load_graph()`, `related.list_items_of_type()` and
+  `graph.walk()` are methods. `load` reads a whole snapshot from storage, as `json.load` reads a
+  whole document. The one exception is `atomic()`, the name that Django gives the same block.
 - A link is added and removed: `add_parent` and `remove_parent`, `add_to_category` and
   `remove_from_category`, `add_tag` and `remove_tag`, `add_relation` and `remove_relation`. Each
   `add_` member has its `remove_`. The words after the verb give the direction: the item goes into
@@ -121,10 +125,12 @@ Two more rules apply to a member's name:
 - One concept has one name, in the service, the port, the models, the Django integration, the
   commands, the HTTP schemas and the docs. An item in a category is an `ItemCategoryLink`, a
   "category link" in the docs, stored in `taxomesh_item_category_link` and under `item_category_links`.
-  "Parent" is for the parent of a category alone.
+  "Parent" is for the parent of a category alone, and its identifier is `parent_category_id` in the
+  port, the link model, a request schema and a command option. A category with no parent is a root
+  category, which `list_roots()` and `graph.roots` list.
 
 `tests/surface/test_api_law.py` asserts the first three rules, and `tests/surface/test_names.py` and
-`tests/surface/test_item_category_link_names.py` the last two.
+`tests/surface/test_item_category_link_names.py` the last three.
 
 ### Choosing a name
 
@@ -287,8 +293,8 @@ field. No test checks that a new field declares one.
 
 ## The root invariant
 
-Storage keeps the implicit root, a category that no member of the service returns. A category is at
-the top level exactly when it has no other parent. Storage holds that as a parent link to the
+Storage keeps the implicit root, a category that no member of the service returns. A category is a
+root category exactly when it has no other parent. Storage holds that as a parent link to the
 implicit root:
 
 ```python
@@ -308,7 +314,7 @@ assert {c.name for c in svc.categories.list_roots()} == {"Recorded music", "Jazz
   or the deletion of the parent, the link to the implicit root is stored again.
 - `list_roots()` and `load_graph().roots` read the same links. So, on a store that keeps the port contract,
   they list the same categories for the same `enabled`.
-- No signature names the implicit root: `None` stands for the top level in `move` and `reorder`.
+- No signature names the implicit root: `None` stands for no parent in `move` and `reorder`.
   Every member treats the identifier of the implicit root as that of a category that is not
   stored. `get` answers `None`, and subscript or a filter raises not-found.
 - A store that breaks the invariant is repaired. A file repository repairs it when it loads its
@@ -316,7 +322,7 @@ assert {c.name for c in svc.categories.list_roots()} == {"Recorded music", "Jazz
   migration `0011_root_invariant` repairs it once, and `0012_implicit_root` stores the implicit root
   once and merges any duplicates.
 
-**Why:** "top level" has one meaning, which every read agrees on. To list the top level, a member
+**Why:** "root category" has one meaning, which every read agrees on. To list the root categories, a member
 reads the links to the implicit root, then the rows that they name. It does not read the parents of
 every category.
 
@@ -406,8 +412,9 @@ its one HTTP-related dependency, is a core dependency.
 - A request schema carries the arguments of the member that it serves, in the member's order. So an
   endpoint passes a create request with `**body.model_dump()`, and an update request with
   `**body.model_dump(exclude_unset=True)`, which gives only the fields that the request set.
-- A field that names an entity ends in `_id`, where the member's parameter is the noun. An endpoint
-  passes such a field by its name: `parent=body.parent_category_id`.
+- A field that names an entity is its identifier, under the name that the port gives it:
+  `category_id`, `parent_category_id`. The member's parameter is the noun, `category` or `parent`,
+  so an endpoint passes such a field by its name: `parent=body.parent_category_id`.
 - The service returns domain models. `serializers` turns them into JSON-ready values, and
   `errors.to_status_and_body(exc)` is the one error mapping.
 
@@ -433,7 +440,7 @@ modules. No test checks the imports of `contrib/api`.
   of them again. `tests/service/test_ordering_reads.py` asserts it, and the ancestors above.
 - **A new link with no position reads one link at most, when the backend can find the last one.**
   `items.add_to_category` and `add_parent` read the stored link of the pair or, when there is none, the last
-  one of the category. A write that puts a category at the top level reads the last one there. On a
+  one of the category. A write that makes a category a root category reads the last link to the implicit root. On a
   backend without `find_last_item_category_link` or `find_last_category_parent_link`, they read the
   links of the category.
   `tests/service/test_add_item_last.py` and `tests/contrib/django/test_django_category_writes.py` assert it.

@@ -209,7 +209,7 @@ def category_list_roots(
     ctx: typer.Context,
     state: EnabledState = typer.Option(EnabledState.ENABLED, "--state", help=CATEGORY_STATE_HELP),
 ) -> None:
-    """List the top level: the categories that have no parent."""
+    """List the root categories: the categories that have no parent."""
     svc = _service(ctx)
     with _cli_errors():
         categories = svc.categories.list_roots(enabled=STATE_FILTERS[state])
@@ -224,7 +224,7 @@ def category_create(
     slug: str = typer.Option("", "--slug", help="Slug, unique within its kind (by default, none)"),
     external_id: str | None = typer.Option(None, "--external-id", help=EXTERNAL_ID_HELP),
 ) -> None:
-    """Create a category at the top level."""
+    """Create a root category."""
     svc = _service(ctx)
     with _cli_errors():
         cat = svc.categories.create(name=name, description=description, slug=slug, external_id=external_id)
@@ -240,7 +240,7 @@ def category_add_parent(
         None, "--sort-index", help="Sort index within the parent (by default, after the last child)"
     ),
 ) -> None:
-    """Add a parent to a category. A category with a parent is not at the top level."""
+    """Add a parent to a category. A category with a parent is not a root category."""
     svc = _service(ctx)
     with _cli_errors():
         link = svc.categories.add_parent(category_id, parent_category_id, sort_index=sort_index)
@@ -261,8 +261,8 @@ def category_remove_parent(
     Args:
         ctx: Typer context carrying verbose flag and config path.
         category_id: The category losing a parent.
-        parent_category_id: The parent to remove. A category that loses its last parent is back at the
-            top level.
+        parent_category_id: The parent to remove. A category that loses its last parent is a root
+            category again.
     """
     svc = _service(ctx)
     with _cli_errors():
@@ -703,7 +703,7 @@ def graph_cmd(
         help="Which rows to draw: enabled, disabled or all",
     ),
 ) -> None:
-    """Draw the category graph as a tree, from the top-level categories down.
+    """Draw the category graph as a tree, from the root categories down.
 
     A category that several parents share is drawn under each of them. A
     category that is already on the path being drawn is marked ↻ cycle, and

@@ -3,7 +3,7 @@
 With the root stored by ``migrate``, two services that start at the same moment find it, and neither
 stores another. A database that two such services left with two roots, before this migration, holds
 one afterwards: the root that every service and ``0011`` pick, the one with the lowest key, takes the
-child links of the other, and the other is deleted. Then the store is brought to the top-level
+child links of the other, and the other is deleted. Then the store is brought to the root
 invariant, as ``0011`` brings it. The forward function runs here with the live app registry, over rows
 planted through the repository port, which is the only way to store those shapes.
 """
@@ -134,7 +134,7 @@ class TestTheMigrationStoresOneRoot:
         stray = repository.save_category(Category(name="Made by the second"))
         both = repository.save_category(Category(name="Both"))
         song = service.items.create("Song")
-        # The shape that two services and then 0011 left: the second root at the top level under the
+        # The shape that two services and then 0011 left: the second root under the
         # first, its own categories under it, one of them under another category too, and an item in it.
         for child, parent, position in [(second, first, 0), (stray, second, 4), (both, second, 1), (both, jazz, 2)]:
             repository.save_category_parent_link(

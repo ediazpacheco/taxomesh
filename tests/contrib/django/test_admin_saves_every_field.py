@@ -5,8 +5,8 @@ the service call does not pass would be dropped without a word: the form shows t
 reports success, and the stored row does not take it. The fields at risk are an item's external id,
 a category's and an item's enabled state (on create, which the service's ``create`` does not take,
 and on change), and a tag's metadata on create and on change. The pages at risk are a category's
-change page at the top level, which must save as the browser renders it and still offer a way off
-the top level, and a tag's, which must save a tag holding no metadata and an emptied metadata box.
+change page for a root category, which must save as the browser renders it and still offer a way to
+give it a parent, and a tag's, which must save a tag holding no metadata and an emptied metadata box.
 
 A save is judged by the **stored** row, not by the service call: the routing tests beside this file
 already pin which member is called, and a call that omits a keyword passes them. A refusal is judged
@@ -304,11 +304,11 @@ class TestTheReservedNameIsReported:
 class TestAChangePageSavesAsRendered:
     """A category's change page saves when it is posted as the browser renders it.
 
-    For a category at the top level — where ``create`` puts every category — the parent-link inline
+    For a root category, which every category is when ``create`` returns it, the parent-link inline
     listed its link to the implicit root, and that row's parent select, whose choices leave the root
     out, rendered no option at all. The browser sent no parent for the row, so every save failed
     with "This field is required." and no edit on the page could be stored; deleting the row, the
-    only way through, took the category off the top level.
+    only way through, left the category with no link to the implicit root.
     """
 
     def test_an_edit_is_stored(self, admin_client: Client) -> None:
@@ -349,11 +349,11 @@ class TestAChangePageSavesAsRendered:
 
 
 class TestTheTopLevel:
-    """The category page shows whether a category is at the top level, and its parents decide it.
+    """The category page shows whether a category is a root category, and its parents decide it.
 
-    A category is at the top level exactly when it has no parent, so the page offers no control of
+    A category is a root category exactly when it has no parent, so the page offers no control of
     its own for it: the flag is read-only, and adding or removing a parent through either inline
-    goes through the service, which moves the category off the top level or back onto it.
+    goes through the service, which keeps the root invariant.
     """
 
     @staticmethod
@@ -371,7 +371,7 @@ class TestTheTopLevel:
         at_top = admin_client.get(_category_change_url(music.category_id)).content.decode()
         below = admin_client.get(_category_change_url(jazz.category_id)).content.decode()
 
-        assert "At the top level" in at_top
+        assert "Root category" in at_top
         assert "icon-yes" in self._top_level_flag(at_top)
         assert "icon-no" in self._top_level_flag(below)
         assert f'name="{TOP_LEVEL_BOX}"' not in at_top

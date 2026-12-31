@@ -274,7 +274,7 @@ def test_categories_list_filtered_by_external_id(service: TaxomeshService) -> No
 
 
 def test_categories_list_external_id_none_returns_all(service: TaxomeshService) -> None:
-    """``categories.list_roots()`` returns every top-level category."""
+    """``categories.list_roots()`` returns every root category."""
     service.categories.create(name="P")
     service.categories.create(name="Q")
     result = service.categories.list_roots()

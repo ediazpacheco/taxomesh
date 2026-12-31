@@ -498,7 +498,7 @@ class FileRepositoryBase(ABC):
         """Store a category row: insert it, or replace the stored row with its identifier.
 
         The given row does not change. An update stores the version of the row that it replaces
-        plus one. A write that stores the implicit root also restores the top-level invariant, as a
+        plus one. A write that stores the implicit root also restores the root invariant, as a
         load does. Each category that holds no parent link gains a link to the root.
 
         Args:

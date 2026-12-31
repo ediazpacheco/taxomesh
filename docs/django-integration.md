@@ -30,7 +30,7 @@ python manage.py migrate
 
 `get_taxomesh_service_with_django(using="default")`, from `taxomesh.contrib.django`, builds a
 `TaxomeshService` over `DjangoRepository` on that database alias. Building a service makes one
-query, to find the [implicit root](python-api.md#the-top-level), and each service has a cache of its
+query, to find the [implicit root](python-api.md#root-categories), and each service has a cache of its
 own. So build one for each process, at its first use, and share it, as the bridge below does. The
 cache serves no read made inside a transaction, yours or its own. So with `ATOMIC_REQUESTS`, every
 read of a view reaches the database.

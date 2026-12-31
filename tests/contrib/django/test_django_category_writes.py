@@ -1,7 +1,7 @@
 """On Django, a category write costs the same whatever the store holds beside the rows that it touches.
 
 ``DjangoRepository`` has the optional members that find the last link, so a write finds the last position
-under a parent, or at the top level, without the other links. It has
+under a parent, or among the root categories, without the other links. It has
 the optional member ``list_categories_by_name``, so a service finds the implicit root without the other
 categories.
 """

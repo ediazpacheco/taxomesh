@@ -33,7 +33,7 @@ CHILDREN: Final[str] = "admin:taxomesh_contrib_django_graph_children"
 
 @dataclass(frozen=True)
 class Scene:
-    """Categories A, B and C at the top level, and items I and J in A, in that order."""
+    """Categories A, B and C among the root categories, and items I and J in A, in that order."""
 
     a: Category
     b: Category
@@ -53,7 +53,7 @@ def scene() -> Scene:
 
 
 def _state(scene: Scene) -> dict[str, list[str]]:
-    """The top level, A's children, and the items of A and of B, by name."""
+    """The root categories, A's children, and the items of A and of B, by name."""
     svc = TaxomeshService(DjangoRepository(), cache_ttl=0)
     return {
         "top": [category.name for category in svc.categories.list_roots()],

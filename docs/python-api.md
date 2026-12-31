@@ -159,7 +159,7 @@ as `svc.categories.update(row, …)`. What it is connected to is on its graph no
 A link joins two entities, and the member named beside it stores it. `sort_index` is a position,
 lower first: among a parent's children or a category's items, as `reorder` and `move` set it, and
 among an item's relations. A new link given no position goes after the last, and so does a new
-category at the top level.
+root category.
 
 | Link | Fields | Stored by |
 |---|---|---|
@@ -218,13 +218,13 @@ assert svc.categories.get_many([retired], enabled=True) == {}
 assert svc.categories[retired].name == "Retired"
 ```
 
-## The top level
+## Root categories
 
-A category is at the top level exactly when it has no parent. `list_roots()` lists the top level, in
-the same order as `svc.load_graph().roots`, and `None` stands for it in `move` and `reorder`. `create`
-puts a category there, `add_parent` takes it off, and losing its last parent puts it back. Storage
-holds the top level as links to the implicit root, which no signature names. Every member treats the
-identifier of the implicit root as that of a category that is not stored.
+A category is a root category exactly when it has no parent. `list_roots()` lists the root categories, in
+the same order as `svc.load_graph().roots`, and `None` stands for no parent in `move` and `reorder`.
+`create` makes one, `add_parent` gives it a parent, and a category that loses its last parent is one again.
+Storage holds the root categories as links to the implicit root, which no signature names. Every member
+treats the identifier of the implicit root as that of a category that is not stored.
 
 ```python
 assert [c.name for c in svc.categories.list_roots()] == ["Music"]
@@ -314,7 +314,7 @@ else:
 
 | Member | Returns | Does |
 |---|---|---|
-| `create(name, *, description="", slug="", external_id=None, metadata=None)` | `Category` | Creates a category at the top level |
+| `create(name, *, description="", slug="", external_id=None, metadata=None)` | `Category` | Creates a root category |
 | `update(category, *, name, description, slug, external_id, enabled, metadata, expected_version=None)` | `Category` | Stores a new row with the fields given |
 | `delete(key, /)` | `None` | Deletes it, and every link that names it |
 | `get_by_slug(slug, /)` | `Category \| None` | The category with that slug; `""` is no slug |
@@ -323,12 +323,12 @@ else:
 | `get_many_by_external_id(external_ids, /, *, enabled=None, strict=False)` | `Mapping[str, Category]` | The same, keyed by stored external id |
 | `list(*, parent=None, item=None, external_ids=None, enabled=True, strict=False, limit=None, offset=0)` | `Sequence[Category]` | Every enabled category, at every level; or a parent's children; or an item's categories; or those of `external_ids`, in that order |
 | `count(*, parent=None, item=None, external_ids=None, enabled=True, strict=False)` | `int` | `len(list(...))` for the same arguments |
-| `list_roots(*, enabled=True)` | `Sequence[Category]` | The top level |
+| `list_roots(*, enabled=True)` | `Sequence[Category]` | The root categories |
 | `search(query, *, limit=20, parent=None, enabled=True, fuzzy=True)` | `Sequence[Category]` | Ranked matches: see [Search](#search) |
 | `add_parent(category, parent, *, sort_index=None)` | `CategoryParentLink` | Adds a parent, keeping the others |
 | `remove_parent(category, parent)` | `None` | Removes one parent |
 | `move(category, *, from_parent, to_parent, before=None)` | `None` | Moves it from one parent to another |
-| `reorder(parent, categories)` | `None` | Orders a parent's children, or the top level |
+| `reorder(parent, categories)` | `None` | Orders a parent's children, or the root categories |
 
 ### Writing
 
@@ -395,7 +395,7 @@ assert [c.name for c in svc.categories.list(item=kob)] == ["Jazz"]  # the catego
 `list(parent=…)` orders the children by their sort index under that parent. `list(item=…)` orders
 the categories of the item by the sort index of each category link. With no filter, `list()` returns
 every category that `enabled` keeps, at every level, by name, then by identifier. `parent=None` is no
-filter: `list_roots()` lists the top level, by sort index, then by identifier. On Django, the collation of
+filter: `list_roots()` lists the root categories, by sort index, then by identifier. On Django, the collation of
 the database orders the names.
 
 Passing both filters raises `TaxomeshValidationError`, since they reach different reads. A filter
@@ -689,7 +689,7 @@ limit is left out. A `root` that `enabled` leaves out raises its not-found error
 | `graph[key]` | `CategoryNode` | raises `TaxomeshCategoryNotFoundError` |
 | `graph.get(key, default=None, /)` | `CategoryNode` | `default` |
 | `key in graph` · `len(graph)` | `bool` · `int` | `False` · `0` |
-| `graph.roots` | `Sequence[CategoryNode]`, the top level, or the `root` category | empty |
+| `graph.roots` | `Sequence[CategoryNode]`, the root categories, or the category given as `root` | empty |
 | `graph.walk()` | `Iterator[CategoryNode]` | — |
 
 | Node member | Returns |
@@ -700,7 +700,7 @@ limit is left out. A `root` that `enabled` leaves out raises its not-found error
 | `node.descendants` · `node.ancestors` | `Sequence[CategoryNode]`, every level down or up, depth-first in the order of `children` or `parents`, each once, the node left out |
 
 `walk()` is the only member that visits every node of the graph. It yields every node once,
-including a category that no top-level category reaches. `walk()` and both node walks end on a cycle
+including a category that no root category reaches. `walk()` and both node walks end on a cycle
 in stored data. The graph itself does not iterate.
 
 ```python

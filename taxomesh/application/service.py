@@ -318,7 +318,7 @@ class TaxomeshService:
 
         Returns:
             A ``TaxomeshGraph`` snapshot. Without ``root``, its ``roots`` is empty when the snapshot
-            holds no top-level category. The nodes in ``roots`` are ordered by the ``sort_index`` of
+            holds no root category. The nodes in ``roots`` are ordered by the ``sort_index`` of
             their link to the implicit root, then by identifier. In a graph limited by ``root``, the
             only node in ``roots`` is ``root``.
 
@@ -348,7 +348,7 @@ class TaxomeshService:
 
         # A link is kept only when the snapshot holds both of its categories, so every identifier
         # in these maps names a node: when the enabled filter leaves out a category, it leaves out
-        # its links too. The links to the implicit root give the top level, which is what
+        # its links too. The links to the implicit root give the root categories, which is what
         # ``categories.list_roots()`` lists.
         top_level: dict[UUID, int] = {}
         child_links: dict[UUID, list[CategoryParentLink]] = {}
@@ -385,7 +385,7 @@ class TaxomeshService:
             parents=parents,
             items=items,
             # The identifier breaks a tie: ``create`` puts each new category after the last, but a
-            # position given by hand, or a top level that a migration or a file repository normalized
+            # position given by hand, or root categories that a migration or a file repository normalized
             # at 0, can tie. With the identifier, the order does not depend on the order in which the
             # repository lists the links: it is the port's ``(parent, sort_index, category_id)``
             # order, which ``categories.list_roots()`` also gives.

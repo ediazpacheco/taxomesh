@@ -102,7 +102,7 @@ class TestSharedNodeIdentity:
         assert parent_ids == {alpha.category_id, beta.category_id}
 
     def test_a_top_level_node_has_no_parents(self) -> None:
-        """The implicit root is not a node, so a top-level category's parents are empty.
+        """The implicit root is not a node, so a root category's parents are empty.
 
         Its stored link to the root is real — ``create`` writes one for every category — but the
         root is invisible to every public read, the graph included.
@@ -248,7 +248,7 @@ class TestEnabledFilterMembership:
         assert service.load_graph(enabled=None)[shared.category_id].category.name == "Shared"
 
     def test_a_category_whose_only_parent_was_filtered_out_is_not_a_root(self) -> None:
-        """A category with a parent is not at the top level, whatever the filter keeps.
+        """A category with a parent is not a root category, whatever the filter keeps.
 
         Parent links are filtered on **both** endpoints, so disabling ``Shared`` drops its link
         to ``Leaf`` as well. ``Leaf`` still has that parent, so it holds no link to the root and is

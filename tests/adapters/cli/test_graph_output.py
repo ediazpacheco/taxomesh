@@ -276,7 +276,7 @@ class TestMaxDepth:
         assert "Item4" in output
 
     def test_graph_max_depth_one_shows_only_root_categories(self) -> None:
-        """--max-depth 1 shows top-level categories + their direct items but no child categories."""
+        """--max-depth 1 shows root categories + their direct items but no child categories."""
         svc = self._make_deep_service()
         output = self._render_graph_cmd(["--max-depth", "1"], svc)
         assert "L0" in output
@@ -324,7 +324,7 @@ def _graph_output(svc: TaxomeshService, args: list[str]) -> tuple[int, str]:
 
 
 def _service_with_a_stored_cycle() -> TaxomeshService:
-    """R at the top level, A under R, B under A, and A under B: a cycle only a direct port write stores."""
+    """R among the root categories, A under R, B under A, and A under B: a cycle only a direct port write stores."""
     repo = InMemoryRepository()
     svc = TaxomeshService(repository=repo)
     r = svc.categories.create(name="R")

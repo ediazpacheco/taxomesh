@@ -111,7 +111,7 @@ def test_category_create_with_description() -> None:
 
 
 def test_category_add_parent() -> None:
-    """The parent link is stored, and the child leaves the top level."""
+    """The parent link is stored, and the child leaves the root categories."""
     repo = InMemoryRepository()
     svc = _svc_with_repo(repo)
     parent = svc.categories.create(name="Parent")
@@ -1106,7 +1106,7 @@ def test_graph_of_fifty_categories_and_two_hundred_items_draws_within_three_seco
     repo = InMemoryRepository()
     svc = _svc_with_repo(repo)
 
-    # Build a taxonomy: 10 top-level categories, each with 4 children = 50 categories
+    # Build a taxonomy: 10 root categories, each with 4 children = 50 categories
     top_cats = [svc.categories.create(f"Top{i}") for i in range(10)]
     all_cats = list(top_cats)
     for parent in top_cats:

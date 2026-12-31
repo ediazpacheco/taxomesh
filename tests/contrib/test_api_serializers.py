@@ -111,10 +111,10 @@ class TestGraphToDictMultiLevel:
 
 
 class TestGraphToDictMultipleRoots:
-    """Several top-level categories."""
+    """Several root categories."""
 
     def test_all_roots_present(self, service: TaxomeshService) -> None:
-        """All top-level categories appear in the ``roots`` list."""
+        """All root categories appear in the ``roots`` list."""
         service.categories.create(name="Alpha")
         service.categories.create(name="Beta")
         service.categories.create(name="Gamma")

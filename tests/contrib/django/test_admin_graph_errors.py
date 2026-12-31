@@ -143,13 +143,13 @@ def _post(client: Client, url: str, payload: dict[str, object]) -> tuple[int, di
 
 @pytest.fixture
 def stored() -> tuple[TaxomeshService, Category, Category]:
-    """Two top-level categories, A then B, in the database that the admin reads."""
+    """Two root categories, A then B, in the database that the admin reads."""
     svc = TaxomeshService(DjangoRepository(), cache_ttl=0)
     return svc, svc.categories.create(name="A"), svc.categories.create(name="B")
 
 
 def _move(url: str, a: Category, b: Category) -> dict[str, object]:
-    """A valid body: B before A at the top level, or B moved under A."""
+    """A valid body: B before A among the root categories, or B moved under A."""
     if url == REORDER:
         return {"kind": "category", "parent_uuid": "", "ordered_uuids": [str(b.category_id), str(a.category_id)]}
     return {

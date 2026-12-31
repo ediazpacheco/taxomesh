@@ -1,8 +1,8 @@
 """Query-count gates for the admin's two reading graph views.
 
 The point is not that the views are *fast* but that their cost is **constant**: the same
-number of queries for 3 top-level categories as for 12, and for 3 items as for 9. A query per
-top-level category, or a relation query per item plus one lookup per relation, would make the
+number of queries for 3 root categories as for 12, and for 3 items as for 9. A query per
+root category, or a relation query per item plus one lookup per relation, would make the
 cost grow with the page, and no other test would notice: every other test asserts what renders,
 never what it cost.
 
@@ -58,7 +58,7 @@ class Corpus:
     """A populated store plus what the two views are expected to render from it."""
 
     holder_id: UUID
-    """A top-level category holding ``size`` items, each carrying two outgoing relations."""
+    """A root category holding ``size`` items, each carrying two outgoing relations."""
     root_names: tuple[str, ...]
     item_names: tuple[str, ...]
     size: int
@@ -146,12 +146,12 @@ def count_queries(call: Callable[[], object]) -> int:
 
 
 def test_graph_view_costs_a_constant_number_of_queries(corpus: Corpus, admin_user: User) -> None:
-    """The initial graph page must not cost a query for each top-level category."""
+    """The initial graph page must not cost a query for each root category."""
     render_graph(admin_user)  # warm Django's own permission cache, outside the measurement
     count = count_queries(lambda: render_graph(admin_user))
     assert count == EXPECTED_GRAPH_QUERIES, (
-        f"graph_view issued {count} queries for {corpus.size} top-level categories; expected a constant "
-        f"{EXPECTED_GRAPH_QUERIES}. A count near {corpus.size + 4} means one subscript per top-level category."
+        f"graph_view issued {count} queries for {corpus.size} root categories; expected a constant "
+        f"{EXPECTED_GRAPH_QUERIES}. A count near {corpus.size + 4} means one subscript per root category."
     )
 
 
@@ -159,11 +159,11 @@ def test_graph_view_renders_every_display_root(corpus: Corpus, admin_user: User)
     """Guard against a query count that is constant only because rows went missing."""
     html = render_graph(admin_user)
     missing = [name for name in corpus.root_names if name not in html]
-    assert not missing, f"top-level categories absent from the graph page: {missing}"
+    assert not missing, f"root categories absent from the graph page: {missing}"
 
 
 def test_graph_view_hides_subcategories(corpus: Corpus, admin_user: User) -> None:
-    """Only top-level categories are rendered; children arrive through the lazy-load endpoint."""
+    """Only root categories are rendered; children arrive through the lazy-load endpoint."""
     html = render_graph(admin_user)
     assert f"child-{corpus.size}-0" not in html, "a subcategory leaked into the initial graph page"
 

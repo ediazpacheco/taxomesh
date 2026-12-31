@@ -37,7 +37,7 @@ from taxomesh.domain.types import FrozenDict, FrozenList
 
 pytestmark = pytest.mark.django_db
 
-# Metadata with a dict and a list below the top level, and each kind of JSON value.
+# Metadata with a dict and a list below the root categories, and each kind of JSON value.
 METADATA: Final = {"b": {"year": 1959, "rating": 4.5}, "a": [1, [True, None], {"label": "Año"}], "empty": {}}
 
 # How many entities of each kind the store holds.

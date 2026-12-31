@@ -106,9 +106,9 @@ GRAPH_REPARENT_PATH: Final[str] = "graph/reparent/"
 GRAPH_CHILDREN_PATH: Final[str] = "graph/children/"
 DRAG_KIND_ITEM: Final[str] = "item"
 DRAG_KIND_CATEGORY: Final[str] = "category"
-# The category page's read-only flag for the top level; CategoryModelAdmin.at_top_level renders it.
+# The category page's read-only flag of a root category; CategoryModelAdmin.at_top_level renders it.
 TOP_LEVEL_FIELD: Final[str] = "at_top_level"
-# How the graph's drag-and-drop names the top level as a parent: a category there has none.
+# How the graph's drag-and-drop names the parent of a root category, which has none.
 TOP_LEVEL_PARENT: Final[str] = ""
 # The read-only field of a change page that shows the ↗ link to the linked record.
 _LINKED_RECORD_FIELD: Final[str] = "linked_record_url"
@@ -142,13 +142,13 @@ def _uuid_from_payload(raw: object) -> UUID:
 
 
 def _parent_from_payload(raw: object) -> UUID | None:
-    """Read a parent the graph's drag-and-drop sends: the empty string is the top level.
+    """Read a parent the graph's drag-and-drop sends: the empty string is no parent.
 
     Args:
         raw: The parent as the payload carries it.
 
     Returns:
-        The parent's identifier, or ``None`` for the top level.
+        The parent's identifier, or ``None`` for no parent.
 
     Raises:
         ValueError: If it is neither empty nor a UUID.
@@ -271,7 +271,7 @@ def _item_entry(item: Item, *, depth: int, parent_uuid: str, sort_index: int) ->
 def _category_entry(
     category: Category, *, depth: int, parent_uuid: str, has_descendants: bool, sort_index: int
 ) -> GraphEntry:
-    """Return the graph entry of a category under ``parent_uuid``, which is ``TOP_LEVEL_PARENT`` at the top level."""
+    """Return the graph entry of a category under ``parent_uuid``: ``TOP_LEVEL_PARENT`` for a root category."""
     return GraphEntry(
         depth=depth,
         kind=DRAG_KIND_CATEGORY,
@@ -827,7 +827,7 @@ class CategoryParentLinkInline(_CategoryLinkInline):
         inline listed the link to it, the line of that link would show a select with no option. The
         browser would then send no parent for that line, and each save of the page would fail on a
         required field with no value. The link stays stored: the inline only leaves out its line.
-        The page shows it as the read-only top-level flag, and the service adds or removes it as
+        The page shows it as the read-only flag of a root category, and the service adds or removes it as
         the other parents change.
 
         Args:
@@ -1145,7 +1145,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
     def reorder_view(self, request: HttpRequest) -> HttpResponse:
         """Reorder the items or the child categories of one parent, as the graph page's drag-and-drop sends them.
 
-        An empty ``parent_uuid`` names the top level, which only categories have. The user needs the
+        An empty ``parent_uuid`` names no parent, which only a category can have. The user needs the
         permission to change the kind that the request reorders.
         """
         body = self._read_move(request, ("parent_uuid", "ordered_uuids"))
@@ -1163,7 +1163,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
             svc = self._make_service()
             if kind == DRAG_KIND_ITEM:
                 if parent_uuid is None:
-                    return JsonResponse({"error": "Items have no top level"}, status=HTTPStatus.BAD_REQUEST)
+                    return JsonResponse({"error": "An item cannot be a root category"}, status=HTTPStatus.BAD_REQUEST)
                 svc.items.reorder(parent_uuid, ordered_uuids)
             else:
                 svc.categories.reorder(parent_uuid, ordered_uuids)
@@ -1175,8 +1175,8 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
     def reparent_view(self, request: HttpRequest) -> HttpResponse:  # noqa: PLR0911
         """Move an item or a category from one parent to another, as the graph page's drag-and-drop sends it.
 
-        An empty ``old_parent_uuid`` or ``new_parent_uuid`` names the top level, which only
-        categories have. The user needs the permission to change the kind that the request moves.
+        An empty ``old_parent_uuid`` or ``new_parent_uuid`` names no parent, which only
+        a category can have. The user needs the permission to change the kind that the request moves.
         """
         body = self._read_move(request, ("node_uuid", "old_parent_uuid", "new_parent_uuid", "insert_before_uuid"))
         if isinstance(body, JsonResponse):
@@ -1198,7 +1198,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
                 return JsonResponse({"error": "The implicit root cannot be moved"}, status=HTTPStatus.BAD_REQUEST)
             if kind == DRAG_KIND_ITEM:
                 if old_parent_uuid is None or new_parent_uuid is None:
-                    return JsonResponse({"error": "Items have no top level"}, status=HTTPStatus.BAD_REQUEST)
+                    return JsonResponse({"error": "An item cannot be a root category"}, status=HTTPStatus.BAD_REQUEST)
                 svc.items.move(
                     node_uuid,
                     from_category=old_parent_uuid,
@@ -1220,11 +1220,11 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         return JsonResponse({"ok": True})
 
     def graph_view(self, request: HttpRequest) -> HttpResponse:
-        """Return the graph page: the top-level categories, whose children the page loads when it opens each one.
+        """Return the graph page: the root categories, whose children the page loads when it opens each one.
 
         The page reads the graph with ``enabled=None``, so the filter leaves out no category. It
         starts at ``graph.roots``. It therefore does not draw the categories of a stored cycle that
-        no top-level category reaches. It also does not draw a category that only those categories
+        no root category reaches. It also does not draw a category that only those categories
         reach. ``graph.walk()`` yields them all. When the graph holds only such categories, the
         page says "No categories found."
 
@@ -1246,9 +1246,9 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
             # level, and whether each has anything under it.
             root_nodes = svc.load_graph(enabled=None).roots
 
-            # A top-level category has one link, its link to the implicit root, so this read of
+            # A root category has one link, its link to the implicit root, so this read of
             # those links gives the STORED sort_index values that these entries render. The
-            # drag-and-drop payload names their parent as the top level, never by the identifier
+            # drag-and-drop payload names their parent as the root categories, never by the identifier
             # of the implicit root.
             root_ids = [node.category.category_id for node in root_nodes]
             root_links = svc.repository.list_category_parent_links(category_ids=root_ids) if root_ids else []
@@ -1418,8 +1418,8 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
 
         Django's default ``save_formset`` writes the links through the ORM, which keeps whatever
         link to the implicit root the category has. ``add_parent`` and ``remove_parent`` keep the
-        top level instead. A category that gets a parent leaves the top level. A category that
-        loses its last parent returns to it. For a line whose pair changed, the method adds the new
+        root invariant instead. A category that gets a parent is no longer a root category. A category
+        that loses its last parent is a root category again. For a line whose pair changed, the method adds the new
         parent, then removes the old one. The other inlines use Django's default save, through the
         ORM.
 
@@ -1452,12 +1452,12 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
                     if (stored.category_id, stored.parent_category_id) != (link.category_id, link.parent_category_id):
                         svc.categories.remove_parent(stored.category_id, stored.parent_category_id)
 
-    @admin.display(boolean=True, description="At the top level")
+    @admin.display(boolean=True, description="Root category")
     def at_top_level(self, obj: CategoryModel | None) -> bool | None:
-        """Whether the category is at the top level: it has no parent.
+        """Whether the category is a root category: it has no parent.
 
-        The field is read-only, since the parents decide it. A category that gets a parent leaves
-        the top level, and a category that loses its last parent returns to it. The value is
+        The field is read-only, since the parents decide it. A category that gets a parent is no
+        longer a root category, and a category that loses its last parent is one again. The value is
         unknown on the add page, before the page saves any parent.
 
         Args:

@@ -99,7 +99,7 @@ class TestCategoryListing:
             service.categories.list(parent=category.category_id, item=item.item_id)
 
     def test_roots_lists_the_categories_with_no_parent(self, service: TaxomeshService) -> None:
-        """``list_roots()`` lists the top level, which a category given a parent leaves.
+        """``list_roots()`` lists the root categories, which a category given a parent leaves.
 
         ``list()`` with no filter lists every category, the child included.
         """

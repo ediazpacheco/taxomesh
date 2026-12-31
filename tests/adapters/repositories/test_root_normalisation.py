@@ -1,4 +1,4 @@
-"""A file store is brought to the top-level invariant as it loads, and written that way on the next save.
+"""A file store is brought to the root invariant as it loads, and written that way on the next save.
 
 The invariant: a category holds a link to the implicit root exactly when it holds no other parent
 link, and no item is in the root. A store written without it loads with it:
@@ -12,7 +12,7 @@ invariant is not rewritten at all.
 
 A file that holds categories and no implicit root has no root to link them to as it loads. The
 repository restores the invariant in the write that stores the root, so the service that stores it
-lists the same top level as a repository that loads the file afterwards.
+lists the same root categories as a repository that loads the file afterwards.
 """
 
 import json
