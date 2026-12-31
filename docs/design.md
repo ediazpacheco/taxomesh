@@ -403,9 +403,11 @@ its one HTTP-related dependency, is a core dependency.
 
 - There is no function between an endpoint and the service. A second name for each member would
   be a second thing to learn, to document and to keep in step.
-- A request schema carries the arguments of the member that it serves, in the member's order, with
-  `_id` for an entity. So an endpoint passes it with `**body.model_dump()`, and an update with
+- A request schema carries the arguments of the member that it serves, in the member's order. So an
+  endpoint passes a create request with `**body.model_dump()`, and an update request with
   `**body.model_dump(exclude_unset=True)`, which gives only the fields that the request set.
+- A field that names an entity ends in `_id`, where the member's parameter is the noun. An endpoint
+  passes such a field by its name: `parent=body.parent_id`.
 - The service returns domain models. `serializers` turns them into JSON-ready values, and
   `errors.to_status_and_body(exc)` is the one error mapping.
 
