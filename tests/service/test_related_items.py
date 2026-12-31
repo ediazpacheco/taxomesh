@@ -6,10 +6,10 @@ relation type.
 
 Three behaviours these tests pin, because the class's shape does not show them:
 
-* ``list_items_of_type`` normalises its argument, as every other relation-type input already does, so a
+* ``list_items_by_relation_type`` normalises its argument, as every other relation-type input already does, so a
   caller never needs to know that relation types are stored lowercase.
 * Iterating yields each related item **once**, even when it is related under several types.
-  The per-type view is ``list_items_of_type``.
+  The per-type view is ``list_items_by_relation_type``.
 * Calls that differ only in identifier order, duplicates, or relation-type case and whitespace
   read **one** cache entry, on every backend.
 """
@@ -83,19 +83,19 @@ class TestReadingIt:
         """One relation type's items, in the order the read resolved them."""
         related, item_a, item_b, _ = _sample()
 
-        assert related.list_items_of_type(ALPHA) == [item_b, item_a]
+        assert related.list_items_by_relation_type(ALPHA) == [item_b, item_a]
 
     def test_of_type_normalises_the_relation_type(self) -> None:
         """Case and surrounding whitespace do not matter, as for ``add_relation`` and ``remove_relation``."""
         related, item_a, item_b, _ = _sample()
 
-        assert related.list_items_of_type(" Alpha ") == [item_b, item_a]
+        assert related.list_items_by_relation_type(" Alpha ") == [item_b, item_a]
 
     def test_of_type_answers_empty_for_an_absent_type(self) -> None:
         """An absent type is an empty answer, not an error — this is not a subscript."""
         related, *_ = _sample()
 
-        assert related.list_items_of_type("gamma") == ()
+        assert related.list_items_by_relation_type("gamma") == ()
 
     def test_relation_types_are_sorted(self) -> None:
         """Sorted whatever order the groups were built in, so the order is deterministic."""

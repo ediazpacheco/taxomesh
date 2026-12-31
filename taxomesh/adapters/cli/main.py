@@ -474,12 +474,15 @@ def item_add_relation(
         help="Sort index among the relations of the source item (by default, after the last relation)",
     ),
     metadata: list[str] | None = typer.Option(
-        None, "--metadata", help="A KEY=VALUE pair (repeat the option for several)"
+        None,
+        "--metadata",
+        help="A KEY=VALUE pair (repeat the option for several; with none, a stored relation keeps its metadata)",
     ),
 ) -> None:
     """Create or update a directed relation between two items."""
     svc = _service(ctx)
-    meta = _parse_metadata(metadata or [])
+    # With no --metadata, the member keeps the metadata of a stored relation.
+    meta = UNSET if metadata is None else _parse_metadata(metadata)
     with _cli_errors():
         link = svc.items.add_relation(
             source_item_id, target_item_id, relation_type, sort_index=sort_index, metadata=meta
@@ -683,7 +686,7 @@ def _draw_relations(drawn: Sequence[tuple[Tree, Item]], related: Mapping[UUID, R
             continue
         for relation_type in found.relation_types:
             relation_label = _markup_escape(f"[{relation_type}]")
-            for target in found.list_items_of_type(relation_type):
+            for target in found.list_items_by_relation_type(relation_type):
                 leaf.add(f"[dim]{relation_label} → {target.name}[/dim]")
 
 

@@ -486,7 +486,7 @@ else:
 | `move(item, *, from_category, to_category, before=None)` | `ItemCategoryLink` | Moves it from one category to another |
 | `reorder(category, items)` | `None` | Orders the items in a category |
 | `add_tag(item, tag)` · `remove_tag(item, tag)` | `ItemTagLink` · `None` | Adds a tag to an item, or removes one from it |
-| `add_relation(source, target, relation_type, *, sort_index=None, metadata=None)` | `ItemRelationLink` | Stores a directed, typed relation, or updates that one |
+| `add_relation(source, target, relation_type, *, sort_index=None, metadata=UNSET)` | `ItemRelationLink` | Stores a directed, typed relation. For a stored one, it replaces the `sort_index` and the `metadata` that it is given, and keeps the one left out: `metadata={}` clears |
 | `remove_relation(source, target, relation_type)` | `None` | Removes one relation |
 | `list_relation_links(item, *, relation_types=None, direction="outgoing")` | `Sequence[ItemRelationLink]` | The item's relation links |
 | `list_related_items(item, *, relation_types=None, direction="outgoing", enabled=True)` | `Sequence[Item]` | The items at the other end, in link order |
@@ -581,7 +581,7 @@ not stored, or has no related item to return. Each value is a `RelatedItems`:
 | Member | Returns |
 |---|---|
 | `item_id` · `by_type` | the `UUID` of the item · a read-only mapping of its related items per relation type, each a tuple |
-| `list_items_of_type(t)` | that type's items, `()` for a type not present; `t` is stripped and lowercased |
+| `list_items_by_relation_type(t)` | that type's items, `()` for a type not present; `t` is stripped and lowercased |
 | `relation_types` | the types present, sorted |
 | `iter(related)` · `len(related)` | each related item once, by type · how many that is |
 
@@ -599,7 +599,7 @@ assert [i.name for i in svc.items.list_related_items(kob, direction="incoming")]
 
 related = svc.items.get_many_related_items([kob, birth], direction="both")[kob.item_id]
 assert related.relation_types == ("covers", "version_of")
-assert [i.name for i in related.list_items_of_type("VERSION_OF")] == ["Birth of the Cool"]
+assert [i.name for i in related.list_items_by_relation_type("VERSION_OF")] == ["Birth of the Cool"]
 assert [i.name for i in related] == ["Giant Steps", "Birth of the Cool"]
 assert svc.items.get_many_related_items([birth]) == {}  # its one relation is incoming
 

@@ -179,7 +179,7 @@ def test_related_items_disabled_target_returned_unfiltered(
 
     result = spy_service.items.get_many_related_items([source.item_id], enabled=None)
 
-    assert result[source.item_id].list_items_of_type("covers") == (disabled,)
+    assert result[source.item_id].list_items_by_relation_type("covers") == (disabled,)
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +249,10 @@ def test_related_items_both_two_calls(spy: RecordingRepository, spy_service: Tax
     assert len(link_calls) == 1
     assert link_calls[0]["direction"] == "both"
     assert len(spy.kwargs_of("map_items_by_id")) == 1
-    assert [i.item_id for i in result[mid.item_id].list_items_of_type("covers")] == [out_tgt.item_id, in_src.item_id]
+    assert [i.item_id for i in result[mid.item_id].list_items_by_relation_type("covers")] == [
+        out_tgt.item_id,
+        in_src.item_id,
+    ]
 
 
 def test_related_items_both_call_count_constant_in_input_size(

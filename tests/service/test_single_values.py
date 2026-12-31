@@ -78,7 +78,7 @@ class TestGetManyTakesOneRow:
         for key in (w.song, w.song.item_id):
             one = service.items.get_many_related_items(key)
             assert one == service.items.get_many_related_items([key])
-            assert one[w.song.item_id].list_items_of_type("covers") == (w.tune,)
+            assert one[w.song.item_id].list_items_by_relation_type("covers") == (w.tune,)
 
 
 class TestGetManyByExternalIdTakesOneId:
@@ -129,7 +129,7 @@ class TestRelationTypesTakeOneType:
     def test_get_many_related(self, service: TaxomeshService) -> None:
         w = build(service)
         found = service.items.get_many_related_items([w.song], relation_types="covers")
-        assert found[w.song.item_id].list_items_of_type("covers") == (w.tune,)
+        assert found[w.song.item_id].list_items_by_relation_type("covers") == (w.tune,)
 
     def test_the_empty_string_is_one_type_that_matches_nothing(self, service: TaxomeshService) -> None:
         """``""`` is one type, as ``[""]`` is, not the empty collection that means every type."""

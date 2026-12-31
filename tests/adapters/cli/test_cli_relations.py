@@ -77,6 +77,27 @@ class TestItemAddRelation:
         assert result.exit_code == 0
         assert [lnk.metadata for lnk in repo.list_item_relation_links([src_id])] == [{"key": "value"}]
 
+    def test_add_relation_again_with_no_metadata_keeps_the_stored_metadata(self) -> None:
+        repo, src_id, tgt_id = _make_repo_with_two_items()
+        TaxomeshService(repository=repo).items.add_relation(src_id, tgt_id, "covers", metadata={"key": "value"})
+        with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
+            result = runner.invoke(
+                app, ["item", "add-relation", str(src_id), str(tgt_id), "covers", "--sort-index", "5"]
+            )
+        assert result.exit_code == 0
+        links = repo.list_item_relation_links([src_id])
+        assert [(lnk.sort_index, lnk.metadata) for lnk in links] == [(5, {"key": "value"})]
+
+    def test_add_relation_again_with_metadata_replaces_the_stored_metadata(self) -> None:
+        repo, src_id, tgt_id = _make_repo_with_two_items()
+        TaxomeshService(repository=repo).items.add_relation(src_id, tgt_id, "covers", metadata={"key": "value"})
+        with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
+            result = runner.invoke(
+                app, ["item", "add-relation", str(src_id), str(tgt_id), "covers", "--metadata", "other=1"]
+            )
+        assert result.exit_code == 0
+        assert [lnk.metadata for lnk in repo.list_item_relation_links([src_id])] == [{"other": "1"}]
+
     def test_add_relation_self_relation_rejected(self) -> None:
         repo, src_id, _ = _make_repo_with_two_items()
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):

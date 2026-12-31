@@ -17,6 +17,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from pathlib import Path
+from types import MappingProxyType
 from typing import Concatenate, Final, Literal, NamedTuple
 from uuid import UUID
 
@@ -51,6 +52,12 @@ TEMP_SUFFIX: Final[str] = ".tmp"
 # them under the earlier key: the store reads it, and writes the document back with the key of today.
 ITEM_CATEGORY_LINKS_KEY: Final = "item_category_links"
 EARLIER_ITEM_CATEGORY_LINKS_KEY: Final = "item_parent_links"
+
+# What every write stores under the earlier key, in a list. A version before 2.0 reads each entry of
+# that key as a link, so it fails to load the store, and its error shows these words. Without the
+# marker, it would load the store with no category link, and drop the links at its next write. The
+# mapping has one key: pydantic cuts a longer input in the message that 1.x prints.
+EARLIER_KEY_MARKER: Final[Mapping[str, str]] = MappingProxyType({"needs": "taxomesh 2.0 or later"})
 
 # What identifies one version of the file: its inode, its modification time and its size. A write
 # renames a new file into place, so any write by anyone changes the inode.
@@ -314,7 +321,8 @@ class FileRepositoryBase(ABC):
                 raise ValueError("The file must hold a mapping")
             item_category_links = document.get(ITEM_CATEGORY_LINKS_KEY)
             if item_category_links is None:
-                item_category_links = document.get(EARLIER_ITEM_CATEGORY_LINKS_KEY, [])
+                earlier = document.get(EARLIER_ITEM_CATEGORY_LINKS_KEY, [])
+                item_category_links = [lnk for lnk in earlier if lnk != EARLIER_KEY_MARKER]
             contents = _Contents(
                 categories={UUID(k): Category.model_validate(v) for k, v in document.get("categories", {}).items()},
                 items={UUID(k): Item.model_validate(v) for k, v in document.get("items", {}).items()},
@@ -450,6 +458,7 @@ class FileRepositoryBase(ABC):
             "item_tag_links": [lnk.model_dump(mode="json") for lnk in self._item_tag_links],
             "category_parent_links": [lnk.model_dump(mode="json") for lnk in self._category_parent_links],
             ITEM_CATEGORY_LINKS_KEY: [lnk.model_dump(mode="json") for lnk in self._item_category_links],
+            EARLIER_ITEM_CATEGORY_LINKS_KEY: [dict(EARLIER_KEY_MARKER)],
             "item_relation_links": [lnk.model_dump(mode="json") for lnk in self._item_relation_links],
         }
 

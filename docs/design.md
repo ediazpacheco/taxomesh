@@ -116,7 +116,7 @@ These rules apply to the name of a member:
   `get_queryset()` does.
 
 - A method starts with a verb, and what a noun names is a property. `node.ancestors`, `graph.roots`
-  and `svc.info` are properties. `svc.load_graph()`, `related.list_items_of_type()` and
+  and `svc.info` are properties. `svc.load_graph()`, `related.list_items_by_relation_type()` and
   `graph.walk()` are methods. `load` reads a whole snapshot from storage, as `json.load` reads a
   whole document. The one exception is `atomic()`, the name that Django gives the same block.
 - A link is added and removed: `add_parent` and `remove_parent`, `add_to_category` and

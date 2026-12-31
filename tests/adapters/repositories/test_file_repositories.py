@@ -16,6 +16,7 @@ from uuid import UUID
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from taxomesh.adapters.repositories._file import FileRepositoryBase
 from taxomesh.adapters.repositories.json_repository import JsonRepository
@@ -36,6 +37,9 @@ from tests.surface._surface import public_names
 
 type FileKind = Literal["json", "yaml"]
 type FileRepository = JsonRepository | YamlRepository
+
+# What a store holds under the key that 1.x reads, so that 1.x refuses the store.
+MARKER: Final = {"needs": "taxomesh 2.0 or later"}
 
 # Text each format fails to parse.
 _UNPARSEABLE: Final[dict[FileKind, str]] = {
@@ -194,14 +198,24 @@ class TestAStoreWrittenByAnEarlierVersion:
 
         assert [(link.item_id, link.category_id, link.sort_index) for link in links] == [(_uuid(2), _uuid(1), 7)]
 
-    def test_a_write_stores_them_under_the_new_key_alone(self, kind: FileKind, path: Path) -> None:
+    def test_a_write_stores_them_under_the_new_key_and_the_marker_under_the_earlier_one(
+        self, kind: FileKind, path: Path
+    ) -> None:
         self._earlier(kind, path)
 
         _open(kind, path).save_item(Item(item_id=_uuid(3), name="B"))
 
         document = _read(kind, path)
-        assert "item_parent_links" not in document
+        assert document["item_parent_links"] == [MARKER]
         assert [link["sort_index"] for link in document["item_category_links"]] == [7]
+
+    def test_an_earlier_store_with_no_link_is_read(self, kind: FileKind, path: Path) -> None:
+        self._earlier(kind, path)
+        document = _read(kind, path)
+        document["item_parent_links"] = []
+        path.write_text(_dump(kind, document), encoding="utf-8")
+
+        assert _open(kind, path).list_item_category_links() == []
 
     def test_a_read_alone_leaves_the_file_as_it_is(self, kind: FileKind, path: Path) -> None:
         self._earlier(kind, path)
@@ -210,6 +224,56 @@ class TestAStoreWrittenByAnEarlierVersion:
         _open(kind, path).list_item_category_links()
 
         assert path.read_text(encoding="utf-8") == text
+
+
+class TestAnEarlierVersionRefusesAStoreWrittenByThisOne:
+    """A 1.x version reads ``item_parent_links``, and each entry as a link. The marker there is none.
+
+    Without the marker, 1.x loads a store written by this version with no category link and no
+    error, and its next write drops the links. With it, 1.x fails to load the store, and its error
+    shows the words of the marker. No test here runs 1.x: these hold what this version writes.
+    """
+
+    def test_every_write_stores_the_marker_under_the_earlier_key(self, kind: FileKind, path: Path) -> None:
+        repo = _open(kind, path)
+        repo.save_category(Category(category_id=_uuid(1), name="C"))
+        repo.save_item(Item(item_id=_uuid(2), name="A"))
+        assert _read(kind, path)["item_parent_links"] == [MARKER]
+
+        repo.save_item_category_link(ItemCategoryLink(item_id=_uuid(2), category_id=_uuid(1)))
+
+        document = _read(kind, path)
+        assert document["item_parent_links"] == [MARKER]
+        assert len(document["item_category_links"]) == 1
+
+    def test_the_marker_is_not_a_link(self) -> None:
+        """What 1.x does with each entry: its link model has the same required fields."""
+        with pytest.raises(ValidationError) as refused:
+            ItemCategoryLink.model_validate(MARKER)
+
+        assert "taxomesh 2.0 or later" in str(refused.value)
+
+    def test_this_version_reads_its_own_store_with_every_link_and_no_link_for_the_marker(
+        self, kind: FileKind, path: Path
+    ) -> None:
+        repo = _open(kind, path)
+        repo.save_category(Category(category_id=_uuid(1), name="C"))
+        repo.save_item(Item(item_id=_uuid(2), name="A"))
+        repo.save_item_category_link(ItemCategoryLink(item_id=_uuid(2), category_id=_uuid(1), sort_index=7))
+
+        links = _open(kind, path).list_item_category_links()
+
+        assert [(link.item_id, link.category_id, link.sort_index) for link in links] == [(_uuid(2), _uuid(1), 7)]
+
+    def test_a_file_with_the_marker_and_no_new_key_holds_no_link(self, kind: FileKind, path: Path) -> None:
+        repo = _open(kind, path)
+        repo.save_item(Item(item_id=_uuid(2), name="A"))
+        document = _read(kind, path)
+        del document["item_category_links"]
+        document["item_parent_links"] = [MARKER]
+        path.write_text(_dump(kind, document), encoding="utf-8")
+
+        assert _open(kind, path).list_item_category_links() == []
 
 
 class TestAReopenedStore:

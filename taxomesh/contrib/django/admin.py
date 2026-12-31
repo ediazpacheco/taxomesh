@@ -1329,7 +1329,7 @@ class CategoryAdmin(_ServiceAdminMixin, _CategoryAdminBase):
                         relation_type=relation_type, target_item_name=target.name, target_item_id=str(target.item_id)
                     )
                     for relation_type in found.relation_types
-                    for target in found.list_items_of_type(relation_type)
+                    for target in found.list_items_by_relation_type(relation_type)
                 ]
                 for item_id, found in related.items()
             }

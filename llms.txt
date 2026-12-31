@@ -48,7 +48,7 @@ svc.categories.reorder(parent: CategoryRef | None, categories: Sequence[Category
 svc.categories.search(query: str, *, limit: int = 20, parent: CategoryRef | None = None, enabled: bool | None = True, fuzzy: bool = True) -> Sequence[Category]
 svc.categories.update(category: CategoryRef, *, name: str | UnsetType = UNSET, description: str | UnsetType = UNSET, slug: str | UnsetType = UNSET, external_id: ExternalId | UnsetType = UNSET, enabled: bool | UnsetType = UNSET, metadata: dict[str, Any] | UnsetType = UNSET, expected_version: int | None = None) -> Category
 ## svc.items: ItemCollection
-svc.items.add_relation(source: ItemRef, target: ItemRef, relation_type: str, *, sort_index: int | None = None, metadata: dict[str, Any] | None = None) -> ItemRelationLink
+svc.items.add_relation(source: ItemRef, target: ItemRef, relation_type: str, *, sort_index: int | None = None, metadata: dict[str, Any] | UnsetType = UNSET) -> ItemRelationLink
 svc.items.add_tag(item: ItemRef, tag: TagRef) -> ItemTagLink
 svc.items.add_to_category(item: ItemRef, category: CategoryRef, *, sort_index: int | None = None) -> ItemCategoryLink
 svc.items.count(*, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False) -> int
@@ -89,7 +89,7 @@ CategoryNode.items: property -> Sequence[Item]
 CategoryNode.parents: property -> Sequence[CategoryNode]
 RelatedItems.item_id: UUID
 RelatedItems.by_type: Mapping[str, Sequence[Item]]
-RelatedItems.list_items_of_type(relation_type: str) -> Sequence[Item]
+RelatedItems.list_items_by_relation_type(relation_type: str) -> Sequence[Item]
 RelatedItems.relation_types: property -> Sequence[str]
 ## Rows, all frozen
 Category(category_id: UUID, name: str, description: str, enabled: bool, external_id: str | None, slug: str, metadata: dict[str, Any], created_at: datetime, updated_at: datetime, version: int)

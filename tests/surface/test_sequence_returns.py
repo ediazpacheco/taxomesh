@@ -157,9 +157,9 @@ def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
             lambda: graph[t.parent.category_id].descendants,
             lambda: graph[t.child.category_id].descendants,
         ],
-        "RelatedItems.list_items_of_type": [
-            lambda: related.list_items_of_type("covers"),
-            lambda: related.list_items_of_type("absent"),
+        "RelatedItems.list_items_by_relation_type": [
+            lambda: related.list_items_by_relation_type("covers"),
+            lambda: related.list_items_by_relation_type("absent"),
         ],
         "RelatedItems.relation_types": [lambda: related.relation_types],
     }

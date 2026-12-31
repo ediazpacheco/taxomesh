@@ -27,7 +27,7 @@ class RelatedItems:
     Example::
 
         related = service.items.get_many_related_items([item_a.item_id])[item_a.item_id]
-        related.list_items_of_type("related_to")  # (item_b,)
+        related.list_items_by_relation_type("related_to")  # (item_b,)
         related.relation_types  # ("related_to",)
     """
 
@@ -38,7 +38,7 @@ class RelatedItems:
         """Replace ``by_type`` with a read-only copy, so that the mapping is frozen, as the class is."""
         object.__setattr__(self, "by_type", MappingProxyType(dict(self.by_type)))
 
-    def list_items_of_type(self, relation_type: str) -> Sequence[Item]:
+    def list_items_by_relation_type(self, relation_type: str) -> Sequence[Item]:
         """Return the items related under one relation type.
 
         Args:
@@ -59,7 +59,7 @@ class RelatedItems:
         """Yield each related item once, by relation type and then in resolution order.
 
         Iteration yields an item related under several types at its first occurrence only.
-        :meth:`list_items_of_type` gives the items of one type.
+        :meth:`list_items_by_relation_type` gives the items of one type.
         """
         seen: set[UUID] = set()
         for relation_type in self.relation_types:

@@ -50,7 +50,7 @@ result and its errors. A renamed error keeps its base classes, its message and i
 | Errors | `TaxomeshCyclicDependencyError`, `TaxomeshRelationError` | `TaxomeshCycleError`, `TaxomeshInvalidRelationError` |
 | | `TaxomeshExternalIdConflictError` | `TaxomeshDuplicateExternalIdError` |
 | | `TaxomeshRootCategoryError` | `TaxomeshReservedNameError` |
-| Models | `ItemParentLink`, `RelatedItems.of_type()`, the methods `CategoryNode.ancestors()` and `descendants()` | `ItemCategoryLink`, `RelatedItems.list_items_of_type()`, the properties `CategoryNode.ancestors` and `descendants` |
+| Models | `ItemParentLink`, `RelatedItems.of_type()`, the methods `CategoryNode.ancestors()` and `descendants()` | `ItemCategoryLink`, `RelatedItems.list_items_by_relation_type()`, the properties `CategoryNode.ancestors` and `descendants` |
 | Commands | `item place-in`, `remove-from`, `tag`, `untag`, `relate`, `unrelate`, `list-relations`, `list-related`, the output `Stored relation: …` | `item add-to-category`, `remove-from-category`, `add-tag`, `remove-tag`, `add-relation`, `remove-relation`, `list-relation-links`, `list-related-items`, `Added relation: …` |
 | | `category roots`, the option `--parent-id` | `category list-roots`, `--parent-category-id` |
 | HTTP | `schemas.PlaceItemRequest`, `errors.to_tuple`, the field `parent_id` of two schemas | `schemas.AddItemToCategoryRequest`, `errors.to_status_and_body`, `parent_category_id` |
@@ -69,8 +69,8 @@ result and its errors. A renamed error keeps its base classes, its message and i
   `migrate` when you upgrade. SQL that names the table changes, and so does a check of
   `taxomesh_contrib_django.add_itemparentlinkmodel` or its three siblings. Before you go back to 1.x,
   migrate back to `0013_indexes_end_in_identifier`: 1.x does not find the renamed table.
-- **Files.** A YAML or JSON store written by an earlier version is read as before, and its next
-  write stores the new key alone. An earlier version does not read a store written by this one.
+- **Files.** A store written by an earlier version is read as before. A write stores the new key, and
+  under the earlier one a marker that 1.x refuses: without it, 1.x drops every category link.
 - **A backend of your own.** A backend that keeps an old name of the port is refused when the
   service is built, with the names that it lacks. Of the optional members added above,
   `list_placed_item_ids` is now `list_item_ids_in_categories`, `list_categories_named` is
@@ -81,11 +81,10 @@ result and its errors. A renamed error keeps its base classes, its message and i
 
 - **Breaking.** `taxomesh.contrib.api.handlers` is removed. Each of its 29 functions called one member
   of the service, so an endpoint now calls the member: `handlers.items_get(service, key)` is
-  `service.items.get(key)`, and `handlers.categories_list(service, parent_id=key)` is
-  `service.categories.list(parent=key)`. A create request passes as `create(**body.model_dump())`,
-  and an update request as `update(key, **body.model_dump(exclude_unset=True))`, which gives only the
-  fields that the request set, as the update handlers did. Pass a field that names an entity by its
-  name: `category=body.category_id`. `schemas`, `serializers` and `errors` stay
+  `service.items.get(key)`. A create request passes as `create(**body.model_dump())`, and an update
+  request as `update(key, **body.model_dump(exclude_unset=True))`, which gives only the fields that
+  the request set, as the update handlers did. Pass a field that names an entity by its name:
+  `category=body.category_id`. `schemas`, `serializers` and `errors` stay
   ([HTTP guide](docs/http-api-integration.md)).
 - **Breaking, for a backend of your own and for code that calls the port.** `TaxomeshRepositoryBase`
   has 38 members in place of 40. Nothing changes for a caller of the service.
@@ -106,10 +105,12 @@ result and its errors. A renamed error keeps its base classes, its message and i
   list that names an entity twice, as a row or as its identifier, and store nothing. Before, they
   stored the last position of the repeated entity, with no error. Pass each entity once.
 - **Breaking.** `TaxomeshService(config_path=…)` raises `TaxomeshConfigError` when the path names no
-  file. Before, it used a YAML store at `data/taxomesh.yaml`, and created it, so a misspelled path gave
-  an empty store. The `taxomesh` command does the same for `--config`, for a subcommand and for
+  file. Before, it used a YAML store at `data/taxomesh.yaml`, and created it, so a misspelled path
+  gave an empty store. The `taxomesh` command does the same for `--config`, for a subcommand and for
   `--show-config`, and exits with status 1. With no `config_path` and no `--config`, nothing changes:
   the `taxomesh.toml` of the working directory need not exist.
+- **Breaking.** `svc.items.add_relation` on a stored relation keeps its metadata when `metadata` is
+  left out (`UNSET`), where it stored `{}`. `{}` clears it, and `None` raises `TypeError`.
 - **Breaking.** `TaxomeshOptionalRepositoryBase`, exported from `taxomesh`, replaces the six optional
   extensions of the port: `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`,
   `TaxomeshBatchRepositoryBase`, `TaxomeshLastLinkRepositoryBase`, `TaxomeshCountRepositoryBase` and
@@ -127,7 +128,6 @@ result and its errors. A renamed error keeps its base classes, its message and i
   to `register` that lacks a member is refused when the service is built. Before, it was accepted,
   and failed at the first call of that member.
 - `svc.tags.list()` returns the tags by name, then by identifier, as `svc.tags.list(item=…)` does.
-  Before, its order was not promised.
 - On Django, a page of `svc.items.list(category=…, recursive=True)`, given `limit` or `offset`, builds
   only the item rows of the page. Before, it built every item row of the subtree, then cut the page.
   The rows and their order are the same. The service caches the ordered identifiers for `cache_ttl`

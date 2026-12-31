@@ -52,6 +52,73 @@ class TestAddRelation:
         relations = service.items.list_relation_links(src.item_id)
         assert len(relations) == 1
 
+    def test_a_repeated_call_with_no_metadata_keeps_the_stored_metadata(self, service: TaxomeshService) -> None:
+        src = service.items.create(name="A")
+        tgt = service.items.create(name="B")
+        service.items.add_relation(src.item_id, tgt.item_id, "covers", sort_index=3, metadata={"source": "score"})
+
+        again = service.items.add_relation(src.item_id, tgt.item_id, "covers")
+
+        assert (again.sort_index, again.metadata) == (3, {"source": "score"})
+        assert [link.metadata for link in service.items.list_relation_links(src.item_id)] == [{"source": "score"}]
+
+    def test_a_repeated_call_that_moves_the_relation_keeps_the_stored_metadata(self, service: TaxomeshService) -> None:
+        src = service.items.create(name="A")
+        tgt = service.items.create(name="B")
+        service.items.add_relation(src.item_id, tgt.item_id, "covers", metadata={"source": "score"})
+
+        moved = service.items.add_relation(src.item_id, tgt.item_id, "covers", sort_index=9)
+
+        assert (moved.sort_index, moved.metadata) == (9, {"source": "score"})
+        stored = service.items.list_relation_links(src.item_id)
+        assert [(link.sort_index, link.metadata) for link in stored] == [(9, {"source": "score"})]
+
+    def test_a_repeated_call_in_another_case_keeps_the_stored_metadata(self, service: TaxomeshService) -> None:
+        src = service.items.create(name="A")
+        tgt = service.items.create(name="B")
+        service.items.add_relation(src.item_id, tgt.item_id, "covers", metadata={"source": "score"})
+
+        again = service.items.add_relation(src.item_id, tgt.item_id, "  COVERS ", sort_index=2)
+
+        assert again.metadata == {"source": "score"}
+
+    @pytest.mark.parametrize("given", [{}, {"other": 1}])
+    # object: the two mappings hold values of different types.
+    def test_a_given_mapping_replaces_the_stored_metadata(
+        self, service: TaxomeshService, given: dict[str, object]
+    ) -> None:
+        src = service.items.create(name="A")
+        tgt = service.items.create(name="B")
+        service.items.add_relation(src.item_id, tgt.item_id, "covers", metadata={"source": "score"})
+
+        again = service.items.add_relation(src.item_id, tgt.item_id, "covers", metadata=given)
+
+        assert again.metadata == given
+        assert [link.metadata for link in service.items.list_relation_links(src.item_id)] == [given]
+
+    def test_the_metadata_of_another_relation_is_not_taken(self, service: TaxomeshService) -> None:
+        src = service.items.create(name="A")
+        tgt = service.items.create(name="B")
+        other = service.items.create(name="C")
+        service.items.add_relation(src.item_id, tgt.item_id, "covers", metadata={"source": "score"})
+        service.items.add_relation(tgt.item_id, src.item_id, "covers", metadata={"way": "back"})
+
+        assert service.items.add_relation(src.item_id, tgt.item_id, "samples").metadata == {}
+        assert service.items.add_relation(src.item_id, other.item_id, "covers", sort_index=4).metadata == {}
+
+    def test_none_is_refused_before_anything_is_read(self, counting_service: CountedService) -> None:
+        service = counting_service.service
+        src = service.items.create(name="A")
+        tgt = service.items.create(name="B")
+        service.items.add_relation(src.item_id, tgt.item_id, "covers", metadata={"source": "score"})
+        counting_service.cold()
+
+        with pytest.raises(TypeError, match="metadata cannot be None: UNSET keeps the stored value"):
+            service.items.add_relation(src.item_id, tgt.item_id, "covers", metadata=None)  # type: ignore[arg-type]
+
+        assert counting_service.reads.calls == []
+        assert [link.metadata for link in service.items.list_relation_links(src.item_id)] == [{"source": "score"}]
+
     def test_case_normalisation_on_write(self, service: TaxomeshService) -> None:
         src = service.items.create(name="A")
         tgt = service.items.create(name="B")
@@ -374,10 +441,10 @@ class TestGetManyRelated:
 
         result = service.items.get_many_related_items([src1.item_id, src2.item_id])
         assert set(result.keys()) == {src1.item_id, src2.item_id}
-        assert len(result[src1.item_id].list_items_of_type("covers")) == 1
-        assert result[src1.item_id].list_items_of_type("covers")[0].item_id == tgt1.item_id
-        assert len(result[src2.item_id].list_items_of_type("covers")) == 1
-        assert result[src2.item_id].list_items_of_type("covers")[0].item_id == tgt2.item_id
+        assert len(result[src1.item_id].list_items_by_relation_type("covers")) == 1
+        assert result[src1.item_id].list_items_by_relation_type("covers")[0].item_id == tgt1.item_id
+        assert len(result[src2.item_id].list_items_by_relation_type("covers")) == 1
+        assert result[src2.item_id].list_items_by_relation_type("covers")[0].item_id == tgt2.item_id
 
     def test_empty_source_ids_returns_empty_dict(self, service: TaxomeshService) -> None:
         result = service.items.get_many_related_items([])
@@ -425,7 +492,7 @@ class TestGetManyRelated:
         service.items.add_relation(src.item_id, t2.item_id, "covers", sort_index=1)
 
         result = service.items.get_many_related_items([src.item_id])
-        items = result[src.item_id].list_items_of_type("covers")
+        items = result[src.item_id].list_items_by_relation_type("covers")
         assert items[0].item_id == t2.item_id
         assert items[1].item_id == t1.item_id
 
@@ -462,8 +529,8 @@ class TestGetManyRelatedIncoming:
         # Query the targets; incoming returns the source-side items grouped by target.
         result = service.items.get_many_related_items([tgt1.item_id, tgt2.item_id], direction="incoming")
         assert set(result.keys()) == {tgt1.item_id, tgt2.item_id}
-        assert [i.item_id for i in result[tgt1.item_id].list_items_of_type("covers")] == [src1.item_id]
-        assert [i.item_id for i in result[tgt2.item_id].list_items_of_type("covers")] == [src2.item_id]
+        assert [i.item_id for i in result[tgt1.item_id].list_items_by_relation_type("covers")] == [src1.item_id]
+        assert [i.item_id for i in result[tgt2.item_id].list_items_by_relation_type("covers")] == [src2.item_id]
 
     def test_multiple_sources_under_one_target(self, service: TaxomeshService) -> None:
         s1 = service.items.create(name="s1")
@@ -474,7 +541,10 @@ class TestGetManyRelatedIncoming:
 
         result = service.items.get_many_related_items([tgt.item_id], direction="incoming")
         # ordered by (sort_index, source_item_id): s2 (sort 0) before s1 (sort 1)
-        assert [i.item_id for i in result[tgt.item_id].list_items_of_type("covers")] == [s2.item_id, s1.item_id]
+        assert [i.item_id for i in result[tgt.item_id].list_items_by_relation_type("covers")] == [
+            s2.item_id,
+            s1.item_id,
+        ]
 
     def test_empty_input_returns_empty_dict(self, service: TaxomeshService) -> None:
         assert service.items.get_many_related_items([], direction="incoming") == {}
@@ -537,7 +607,7 @@ class TestGetManyRelatedDefaultEquivalence:
         default = service.items.get_many_related_items([src.item_id])
         explicit = service.items.get_many_related_items([src.item_id], direction="outgoing")
         assert default == explicit
-        assert [i.item_id for i in default[src.item_id].list_items_of_type("covers")] == [t1.item_id]
+        assert [i.item_id for i in default[src.item_id].list_items_by_relation_type("covers")] == [t1.item_id]
 
 
 # ---------------------------------------------------------------------------
@@ -558,7 +628,7 @@ class TestGetManyRelatedBoth:
         service.items.add_relation(in_src.item_id, mid.item_id, "covers")
 
         result = service.items.get_many_related_items([mid.item_id], direction="both")
-        related_ids = [i.item_id for i in result[mid.item_id].list_items_of_type("covers")]
+        related_ids = [i.item_id for i in result[mid.item_id].list_items_by_relation_type("covers")]
         # Documented union order: outgoing-derived first, then incoming-derived.
         assert related_ids == [out_tgt.item_id, in_src.item_id]
 
@@ -583,8 +653,8 @@ class TestGetManyRelatedBoth:
         service.items.add_relation(a.item_id, b.item_id, "covers")
 
         result = service.items.get_many_related_items([a.item_id, b.item_id], direction="both")
-        assert [i.item_id for i in result[a.item_id].list_items_of_type("covers")] == [b.item_id]
-        assert [i.item_id for i in result[b.item_id].list_items_of_type("covers")] == [a.item_id]
+        assert [i.item_id for i in result[a.item_id].list_items_by_relation_type("covers")] == [b.item_id]
+        assert [i.item_id for i in result[b.item_id].list_items_by_relation_type("covers")] == [a.item_id]
 
 
 # ---------------------------------------------------------------------------

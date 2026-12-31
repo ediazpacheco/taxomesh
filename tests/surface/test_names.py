@@ -185,8 +185,9 @@ class TestAMethodIsAVerb:
         assert hasattr(TaxomeshService, "load_graph")
         assert not hasattr(TaxomeshService, "graph")
 
-    def test_the_related_items_of_one_type_are_listed(self) -> None:
-        assert hasattr(RelatedItems, "list_items_of_type")
+    def test_the_related_items_are_listed_by_relation_type(self) -> None:
+        assert hasattr(RelatedItems, "list_items_by_relation_type")
+        assert not hasattr(RelatedItems, "list_items_of_type")
         assert not hasattr(RelatedItems, "of_type")
 
 

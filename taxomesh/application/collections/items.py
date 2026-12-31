@@ -1170,13 +1170,13 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         *,
         sort_index: int | None = None,
         # Any: metadata is the caller's own JSON — arbitrary keys, heterogeneous values.
-        metadata: dict[str, Any] | None = None,
+        metadata: dict[str, Any] | UnsetType = UNSET,
     ) -> ItemRelationLink:
         """Relate one item to another, in one direction.
 
-        A call that relates the same source, target and relation type again updates the metadata of
-        that relation. A given ``sort_index`` updates its position. The call does not add a second
-        relation.
+        A call that relates the same source, target and relation type again does not add a second
+        relation. It updates the stored one: a given ``sort_index`` replaces its position, and a
+        given ``metadata`` replaces its metadata. What the call leaves out stays as it is stored.
 
         Args:
             source: The item that the relation goes from, or its identifier.
@@ -1187,7 +1187,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             sort_index: The position among the relations of that source, of every type. ``None``
                 (the default) puts a new relation after the last one, and leaves a stored one where
                 it is.
-            metadata: Optional data of your own, stored with the relation.
+            metadata: Data of your own, stored with the relation. ``UNSET`` (the default) gives a
+                new relation no metadata, and leaves the metadata of a stored one as it is. A
+                mapping replaces the stored metadata, and ``{}`` clears it.
 
         Returns:
             The new or updated ``ItemRelationLink``.
@@ -1198,12 +1200,14 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 or a blank relation type.
             TaxomeshValidationError: If the model refuses another value, such as a relation type
                 over its maximum length, or ``metadata`` is not plain JSON.
-            TypeError: If ``source`` or ``target`` is neither an ``Item`` nor a ``UUID``. Also if
-                another argument is of a type the link does not take, such as a relation type that
-                is not text. The method refuses each before it reads anything.
+            TypeError: If ``source`` or ``target`` is neither an ``Item`` nor a ``UUID``, or
+                ``metadata`` is ``None``. Also if another argument is of a type the link does not
+                take, such as a relation type that is not text. The method refuses each before it
+                reads anything.
         """
         source_item_id = item_id_of(source)
         target_item_id = item_id_of(target)
+        _given({"metadata": metadata})  # refuses None, as update does
         _require_plain_json(metadata)
         with _as_validation_error():
             link = ItemRelationLink(
@@ -1211,18 +1215,25 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 target_item_id=target_item_id,
                 relation_type=relation_type,
                 sort_index=0 if sort_index is None else sort_index,
-                metadata=metadata if metadata is not None else {},
+                metadata={} if metadata is UNSET else metadata,
             )
         with self._atomic():
             self._require_stored(source_item_id)
             self._require_stored(target_item_id)
-            if sort_index is None:
+            if sort_index is None or metadata is UNSET:
+                # What the call leaves out comes from the stored relation, read inside the block.
                 kind = link.relation_type
-                position = _position_among(
-                    self._repo.list_item_relation_links([source_item_id]),
-                    stored=lambda lnk: lnk.target_item_id == target_item_id and lnk.relation_type == kind,
+                siblings = self._repo.list_item_relation_links([source_item_id])
+                stored = next(
+                    (lnk for lnk in siblings if lnk.target_item_id == target_item_id and lnk.relation_type == kind),
+                    None,
                 )
-                link = link.model_copy(update={"sort_index": position})
+                kept: dict[str, object] = {}
+                if sort_index is None:
+                    kept["sort_index"] = _position_among(siblings) if stored is None else stored.sort_index
+                if metadata is UNSET and stored is not None:
+                    kept["metadata"] = stored.metadata
+                link = link.model_copy(update=kept)
             self._repo.save_item_relation_link(link)
         return link
 
@@ -1428,7 +1439,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         Example::
 
             found = service.items.get_many_related_items([item_a])
-            found[item_a.item_id].list_items_of_type("related_to")  # (item_b,)
+            found[item_a.item_id].list_items_by_relation_type("related_to")  # (item_b,)
 
         Note:
             Calls share one cache entry when they differ only in these respects:

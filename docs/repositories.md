@@ -26,14 +26,14 @@ svc = TaxomeshService(repository=JsonRepository("data/taxomesh.json"))  # a str 
 
 ## File backends
 
-- A YAML or JSON repository reads its file once, when it is built. On every write, it writes the
-  whole file atomically.
+- A YAML or JSON repository reads its file once, when it is built, and writes it whole and atomically.
 - So a file has one writer. When another writer changed the file, the repository refuses to write,
   with a `TaxomeshRepositoryError` that says to build a new repository, which reads the change.
 - The check runs before each write. So two repositories that write at the same moment, in one
   process or in two, can still lose one write.
 - Threads may share one repository: each call, and each `atomic()` block, runs whole under its lock.
 - A write keeps the mode of the file, and a new file gets mode `0600`.
+- A write stores a marker under `item_parent_links`: 1.x refuses the file, where it would drop its category links.
 - With 10,000 items, one write took 0.3 s on YAML, with the libyaml of PyYAML's wheels, and 25 ms
   on JSON, on an Apple M5 Max.
 
