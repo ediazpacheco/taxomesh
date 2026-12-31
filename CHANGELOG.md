@@ -65,9 +65,10 @@ result and its errors. A renamed error keeps its base classes, its message and i
   `remove_`. A method starts with a verb that tells what it returns, and what a noun names is a
   property. "Conflict" names `TaxomeshVersionConflictError` alone.
 - **Django.** Migration `0014_item_category_link` renames the model, the table and the four
-  permissions of the model. It keeps every row, and every permission that a user or a group holds:
-  run `migrate` when you upgrade. SQL that names the table changes, and so does a check of
-  `taxomesh_contrib_django.add_itemparentlinkmodel` or its three siblings.
+  permissions of the model. It keeps every row, and every permission that a user or a group holds: run
+  `migrate` when you upgrade. SQL that names the table changes, and so does a check of
+  `taxomesh_contrib_django.add_itemparentlinkmodel` or its three siblings. Before you go back to 1.x,
+  migrate back to `0013_indexes_end_in_identifier`: 1.x does not find the renamed table.
 - **Files.** A YAML or JSON store written by an earlier version is read as before, and its next
   write stores the new key alone. An earlier version does not read a store written by this one.
 - **A backend of your own.** A backend that keeps an old name of the port is refused when the
@@ -88,10 +89,9 @@ result and its errors. A renamed error keeps its base classes, its message and i
   ([HTTP guide](docs/http-api-integration.md)).
 - **Breaking, for a backend of your own and for code that calls the port.** `TaxomeshRepositoryBase`
   has 38 members in place of 40. Nothing changes for a caller of the service.
-  - `config_summary` is removed. `describe()` says where the data is: its `path`, or its
-    `diagnostics` for a repository with no file. The `--verbose` block of the command line shows
-    them on its `Config` line: over Django, `database_alias=default` where it showed
-    `django:sqlite3/default`.
+  - `config_summary` is removed. `describe()` says where the data is: its `path`, or its `diagnostics`
+    for a repository with no file. The `--verbose` block of the command line shows them on its
+    `Config` line: over Django, `database_alias=default` where it showed `django:sqlite3/default`.
   - `list_item_relation_links(item_id, …)`, for one item, is removed, and
     `list_item_relation_links_batch(item_ids, …)` takes its name. So the member takes a collection
     of identifiers, and one identifier raises `TypeError`. `"outgoing"` and `"incoming"` group the
@@ -114,12 +114,12 @@ result and its errors. A renamed error keeps its base classes, its message and i
   extensions of the port: `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`,
   `TaxomeshBatchRepositoryBase`, `TaxomeshLastLinkRepositoryBase`, `TaxomeshCountRepositoryBase` and
   `TaxomeshCategoryNameRepositoryBase`. It declares their 11 members, with the same signatures and
-  contracts. The service looks for each member by its name when it is built, so a backend may have
-  any member without the others. Code that imports one of the six names annotates with
-  `TaxomeshOptionalRepositoryBase`, and asks `hasattr(repository, "list_items_page")`, with the name
-  of the member, in place of `isinstance`. A class that gives a member through `__getattr__` no
-  longer calls `register` for it. A wrapper that forwards every attribute, and a backend that had
-  some members of an extension and not all, now get those members called.
+  contracts. The service looks for each member by its name when it is built, so a backend may have any
+  member without the others. Code that asked `isinstance` with one of the six names asks
+  `hasattr(repository, "list_items_page")`, with the name of the member. A type checker takes as the
+  new protocol only a backend that has all 11 members. A class that gives a member through
+  `__getattr__` no longer calls `register` for it. A wrapper that forwards every attribute, and a
+  backend that had some members of an extension and not all, now get those members called.
 - The service looks for each member of `TaxomeshRepositoryBase` by its name when it is built, and no
   longer asks `isinstance`. For a repository that lacks some members, the `TypeError` names them:
   `repository must implement TaxomeshRepositoryBase: MyRepository lacks list_tags, save_tag`. A class

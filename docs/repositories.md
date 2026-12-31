@@ -110,10 +110,10 @@ time, or lists and counts, and gives the same result.
 | `count_items`, `count_categories`, `count_tags` | `count` and `len()` | Django, YAML, JSON |
 | `list_categories_by_name` | The implicit root, when a service is built | Django |
 
-The service looks for each member by its name, once, when it is built. A callable attribute of that
-name is the member, as for the members of the port. The docstring of each member states its
-contract. `TaxomeshOptionalRepositoryBase` is a `typing.Protocol` that a type checker reads:
-`isinstance` does not accept it.
+The service looks for each member by its name, once, when it is built. A callable attribute of that name is
+the member, as for the members of the port. The docstring of each member states its contract.
+`TaxomeshOptionalRepositoryBase` is a `typing.Protocol`: `isinstance` does not accept it, and a type checker
+takes only a backend with all 11 members as one. So `cast` a repository to it to call an optional member.
 
 ### Read a page in storage
 

@@ -96,6 +96,7 @@ A category with several parents is written once for each path to it. Past
 ## FastAPI example
 
 ```python notest
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query
@@ -137,10 +138,10 @@ def delete_category(category_id: UUID):
     service.categories.delete(category_id)
 
 
-@app.get("/search/items")
-def search_items(q: str, limit: int = 20):
-    params = schemas.SearchItemsRequest(query=q, limit=limit)  # bounds the length of the query
-    return serializers.items_to_list(service.items.search(params.query, limit=params.limit))
+@app.get("/search/items")  # ?query=blue&limit=5: the schema is the query string, in FastAPI 0.115 or later
+def search_items(params: Annotated[schemas.SearchItemsRequest, Query()]):
+    fields = params.model_dump(exclude={"category_id"})
+    return serializers.items_to_list(service.items.search(category=params.category_id, **fields))
 
 
 @app.get("/categories/{category_id}/items")
@@ -162,8 +163,8 @@ list, which needs `JsonResponse(..., safe=False)`.
 
 A request schema refuses bad input with `pydantic.ValidationError`. Neither that error nor a
 `TypeError` is a `TaxomeshError`, so `errors.to_status_and_body` would answer 500 for them. FastAPI answers 422
-itself when the schema is a parameter of the endpoint. Where your code builds the schema, as
-`search_items` does, and in a Django view, catch the error.
+itself when the schema is a parameter of the endpoint: a body, or the query string of `search_items`.
+Where your own code builds the schema, as a Django view does, catch the error and answer 422.
 
 ## Error mapping
 

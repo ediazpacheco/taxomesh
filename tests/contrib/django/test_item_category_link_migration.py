@@ -42,29 +42,29 @@ class TestThePermissionsFollowTheModel:
     def test_back_gives_the_old_codenames_and_forward_the_new(self) -> None:
         assert _codenames() == NEW
 
-        _migration().restore_permissions(apps, None)
+        _migration().restore_permissions(apps, connection.schema_editor())
         assert _codenames() == OLD
         assert Permission.objects.get(codename="view_itemparentlinkmodel").name == "Can view item parent link model"
 
-        _migration().rename_permissions(apps, None)
+        _migration().rename_permissions(apps, connection.schema_editor())
         assert _codenames() == NEW
         assert (
             Permission.objects.get(codename="view_itemcategorylinkmodel").name == "Can view item category link model"
         )
 
     def test_a_user_keeps_the_permission(self) -> None:
-        _migration().restore_permissions(apps, None)
+        _migration().restore_permissions(apps, connection.schema_editor())
         user = User.objects.create_user("editor")
         user.user_permissions.add(Permission.objects.get(codename="change_itemparentlinkmodel"))
 
-        _migration().rename_permissions(apps, None)
+        _migration().rename_permissions(apps, connection.schema_editor())
 
         assert User.objects.get(pk=user.pk).has_perm(f"{APP_LABEL}.change_itemcategorylinkmodel")
 
     def test_a_store_with_no_permission_is_left_as_it_is(self) -> None:
         Permission.objects.filter(codename__in=NEW).delete()
 
-        _migration().rename_permissions(apps, None)
+        _migration().rename_permissions(apps, connection.schema_editor())
 
         assert _codenames() == []
 
@@ -73,7 +73,7 @@ class TestThePermissionsFollowTheModel:
         new = Permission.objects.get(codename="add_itemcategorylinkmodel")
         Permission.objects.create(content_type=new.content_type, codename="add_itemparentlinkmodel", name="old")
 
-        _migration().rename_permissions(apps, None)
+        _migration().rename_permissions(apps, connection.schema_editor())
 
         assert "add_itemparentlinkmodel" in _codenames()
         assert "add_itemcategorylinkmodel" in _codenames()
