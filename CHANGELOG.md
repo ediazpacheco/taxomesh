@@ -35,6 +35,71 @@ tagged or published.
   port with one member, `list_categories_named`. A service finds the implicit root through it.
   `DjangoRepository` implements it. On any other backend, a service lists every category, as before.
 
+### Renamed
+
+**Breaking.** Each name below is replaced, with no alias. A renamed member keeps its parameters, its
+result and its errors. A renamed error keeps its base classes, its message and its HTTP status.
+
+| Where | Before | Now |
+|---|---|---|
+| `svc.items` | `place_in`, `remove_from` | `add_to_category`, `remove_from_category` |
+| | `tag`, `untag`, `relate`, `unrelate` | `add_tag`, `remove_tag`, `add_relation`, `remove_relation` |
+| | `list_relations` | `list_relation_links` |
+| `svc.categories` | `roots` | `list_roots` |
+| `svc.info` | `item_corpus_size`, `category_corpus_size` | `item_search_corpus_size`, `category_search_corpus_size` |
+| Errors | `TaxomeshCyclicDependencyError`, `TaxomeshRelationError` | `TaxomeshCycleError`, `TaxomeshInvalidRelationError` |
+| | `TaxomeshExternalIdConflictError` | `TaxomeshDuplicateExternalIdError` |
+| | `TaxomeshRootCategoryError` | `TaxomeshReservedNameError` |
+| Models | `ItemParentLink` | `ItemCategoryLink` |
+| Commands | `item place-in`, `remove-from`, `tag`, `untag`, `relate`, `unrelate`, `list-relations` | `item add-to-category`, `remove-from-category`, `add-tag`, `remove-tag`, `add-relation`, `remove-relation`, `list-relation-links` |
+| | `category roots` | `category list-roots` |
+| HTTP | `schemas.PlaceItemRequest`, `errors.to_tuple` | `schemas.AddItemToCategoryRequest`, `errors.to_status_and_body` |
+| Port | `find_category`, `find_item`, `find_tag` | `find_category_by_id`, `find_item_by_id`, `find_tag_by_id` |
+| | `save_item_parent_link`, `delete_item_parent_link`, `list_item_parent_links` | `save_item_category_link`, `delete_item_category_link`, `list_item_category_links` |
+| Django | `ItemParentLinkModel`, table `taxomesh_item_parent_link` | `ItemCategoryLinkModel`, table `taxomesh_item_category_link` |
+| Django admin | `ItemParentLinkInline`, `ItemCategoryAssignmentMixin`, `OutgoingRelationInline`, `IncomingRelationInline`, `HasSlugFilter` | `ItemCategoryLinkInline`, `TaxomeshItemCategoriesMixin`, `OutgoingRelationLinkInline`, `IncomingRelationLinkInline`, `HasSlugListFilter` |
+| YAML and JSON files | the key `item_parent_links` | `item_category_links` |
+
+- **Why.** An item in a category has one name, `ItemCategoryLink`, where the model said "parent" and
+  the service "place". Every link is added and removed with `add_` and `remove_`. A member that
+  returns a sequence of rows says `list`, and a lookup of the port names its key. "Conflict" names
+  `TaxomeshVersionConflictError` alone. `svc.graph().roots` is an attribute, and keeps its name.
+- **Django.** Migration `0014_item_category_link` renames the model, the table and the four
+  permissions of the model. It keeps every row, and every permission that a user or a group holds:
+  run `migrate` when you upgrade. SQL that names the table changes, and so does a check of
+  `taxomesh_contrib_django.add_itemparentlinkmodel` or its three siblings.
+- **Files.** A YAML or JSON store written by an earlier version is read as before, and its next
+  write stores the new key alone. An earlier version does not read a store written by this one.
+- **A backend of your own.** A backend that keeps an old name of the port is refused when the
+  service is built, with the names that it lacks. Of the optional members added above,
+  `list_placed_item_ids` is now `list_item_ids_in_categories`, `list_categories_named` is
+  `list_categories_by_name`, and `find_last_item_parent_link` and `save_item_parent_links` say
+  `item_category_link`. A backend that keeps one of those names still works, with the slower read.
+
+### Removed
+
+- **Breaking.** `taxomesh.contrib.api.handlers` is removed. Each of its 29 functions called one member
+  of the service, so an endpoint now calls the member: `handlers.items_get(service, key)` is
+  `service.items.get(key)`, and `handlers.categories_list(service, parent_id=key)` is
+  `service.categories.list(parent=key)`. A create request passes as `create(**body.model_dump())`,
+  and an update request as `update(key, **body.model_dump(exclude_unset=True))`, which gives only the
+  fields that the request set, as the update handlers did. Pass a field that names an entity by its
+  name: `category=body.category_id`. `schemas`, `serializers` and `errors` stay
+  ([HTTP guide](docs/http-api-integration.md)).
+- **Breaking, for a backend of your own and for code that calls the port.** `TaxomeshRepositoryBase`
+  has 38 members in place of 40. Nothing changes for a caller of the service.
+  - `config_summary` is removed. `describe()` says where the data is: its `path`, or its
+    `diagnostics` for a repository with no file. The `--verbose` block of the command line shows
+    them on its `Config` line: over Django, `database_alias=default` where it showed
+    `django:sqlite3/default`.
+  - `list_item_relation_links(item_id, …)`, for one item, is removed, and
+    `list_item_relation_links_batch(item_ids, …)` takes its name. So the member takes a collection
+    of identifiers, and one identifier raises `TypeError`. `"outgoing"` and `"incoming"` group the
+    links by the queried item and then by relation type, where the listing for one item ordered
+    them by sort index. `svc.items.list_relation_links` still returns them by sort index.
+  - `add_item_tag_link(item_id, tag_id)` becomes `save_item_tag_link(link)`, which takes an
+    `ItemTagLink`, as the other three writes of a link take theirs.
+
 ### Changed
 
 - **Breaking.** `svc.items.reorder` and `svc.categories.reorder` raise `TaxomeshValidationError` for a
@@ -44,110 +109,25 @@ tagged or published.
   file. Before, it used a YAML store at `data/taxomesh.yaml`, and created it, so a misspelled path gave
   an empty store. The `taxomesh` command does the same for `--config`, for a subcommand and for
   `--show-config`, and exits with status 1. With no `config_path` and no `--config`, nothing changes:
-  the `taxomesh.toml` of the working directory need not exist. To get the default store, omit the
-  argument.
-- `svc.tags.list()` returns the tags by name, then by identifier, as `svc.tags.list(item=…)` does.
-  Before, its order was not promised.
-- **Breaking.** `taxomesh.contrib.api.handlers` is removed. Each of its 29 functions called one member
-  of the service, so an endpoint now calls the member: `handlers.items_get(service, key)` is
-  `service.items.get(key)`, `handlers.categories_list(service, parent_id=key)` is
-  `service.categories.list(parent=key)`, and `handlers.graph(service)` is `service.graph()`. A request
-  schema passes to its member as its fields: `service.items.create(**body.model_dump())`, and
-  `service.items.update(key, **body.model_dump(exclude_unset=True))`, which gives only the fields that
-  the request set, as the update handlers did. For a search, pass `params.query` and each other field
-  under its name, with `category_id` as `category` and `parent_id` as `parent`. `schemas`,
-  `serializers` and `errors` do not change ([HTTP guide](docs/http-api-integration.md)).
+  the `taxomesh.toml` of the working directory need not exist.
 - **Breaking.** `TaxomeshOptionalRepositoryBase`, exported from `taxomesh`, replaces the six optional
   extensions of the port: `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`,
   `TaxomeshBatchRepositoryBase`, `TaxomeshLastLinkRepositoryBase`, `TaxomeshCountRepositoryBase` and
   `TaxomeshCategoryNameRepositoryBase`. It declares their 11 members, with the same signatures and
-  contracts; two of them have new names, below. The service looks for each member by its name when
-  it is built, so a backend may have any member without the others. A backend that has the members
-  renames those two, and needs no other change. Code that
-  imports one of the six names changes: annotate with `TaxomeshOptionalRepositoryBase`, and ask
-  `hasattr(repository, "list_items_page")`, with the name of the member, in place of `isinstance`. A
-  class that gives a member through `__getattr__` no longer calls `register` for it, and a wrapper
-  that forwards every attribute now gets the optional members of the repository that it wraps called.
-  A backend that had some members of an extension and not all of them gets those members called.
-- **Breaking.** `TaxomeshRepositoryBase` has 38 members in place of 40. Three members said what
-  another member says, or said it in another shape. Nothing changes for a caller of the service. A
-  backend of your own, and code that calls the port, change as follows:
-  - `config_summary` is removed. `describe()` says where the data is: its `path`, or its
-    `diagnostics` for a repository with no file. The `--verbose` block of the command line shows
-    them on its `Config` line, so over Django it shows `database_alias=default` where it showed
-    `django:sqlite3/default`.
-  - `list_item_relation_links(item_id, …)`, for one item, is removed, and
-    `list_item_relation_links_batch(item_ids, …)` takes its name. So `list_item_relation_links` now
-    takes a collection of identifiers, and a call with one identifier raises `TypeError`. Its order
-    is the order of the former `_batch` member: `"outgoing"` and `"incoming"` group the links by the
-    queried item and then by relation type, where the listing for one item ordered them by sort
-    index. `svc.items.list_relations` returns the links of one item by sort index, as before.
-  - `add_item_tag_link(item_id, tag_id)` becomes `save_item_tag_link(link)`, which takes an
-    `ItemTagLink`, as the other three writes of a link take theirs.
-- **Breaking.** Five members of the port have new names. Each keeps its parameters and its contract.
-  A backend of your own, and code that calls the port, rename them:
-  - `find_category`, `find_item` and `find_tag` become `find_category_by_id`, `find_item_by_id` and
-    `find_tag_by_id`. Every lookup of the port now names its key, as `find_item_by_slug` and
-    `map_items_by_id` do. A backend that keeps the old names is refused when the service is built,
-    with the names that it lacks.
-  - Of the optional members, `list_placed_item_ids` becomes `list_item_ids_in_categories`, and
-    `list_categories_named` becomes `list_categories_by_name`: `_by_` may now name a field that
-    several rows share, on a listing. The service finds an optional member by its name, so a
-    backend that keeps an old name still works, with the slower read.
-- **Breaking.** Six public names change, with no change of behavior. Rename them in your code:
-  - `svc.categories.roots` becomes `svc.categories.list_roots`, and the command
-    `taxomesh category roots` becomes `taxomesh category list-roots`. The HTTP handler
-    `categories_roots` becomes `categories_list_roots`. A member that returns a
-    sequence of rows now says `list`, or is `search`. `svc.graph().roots` is an attribute of the
-    snapshot and keeps its name.
-  - `svc.items.list_relations` becomes `svc.items.list_relation_links`, and the command
-    `taxomesh item list-relations` becomes `taxomesh item list-relation-links`. The member returns
-    the links, and `list_related` returns the items at their other end.
-  - `TaxomeshExternalIdConflictError` becomes `TaxomeshDuplicateExternalIdError`, as
-    `TaxomeshDuplicateSlugError`: each says that another entity of the same kind has the value.
-    "Conflict" now names `TaxomeshVersionConflictError` alone.
-  - `TaxomeshRootCategoryError` becomes `TaxomeshReservedNameError`. It is raised for a category
-    that would take the reserved name of the implicit root.
-  - `svc.info.item_corpus_size` and `svc.info.category_corpus_size` become
-    `item_search_corpus_size` and `category_search_corpus_size`.
-  - `taxomesh.contrib.api.errors.to_tuple` becomes `to_status_and_body`.
-
-  Each error keeps its base classes, its message and its HTTP status, and the body of an HTTP error
-  names no class.
-- **Breaking.** An item in a category has one name, `ItemCategoryLink`, where the model said
-  "parent" and the service said "place". The docs say "category link", not "placement". Rename:
-  - The model `ItemParentLink` becomes `ItemCategoryLink`. On the port, the five members named
-    `…item_parent_link…` are named `…item_category_link…`: `save_`, `delete_` and `list_…s`, and the
-    optional `find_last_…` and `save_…s`. A backend that keeps the three required names is refused
-    when the service is built, with the names that it lacks.
-  - `svc.items.place_in` and `remove_from` become `add_to_category` and `remove_from_category`. The
-    request schema `PlaceItemRequest` becomes `AddItemToCategoryRequest`.
-  - On Django, `ItemParentLinkModel` becomes `ItemCategoryLinkModel`, and its table
-    `taxomesh_item_parent_link` becomes `taxomesh_item_category_link`. Migration
-    `0014_item_category_link` renames the model, the table and the four permissions of the model,
-    and keeps every row and every permission that a user or a group holds: run `migrate` when you
-    upgrade. SQL that names the table, and a check of `taxomesh.add_itemparentlinkmodel` or its
-    three siblings, change to the new name. In the admin, `ItemParentLinkInline` becomes
-    `ItemCategoryLinkInline`, and `ItemCategoryAssignmentMixin` becomes `TaxomeshItemCategoriesMixin`.
-  - A YAML or JSON store keeps these links under `item_category_links`, where it was
-    `item_parent_links`. A store written by an earlier version is read as before, and its next
-    write stores the new key alone. An earlier version does not read a store written by this one.
-- **Breaking.** Every link is added and removed with `add_` and `remove_`, as `categories.add_parent`
-  and `remove_parent` were. `svc.items.tag` and `untag` become `add_tag` and `remove_tag`, and
-  `relate` and `unrelate` become `add_relation` and `remove_relation`, with the same parameters and
-  results. Each command and each HTTP handler takes the name of its member, as `item add-to-category` and
-  `items_add_tag`. `item add-to-category` prints `Added item … to category …`.
-- **Breaking.** `TaxomeshCyclicDependencyError` becomes `TaxomeshCycleError`, and
-  `TaxomeshRelationError` becomes `TaxomeshInvalidRelationError`, each with its base classes, its
-  message and its HTTP status. In the admin, `OutgoingRelationInline` and `IncomingRelationInline`
-  become `OutgoingRelationLinkInline` and `IncomingRelationLinkInline`, and `HasSlugFilter` becomes
-  `HasSlugListFilter`.
+  contracts. The service looks for each member by its name when it is built, so a backend may have
+  any member without the others. Code that imports one of the six names annotates with
+  `TaxomeshOptionalRepositoryBase`, and asks `hasattr(repository, "list_items_page")`, with the name
+  of the member, in place of `isinstance`. A class that gives a member through `__getattr__` no
+  longer calls `register` for it. A wrapper that forwards every attribute, and a backend that had
+  some members of an extension and not all, now get those members called.
 - The service looks for each member of `TaxomeshRepositoryBase` by its name when it is built, and no
   longer asks `isinstance`. For a repository that lacks some members, the `TypeError` names them:
   `repository must implement TaxomeshRepositoryBase: MyRepository lacks list_tags, save_tag`. A class
-  that gives the members of the port through `__getattr__` is accepted with no call to
-  `TaxomeshRepositoryBase.register`. A class passed to `register` that lacks a member is now refused
-  when the service is built. Before, it was accepted, and failed at the first call of that member.
+  that gives the members through `__getattr__` is accepted with no call to `register`. A class passed
+  to `register` that lacks a member is refused when the service is built. Before, it was accepted,
+  and failed at the first call of that member.
+- `svc.tags.list()` returns the tags by name, then by identifier, as `svc.tags.list(item=…)` does.
+  Before, its order was not promised.
 - On Django, a page of `svc.items.list(category=…, recursive=True)`, given `limit` or `offset`, builds
   only the item rows of the page. Before, it built every item row of the subtree, then cut the page.
   The rows and their order are the same. The service caches the ordered identifiers for `cache_ttl`
