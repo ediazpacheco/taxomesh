@@ -154,8 +154,8 @@ count_items(*, category_id: UUID | None = None, tag_id: UUID | None = None, enab
 count_tags() -> int
 find_last_category_parent_link(parent_category_id: UUID) -> CategoryParentLink | None
 find_last_item_parent_link(category_id: UUID) -> ItemParentLink | None
+list_categories_by_name(name: str) -> Sequence[Category]
 list_categories_page(*, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Category]
-list_categories_with_name(name: str) -> Sequence[Category]
 list_item_ids_in_categories(category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]
 list_items_page(*, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Item]
 save_category_parent_links(links: Collection[CategoryParentLink]) -> None

@@ -34,9 +34,12 @@ from tests.surface._surface import SUBJECTS, public_names, render_member
 
 COLLECTION_NAMES = ["categories", "items", "tags"]
 
-# The unique keys a ``_by_`` name may address rows by. ``_by_id`` is the port's batch read by
-# identifier (``map_items_by_id``).
+# The unique keys a ``_by_`` name may address rows by. ``_by_id`` is the port's read by identifier
+# (``find_item_by_id``, ``map_items_by_id``).
 UNIQUE_KEY_SUFFIXES: Final[tuple[str, ...]] = ("_by_id", "_by_slug", "_by_external_id")
+
+# The fields of a row that are not unique and that a listing may be named by.
+SHARED_FIELD_SUFFIXES: Final[tuple[str, ...]] = ("_by_name",)
 
 # The one order the fields of a row come in, wherever a member or a request schema takes several.
 FIELD_ORDER: Final[tuple[str, ...]] = (
@@ -74,9 +77,16 @@ def _names_containing_for(subject: type) -> list[str]:
     return [name for name in public_names(subject) if "_for_" in name]
 
 
+def _misuses_by(name: str) -> bool:
+    """Whether the ``_by_`` of a member name names anything but a field of the row, as the law allows it."""
+    if name.endswith(UNIQUE_KEY_SUFFIXES):
+        return False
+    return not (name.startswith("list") and name.endswith(SHARED_FIELD_SUFFIXES))
+
+
 def _names_misusing_by(subject: type) -> list[str]:
-    """Public member names of *subject* whose ``_by_`` names anything but a unique key."""
-    return [name for name in public_names(subject) if "_by_" in name and not name.endswith(UNIQUE_KEY_SUFFIXES)]
+    """Public member names of *subject* whose ``_by_`` breaks the law."""
+    return [name for name in public_names(subject) if "_by_" in name and _misuses_by(name)]
 
 
 def _returns_a_mapping(rendered: str) -> bool:
@@ -150,18 +160,37 @@ class TestNamingLaw:
 
         assert not offenders, f"list* must not return a mapping: {offenders}"
 
-    def test_by_names_only_a_unique_key(self) -> None:
-        """``_by_`` names the unique key a lookup addresses rows by, and nothing else.
+    def test_by_names_only_a_field_of_the_row(self) -> None:
+        """``_by_`` names the field of the row that a member finds rows by, and nothing else.
 
-        The key is ``id``, ``slug`` or ``external_id``, and the lookup may return one row
-        (``get_by_slug``) or a batch (``get_many_by_external_id``, the port's
-        ``map_items_by_id``). What the rule forbids is ``_by_`` naming a filter over a relation,
-        such as the categories holding an item, which ``categories.list(item=…)`` spells as a
-        keyword filter.
+        For a lookup the field is a unique key, ``id``, ``slug`` or ``external_id``, and the lookup
+        may return one row (``get_by_slug``) or a batch (``get_many_by_external_id``, the port's
+        ``map_items_by_id``). A field that several rows can share, the ``name``, is for a listing
+        alone (the port's ``list_categories_by_name``), whose prefix says that it returns several
+        rows. What the rule forbids is ``_by_`` naming a filter over a relation, such as the
+        categories holding an item, which ``categories.list(item=…)`` spells as a keyword filter.
         """
         offenders = [f"{subject.__name__}.{name}" for subject in SUBJECTS for name in _names_misusing_by(subject)]
 
-        assert not offenders, f"_by_ must name a unique key: {offenders}"
+        assert not offenders, f"_by_ must name a field of the row: {offenders}"
+
+    @pytest.mark.parametrize(
+        ("name", "misused"),
+        [
+            ("find_item_by_id", False),
+            ("get_many_by_external_id", False),
+            ("list_categories_by_name", False),
+            ("find_category_by_name", True),
+            ("map_items_by_name", True),
+            ("list_categories_by_item", True),
+            ("list_items_by_category", True),
+        ],
+    )
+    def test_the_law_of_by_tells_a_field_from_a_relation_and_a_key_from_a_shared_field(
+        self, name: str, misused: bool
+    ) -> None:
+        """A lookup by a field that rows can share would promise one row for each key, and a relation is no field."""
+        assert _misuses_by(name) is misused
 
 
 class TestLookupKeysArePositionalOnly:

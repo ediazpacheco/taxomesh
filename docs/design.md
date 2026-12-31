@@ -105,9 +105,10 @@ handlers ([HTTP handlers](#http-handlers)).
 Two more rules apply to a member's name:
 
 - No public name of the service, its collections or the port contains `_for_`.
-- `_by_` names a unique key that a lookup addresses rows by: `_by_id`, `_by_slug` or
-  `_by_external_id`. It never names a filter over a relation: the categories an item is placed in
-  are `categories.list(item=…)`.
+- `_by_` names the field of the row that a member finds rows by. For a lookup it is a unique key:
+  `_by_id`, `_by_slug` or `_by_external_id`. A field that several rows can share, the name, is
+  for a listing alone: the port's `list_categories_by_name`. `_by_` never names a filter over a
+  relation: the categories an item is placed in are `categories.list(item=…)`.
 
 `tests/surface/test_api_law.py` asserts both rules.
 

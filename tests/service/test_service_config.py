@@ -201,7 +201,7 @@ def test_build_repo_from_config_django_type(tmp_path: Path) -> None:
     cfg.write_text('[repository]\ntype = "django"\n', encoding="utf-8")
 
     mock_repo = MagicMock(spec=DjangoRepository)
-    mock_repo.list_categories_with_name.return_value = []
+    mock_repo.list_categories_by_name.return_value = []
 
     with patch(
         "taxomesh._config.DjangoRepository",
@@ -218,7 +218,7 @@ def test_build_repo_from_config_django_type_with_using(tmp_path: Path) -> None:
     cfg.write_text('[repository]\ntype = "django"\nusing = "secondary"\n', encoding="utf-8")
 
     mock_repo = MagicMock(spec=DjangoRepository)
-    mock_repo.list_categories_with_name.return_value = []
+    mock_repo.list_categories_by_name.return_value = []
 
     with patch(
         "taxomesh._config.DjangoRepository",

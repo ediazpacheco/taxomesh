@@ -108,7 +108,7 @@ time, or lists and counts, and gives the same result.
 | `save_item_parent_links`, `save_category_parent_links` | The links that `reorder` and `move` store | Django, YAML, JSON |
 | `find_last_item_parent_link`, `find_last_category_parent_link` | A new link with no `sort_index` | Django |
 | `count_items`, `count_categories`, `count_tags` | `count` and `len()` | Django, YAML, JSON |
-| `list_categories_with_name` | The implicit root, when a service is built | Django |
+| `list_categories_by_name` | The implicit root, when a service is built | Django |
 
 The service looks for each member by its name, once, when it is built. A callable attribute of that
 name is the member, as for the members of the port. The docstring of each member states its
@@ -185,7 +185,7 @@ counts what it holds in memory.
 ### Find a category by name
 
 A service finds the implicit root by its reserved name, once, when it is built. A backend that can
-look up a name has `list_categories_with_name(name)`. It returns the categories of that name, enabled or
+look up a name has `list_categories_by_name(name)`. It returns the categories of that name, enabled or
 not, by identifier. It may also return a name that matches only when case is ignored: the service
 compares the names again. On a backend without it, the service lists every category.
 

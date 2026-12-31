@@ -1536,7 +1536,7 @@ class DjangoRepository:
     # Categories by name: optional members of the port
     # ------------------------------------------------------------------
 
-    def list_categories_with_name(self, name: str) -> list[Category]:
+    def list_categories_by_name(self, name: str) -> list[Category]:
         """Return the stored categories with this name, ordered by identifier, read in one query.
 
         The database compares the names under its collation. So under one that ignores case, such as

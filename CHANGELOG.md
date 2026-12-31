@@ -71,7 +71,7 @@ tagged or published.
     `map_items_by_id` do. A backend that keeps the old names is refused when the service is built,
     with the names that it lacks.
   - Of the optional members, `list_placed_item_ids` becomes `list_item_ids_in_categories`, and
-    `list_categories_named` becomes `list_categories_with_name`. The service finds an optional
+    `list_categories_named` becomes `list_categories_by_name`. The service finds an optional
     member by its name, so a backend that keeps an old name still works, with the slower read.
 - The service looks for each member of `TaxomeshRepositoryBase` by its name when it is built, and no
   longer asks `isinstance`. For a repository that lacks some members, the `TypeError` names them:

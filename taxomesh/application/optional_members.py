@@ -51,4 +51,4 @@ class OptionalMembers:
         self.count_items = _has(repository, "count_items")
         self.count_categories = _has(repository, "count_categories")
         self.count_tags = _has(repository, "count_tags")
-        self.list_categories_with_name = _has(repository, "list_categories_with_name")
+        self.list_categories_by_name = _has(repository, "list_categories_by_name")

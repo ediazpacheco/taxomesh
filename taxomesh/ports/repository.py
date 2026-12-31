@@ -904,7 +904,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
     - ``count_items``, ``count_categories`` and ``count_tags`` count rows for ``count`` given no
       ``external_ids``, when the cache does not hold the listing, and for ``len()`` of a collection.
       Without one, the service reads the rows and counts them.
-    - ``list_categories_with_name`` finds the implicit root by its reserved name when a service is built.
+    - ``list_categories_by_name`` finds the implicit root by its reserved name when a service is built.
       Without it, the service lists every category.
 
     The service checks that each filter names a stored entity before it calls a member. It passes a
@@ -1148,7 +1148,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         """
         ...
 
-    def list_categories_with_name(self, name: str) -> Sequence[Category]:
+    def list_categories_by_name(self, name: str) -> Sequence[Category]:
         """Return the stored categories with this name, enabled or not, ordered by ``category_id``.
 
         A database may compare names under a collation that ignores case or accents, so the member

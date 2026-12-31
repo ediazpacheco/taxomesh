@@ -196,7 +196,7 @@ class TaxomeshService:
 
         The method finds the implicit root by its reserved name. ``__init__`` calls the method once.
         On a store that holds the root, this is the one storage read that building a service makes.
-        A repository that has the optional member ``list_categories_with_name``, such as
+        A repository that has the optional member ``list_categories_by_name``, such as
         ``DjangoRepository``, reads the categories of that name. The port has no lookup by name, so
         on any other repository the method reads every category. A store that holds a second row of
         that name costs one more read: see :meth:`_find_root`.
@@ -229,8 +229,8 @@ class TaxomeshService:
         stores a second root beside a stored one.
         """
         found = (
-            self._optional.repository.list_categories_with_name(ROOT_CATEGORY_NAME)
-            if self._optional.list_categories_with_name
+            self._optional.repository.list_categories_by_name(ROOT_CATEGORY_NAME)
+            if self._optional.list_categories_by_name
             else self._repo.list_categories(enabled=None)
         )
         named = [cat.category_id for cat in found if cat.name == ROOT_CATEGORY_NAME]

@@ -134,7 +134,7 @@ SERVED: Final[dict[str, tuple[Callable[[TaxomeshService, Store], object], object
     "count_items": (lambda svc, _: svc.items.count(), 4),
     "count_categories": (lambda svc, _: svc.categories.count(), 4),
     "count_tags": (lambda svc, _: len(svc.tags), 1),
-    "list_categories_with_name": (lambda svc, _: sorted(_names(svc.categories.roots())), ["Loose", "Parent"]),
+    "list_categories_by_name": (lambda svc, _: sorted(_names(svc.categories.roots())), ["Loose", "Parent"]),
 }
 
 
@@ -221,7 +221,7 @@ def test_the_optional_members_have_names_that_say_what_they_return() -> None:
     """Two members were named with a participle: ``list_placed_item_ids`` and ``list_categories_named``."""
     declared = get_protocol_members(TaxomeshOptionalRepositoryBase)
 
-    assert {"list_item_ids_in_categories", "list_categories_with_name"} <= declared
+    assert {"list_item_ids_in_categories", "list_categories_by_name"} <= declared
     assert not {"list_placed_item_ids", "list_categories_named"} & declared
 
 

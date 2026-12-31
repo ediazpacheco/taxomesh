@@ -823,7 +823,7 @@ class TestConstruction:
     """Building a service makes one read, to find the root.
 
     The root is found by its reserved name. A backend that has the optional member
-    ``list_categories_with_name`` finds it in storage. The port has no lookup by name, so on
+    ``list_categories_by_name`` finds it in storage. The port has no lookup by name, so on
     any other backend the build reads every category. The read is made once per service. On a store
     that holds no root, the build reads once more, inside the block in which it stores the root, so
     that two builds at the same moment store one root.
@@ -831,7 +831,7 @@ class TestConstruction:
 
     @pytest.mark.parametrize(
         ("hidden", "read"),
-        [(("list_categories_with_name",), "list_categories"), ((), "list_categories_with_name")],
+        [(("list_categories_by_name",), "list_categories"), ((), "list_categories_by_name")],
         ids=["port alone", "by name"],
     )
     def test_building_a_service_reads_once(

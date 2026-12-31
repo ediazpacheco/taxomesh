@@ -1471,7 +1471,7 @@ CATEGORY_NAME_BACKEND_PARAMS = (DJANGO_PARAM,)
 
 
 def test_the_backends_that_find_categories_by_name(repo: TaxomeshRepositoryBase) -> None:
-    assert _has(repo, "list_categories_with_name") is (type(repo).__name__ == "DjangoRepository")
+    assert _has(repo, "list_categories_by_name") is (type(repo).__name__ == "DjangoRepository")
 
 
 @pytest.fixture(params=CATEGORY_NAME_BACKEND_PARAMS)
@@ -1483,7 +1483,7 @@ def named_repo(request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshReposi
 def test_the_categories_of_a_name(named_repo: TaxomeshRepositoryBase) -> None:
     """Every category of the name comes, disabled ones and the implicit root included, by identifier."""
     repo = named_repo
-    assert _has(repo, "list_categories_with_name")
+    assert _has(repo, "list_categories_by_name")
     rows = [
         repo.save_category(Category(category_id=_uuid(n), name=name, enabled=enabled))
         for n, name, enabled in (
@@ -1494,9 +1494,9 @@ def test_the_categories_of_a_name(named_repo: TaxomeshRepositoryBase) -> None:
         )
     ]
 
-    assert repo.list_categories_with_name("Jazz") == [rows[1], rows[0]]
-    assert repo.list_categories_with_name(ROOT_CATEGORY_NAME) == [rows[3]]
-    assert repo.list_categories_with_name("Jaz") == []
+    assert repo.list_categories_by_name("Jazz") == [rows[1], rows[0]]
+    assert repo.list_categories_by_name(ROOT_CATEGORY_NAME) == [rows[3]]
+    assert repo.list_categories_by_name("Jaz") == []
 
 
 # ---------------------------------------------------------------------------
