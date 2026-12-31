@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, ClassVar
 from uuid import UUID, uuid4
 
@@ -19,6 +19,11 @@ from taxomesh.domain.refs import ItemRef, TagRef, item_id_of, tag_id_of
 from taxomesh.domain.types import UNSET, UnsetType
 from taxomesh.exceptions import TaxomeshNotFoundError, TaxomeshTagNotFoundError
 from taxomesh.utils.memoize import memoize
+
+
+def _by_name(tags: Iterable[Tag], /) -> tuple[Tag, ...]:
+    """Return the tags in the order of a tag listing: by name, then by identifier."""
+    return tuple(sorted(tags, key=lambda tag: (tag.name, str(tag.tag_id))))
 
 
 class TagCollection(EntityCollectionBase[Tag, TagRef]):
@@ -129,8 +134,8 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
                 identifier: a tag link has no sort index.
 
         Returns:
-            The matching tags, empty when there are none. Without ``item``, every stored tag, in no
-            promised order.
+            The matching tags, empty when there are none. Without ``item``, every stored tag, in the
+            same order: by name, then by identifier.
 
         Raises:
             TaxomeshItemNotFoundError: If ``item`` is given and names an item that is not stored.
@@ -149,7 +154,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
     def _listing(self, item_id: UUID | None, /) -> Sequence[Tag]:
         """The cached read behind :meth:`list`, keyed by the item's identifier."""
         if item_id is None:
-            return self._all()
+            return _by_name(self._all())
         self._service.items[item_id]
         links = self._repo.list_item_tag_links(item_ids=[item_id])
         if not links:
@@ -158,7 +163,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
         missing = next((link.tag_id for link in links if link.tag_id not in found), None)
         if missing is not None:
             raise self._missing(missing)
-        return tuple(sorted(found.values(), key=lambda tag: (tag.name, str(tag.tag_id))))
+        return _by_name(found.values())
 
     # Any: metadata is the caller's own JSON — arbitrary keys, heterogeneous values.
     def create(self, name: str, *, metadata: dict[str, Any] | None = None) -> Tag:

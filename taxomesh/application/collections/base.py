@@ -244,6 +244,26 @@ def _require_sequence(name: str, value: object, /) -> None:
         raise TypeError(f"{name} must be a sequence, not {type(value).__name__}")
 
 
+def _require_no_repeat(kind: str, ids: Sequence[UUID], /) -> None:
+    """Refuse an order that names one entity twice, before a member reads storage.
+
+    An order holds each entity once. A row and its identifier name one entity, so the member passes
+    the identifiers. The function reports the first identifier that comes again, in the order given.
+
+    Args:
+        kind: The noun that the message starts with, such as ``"Item"``.
+        ids: The identifiers of the entities, in the order that the caller gave.
+
+    Raises:
+        TaxomeshValidationError: If an identifier is in ``ids`` twice.
+    """
+    seen: set[UUID] = set()
+    for entity_id in ids:
+        if entity_id in seen:
+            raise TaxomeshValidationError(f"{kind} {entity_id} is given twice")
+        seen.add(entity_id)
+
+
 def _require_collection(name: str, value: object, /) -> None:
     """Refuse a batch argument that is neither one value nor a collection of them.
 

@@ -15,7 +15,8 @@ To try the commands on sample data, copy [`examples/taxomesh_example.yaml`](../e
 a small taxonomy, and name the copy as the `path` of a `taxomesh.toml`.
 
 The command builds its service as `TaxomeshService()` does, from the `taxomesh.toml` in the
-working directory or the one that `--config` names ([Configuration](configuration.md)). With
+working directory or the one that `--config` names ([Configuration](configuration.md)). A file that
+`--config` names must exist: if it does not, the command says so and exits with status 1. With
 `type = "django"`, the command sets Django up itself, from the settings module that
 `DJANGO_SETTINGS_MODULE` names. Without that variable, or with a module that is not found, it says
 what to fix and exits with status 1. A console script does not put the working directory on the

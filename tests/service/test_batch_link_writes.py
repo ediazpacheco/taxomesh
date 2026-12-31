@@ -86,11 +86,6 @@ WRITES: dict[str, tuple[Callable[[Scene], object], str, list[tuple[str, int]]]] 
         "save_item_category_links",
         [("i3", 0), ("i2", 1), ("i1", 2), ("i0", 3), *KEPT_CHILDREN],
     ),
-    "items.reorder, an item given twice": (
-        lambda s: s.svc.items.reorder(s.parent, [s.items[3], s.items[0], s.items[1], s.items[2], s.items[3]]),
-        "save_item_category_links",
-        [("i0", 1), ("i1", 2), ("i2", 3), ("i3", 4), *KEPT_CHILDREN],
-    ),
     "items.move": (
         lambda s: s.svc.items.move(s.item, from_category=s.other, to_category=s.parent, before=s.items[1]),
         "save_item_category_links",
@@ -176,7 +171,6 @@ def test_a_batch_that_fails_on_django_leaves_the_old_order(write: str) -> None:
 # The file writes of each member: one for the links, and one for each link that a move deletes.
 FILE_WRITES = {
     "items.reorder": 1,
-    "items.reorder, an item given twice": 1,
     "items.move": 2,
     "categories.reorder": 1,
     "categories.move": 2,

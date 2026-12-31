@@ -2,9 +2,9 @@
 
 `taxomesh.toml` is optional. It keeps the choice of storage out of application code, so the same
 code runs on another backend in another environment. `TaxomeshService()` reads the one in the
-working directory, or the one `config_path` names, and builds the repository it describes. When that
-file does not exist, named or not, or has no `[repository]` section, the repository is a YAML file
-at `data/taxomesh.yaml`. The service uses a repository that you pass as it is, and reads no file.
+working directory, or the one `config_path` names, which must exist: otherwise the service raises
+`TaxomeshConfigError`. With no file in the working directory, or no `[repository]` section, the repository
+is a YAML file at `data/taxomesh.yaml`. The service uses a repository that you pass as it is, and reads no file.
 
 ```toml
 [taxomesh]

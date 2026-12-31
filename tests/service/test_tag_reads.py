@@ -266,3 +266,14 @@ class TestALinkToAMissingRowRaises:
 
         with pytest.raises(TaxomeshItemNotFoundError, match=str(missing)):
             unchecked_service.items.list(tag=tag.tag_id)
+
+
+def test_every_tag_is_listed_by_name_then_identifier(service: TaxomeshService) -> None:
+    """``tags.list()`` has the order of ``tags.list(item=…)``, whatever the order of creation."""
+    created = [service.tags.create(name) for name in ("zeta", "alpha", "mid", "alpha")]
+
+    listed = service.tags.list()
+
+    assert [tag.name for tag in listed] == ["alpha", "alpha", "mid", "zeta"]
+    assert listed == tuple(sorted(created, key=lambda tag: (tag.name, str(tag.tag_id))))
+    assert len(service.tags) == 4
