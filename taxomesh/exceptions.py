@@ -99,11 +99,11 @@ class TaxomeshConfigError(TaxomeshError):
     """
 
 
-class TaxomeshRootCategoryError(TaxomeshValidationError):
+class TaxomeshReservedNameError(TaxomeshValidationError):
     """Raised when a category would have the reserved name of the implicit root, on create or on rename."""
 
 
-class TaxomeshExternalIdConflictError(TaxomeshValidationError):
+class TaxomeshDuplicateExternalIdError(TaxomeshValidationError):
     """Raised when another entity of the same kind already has the external id, which is not ``None``."""
 
 

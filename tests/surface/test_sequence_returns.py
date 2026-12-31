@@ -121,9 +121,9 @@ def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
             lambda: s.items.list_related(t.item.item_id),
             lambda: s.items.list_related(t.other.item_id),
         ],
-        "ItemCollection.list_relations": [
-            lambda: s.items.list_relations(t.item.item_id),
-            lambda: s.items.list_relations(t.other.item_id),
+        "ItemCollection.list_relation_links": [
+            lambda: s.items.list_relation_links(t.item.item_id),
+            lambda: s.items.list_relation_links(t.other.item_id),
         ],
         "ItemCollection.search": [
             lambda: s.items.search("percanta"),

@@ -166,8 +166,8 @@ REFUSALS: list[RefusalCase] = [
         "sort_index",
     ),
     RefusalCase(
-        "list_relations with an unknown direction",
-        lambda svc: svc.items.list_relations(_item(svc), direction=untyped("sideways")),
+        "list_relation_links with an unknown direction",
+        lambda svc: svc.items.list_relation_links(_item(svc), direction=untyped("sideways")),
         None,
     ),
     RefusalCase(
@@ -340,8 +340,8 @@ WRONG_TYPES: list[WrongTypeCase] = [
     WrongTypeCase("relate, a relation type that is no str", lambda svc: svc.items.relate(*_pair(svc), untyped(5))),
     WrongTypeCase("unrelate, a None relation type", lambda svc: svc.items.unrelate(*_pair(svc), untyped(None))),
     WrongTypeCase(
-        "list_relations, a relation type that is no str",
-        lambda svc: svc.items.list_relations(_item(svc), relation_types=untyped([5])),
+        "list_relation_links, a relation type that is no str",
+        lambda svc: svc.items.list_relation_links(_item(svc), relation_types=untyped([5])),
     ),
     WrongTypeCase(
         "list_related, relation types that are no collection",
@@ -353,8 +353,8 @@ WRONG_TYPES: list[WrongTypeCase] = [
     ),
     # A direction is a Direction or its text.
     WrongTypeCase(
-        "list_relations, a direction that is no str",
-        lambda svc: svc.items.list_relations(_item(svc), direction=untyped(5)),
+        "list_relation_links, a direction that is no str",
+        lambda svc: svc.items.list_relation_links(_item(svc), direction=untyped(5)),
     ),
     WrongTypeCase(
         "list_related, a None direction", lambda svc: svc.items.list_related(_item(svc), direction=untyped(None))
@@ -417,8 +417,8 @@ WRONG_TYPES: list[WrongTypeCase] = [
         "relation_types",
     ),
     WrongTypeCase(
-        "list_relations, a relation type that is no str, named",
-        lambda svc: svc.items.list_relations(_item(svc), relation_types=untyped(["x", 5])),
+        "list_relation_links, a relation type that is no str, named",
+        lambda svc: svc.items.list_relation_links(_item(svc), relation_types=untyped(["x", 5])),
         "relation_types",
     ),
 ]

@@ -84,7 +84,7 @@ READS: list[tuple[str, Read]] = [
     ("items.list(recursive)", lambda s, w, r: s.items.list(category=cat(w.music, r), recursive=True)),
     ("items.list(tag=)", lambda s, w, r: s.items.list(tag=tg(w.live, r))),
     ("items.search(category=)", lambda s, w, r: s.items.search("song", category=cat(w.jazz, r))),
-    ("items.list_relations", lambda s, w, r: s.items.list_relations(itm(w.song, r))),
+    ("items.list_relation_links", lambda s, w, r: s.items.list_relation_links(itm(w.song, r))),
     ("items.list_related", lambda s, w, r: s.items.list_related(itm(w.song, r))),
     ("items.get_many_related", lambda s, w, r: s.items.get_many_related([itm(w.song, r)])),
     ("tags[x]", lambda s, w, r: s.tags[tg(w.live, r)]),
@@ -118,7 +118,7 @@ CACHED: list[tuple[str, Read]] = [
         "items.get_many",
         "items.list(category=)",
         "items.list(tag=)",
-        "items.list_relations",
+        "items.list_relation_links",
         "items.list_related",
         "items.get_many_related",
         "tags.get_many",
@@ -226,7 +226,7 @@ class TestAWriteTakesTheRow:
         link = service.items.relate(w.tune, w.song, "samples")
         assert (link.source_item_id, link.target_item_id) == (w.tune.item_id, w.song.item_id)
         service.items.unrelate(w.tune, w.song, "samples")
-        assert service.items.list_relations(w.tune) == ()
+        assert service.items.list_relation_links(w.tune) == ()
 
     def test_update_and_delete_an_item(self, service: TaxomeshService) -> None:
         w = build(service)
@@ -328,7 +328,7 @@ ITEM_FORMS: list[tuple[str, Probe]] = [
     ("items.tag(x, tag)", lambda s, w, x: s.items.tag(x, w.live)),
     ("items.relate(x, target)", lambda s, w, x: s.items.relate(x, w.tune, "samples")),
     ("items.unrelate(source, x)", lambda s, w, x: s.items.unrelate(w.song, x, "covers")),
-    ("items.list_relations(x)", lambda s, w, x: s.items.list_relations(x)),
+    ("items.list_relation_links(x)", lambda s, w, x: s.items.list_relation_links(x)),
     ("items.list_related(x)", lambda s, w, x: s.items.list_related(x)),
     ("items.get_many_related([x])", lambda s, w, x: s.items.get_many_related([x])),
     ("categories.list(item=x)", lambda s, w, x: s.categories.list(item=x)),

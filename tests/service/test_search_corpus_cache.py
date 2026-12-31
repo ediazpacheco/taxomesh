@@ -369,50 +369,50 @@ def test_filtered_search_uses_live_data_not_corpus(svc: TaxomeshService) -> None
 
 
 def test_info_item_corpus_size_is_none_before_search(svc: TaxomeshService) -> None:
-    """svc.info must report item_corpus_size=None before any search."""
+    """svc.info must report item_search_corpus_size=None before any search."""
     svc.items.create(name="Alpha")
     info = svc.info
-    assert info.item_corpus_size is None
+    assert info.item_search_corpus_size is None
 
 
 def test_info_item_corpus_size_after_search(svc: TaxomeshService) -> None:
-    """svc.info must report item_corpus_size as a non-negative int after a search."""
+    """svc.info must report item_search_corpus_size as a non-negative int after a search."""
     svc.items.create(name="Alpha")
     svc.items.create(name="Beta")
     svc.items.search("alpha")
     info = svc.info
-    assert info.item_corpus_size == 2
+    assert info.item_search_corpus_size == 2
 
 
 def test_info_item_corpus_size_resets_after_write(svc: TaxomeshService) -> None:
-    """svc.info must report item_corpus_size=None after an item write invalidates the corpus."""
+    """svc.info must report item_search_corpus_size=None after an item write invalidates the corpus."""
     item = svc.items.create(name="Alpha")
     svc.items.search("alpha")
-    assert svc.info.item_corpus_size == 1
+    assert svc.info.item_search_corpus_size == 1
     svc.items.delete(item.item_id)
-    assert svc.info.item_corpus_size is None
+    assert svc.info.item_search_corpus_size is None
 
 
 def test_info_category_corpus_size_is_none_before_search(svc: TaxomeshService) -> None:
-    """svc.info must report category_corpus_size=None before any category search."""
+    """svc.info must report category_search_corpus_size=None before any category search."""
     svc.categories.create(name="Jazz")
     info = svc.info
-    assert info.category_corpus_size is None
+    assert info.category_search_corpus_size is None
 
 
 def test_info_category_corpus_size_after_search(svc: TaxomeshService) -> None:
-    """svc.info must report category_corpus_size as a non-negative int after a search."""
+    """svc.info must report category_search_corpus_size as a non-negative int after a search."""
     svc.categories.create(name="Jazz")
     svc.categories.create(name="Blues")
     svc.categories.search("jazz")
     info = svc.info
-    assert info.category_corpus_size == 2
+    assert info.category_search_corpus_size == 2
 
 
 def test_info_category_corpus_size_resets_after_write(svc: TaxomeshService) -> None:
-    """svc.info must report category_corpus_size=None after a category write."""
+    """svc.info must report category_search_corpus_size=None after a category write."""
     cat = svc.categories.create(name="Jazz")
     svc.categories.search("jazz")
-    assert svc.info.category_corpus_size == 1
+    assert svc.info.category_search_corpus_size == 1
     svc.categories.delete(cat.category_id)
-    assert svc.info.category_corpus_size is None
+    assert svc.info.category_search_corpus_size is None

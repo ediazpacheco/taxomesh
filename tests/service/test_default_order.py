@@ -48,7 +48,7 @@ def test_an_items_relations_list_in_the_order_they_were_made(service: TaxomeshSe
         service.items.relate(source, service.items.create(name), "covers" if n % 2 else "quotes")
 
     assert [item.name for item in service.items.list_related(source)] == NAMES
-    assert [link.sort_index for link in service.items.list_relations(source)] == list(range(len(NAMES)))
+    assert [link.sort_index for link in service.items.list_relation_links(source)] == list(range(len(NAMES)))
 
 
 def test_a_position_that_is_given_still_wins(service: TaxomeshService) -> None:
@@ -110,7 +110,7 @@ def test_a_relation_that_is_stored_keeps_its_position_and_takes_its_new_metadata
     again = service.items.relate(source, a, "covers", metadata={"year": 1941})
 
     assert (again.sort_index, again.metadata) == (0, {"year": 1941})
-    assert [link.metadata for link in service.items.list_relations(source)] == [{"year": 1941}, {}]
+    assert [link.metadata for link in service.items.list_relation_links(source)] == [{"year": 1941}, {}]
 
 
 def test_a_category_that_comes_back_to_the_top_level_goes_last(service: TaxomeshService) -> None:

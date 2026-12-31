@@ -116,10 +116,10 @@ class TestGetManyByExternalIdTakesOneId:
 class TestRelationTypesTakeOneType:
     """``relation_types="covers"`` reads as ``["covers"]``."""
 
-    def test_list_relations(self, service: TaxomeshService) -> None:
+    def test_list_relation_links(self, service: TaxomeshService) -> None:
         w = build(service)
-        one = service.items.list_relations(w.song, relation_types="covers")
-        assert one == service.items.list_relations(w.song, relation_types=["covers"])
+        one = service.items.list_relation_links(w.song, relation_types="covers")
+        assert one == service.items.list_relation_links(w.song, relation_types=["covers"])
         assert [link.target_item_id for link in one] == [w.tune.item_id]
 
     def test_list_related(self, service: TaxomeshService) -> None:
@@ -134,7 +134,7 @@ class TestRelationTypesTakeOneType:
     def test_the_empty_string_is_one_type_that_matches_nothing(self, service: TaxomeshService) -> None:
         """``""`` is one type, as ``[""]`` is, not the empty collection that means every type."""
         w = build(service)
-        assert service.items.list_relations(w.song, relation_types="") == ()
+        assert service.items.list_relation_links(w.song, relation_types="") == ()
         assert service.items.list_related(w.song, relation_types="") == ()
 
 
@@ -154,11 +154,11 @@ class TestOneValueSharesTheCacheEntry:
         service = counting_service.service
         w = build(service)
         counting_service.cold()
-        service.items.list_relations(w.song, relation_types=["covers"])
+        service.items.list_relation_links(w.song, relation_types=["covers"])
         service.items.list_related(w.song, relation_types=["covers"])
         service.items.get_many_related([w.song], relation_types=["covers"])
         counting_service.reads.reset()
-        service.items.list_relations(w.song, relation_types="covers")
+        service.items.list_relation_links(w.song, relation_types="covers")
         service.items.list_related(w.song, relation_types="covers")
         service.items.get_many_related(w.song, relation_types="covers")
         assert counting_service.reads.total == 0

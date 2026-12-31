@@ -786,7 +786,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
 
         Raises:
             TaxomeshDuplicateSlugError: If another item already has the slug.
-            TaxomeshExternalIdConflictError: If another item already has the external id.
+            TaxomeshDuplicateExternalIdError: If another item already has the external id.
             TaxomeshValidationError: If the model refuses a value, such as a name over its maximum
                 length, or ``metadata`` is not plain JSON. Plain JSON is a mapping whose keys are
                 text. Its values are text, finite numbers, booleans, ``None``, lists or tuples, and
@@ -860,7 +860,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         Raises:
             TaxomeshItemNotFoundError: If no item with this identifier is stored.
             TaxomeshDuplicateSlugError: If another item already has the new slug.
-            TaxomeshExternalIdConflictError: If another item already has the new external id, or
+            TaxomeshDuplicateExternalIdError: If another item already has the new external id, or
                 the one that this item keeps.
             TaxomeshValidationError: If the model refuses a new value, such as a name over its
                 maximum length, ``metadata`` is not plain JSON, or ``expected_version`` is below 0.
@@ -1247,7 +1247,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             for item_id in (source_item_id, target_item_id):
                 self._require_stored(item_id)
 
-    def list_relations(
+    def list_relation_links(
         self,
         item: ItemRef,
         *,
@@ -1287,7 +1287,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         direction: Literal["outgoing", "incoming", "both"],
         /,
     ) -> Sequence[ItemRelationLink]:
-        """The cached read behind :meth:`list_relations`, keyed by the normalized arguments.
+        """The cached read behind :meth:`list_relation_links`, keyed by the normalized arguments.
 
         A stored link names only stored items. So the method looks up the item only when the read
         returns no link, and through the cache of single items.

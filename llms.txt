@@ -59,7 +59,7 @@ svc.items.get_many_by_external_id(external_ids: ExternalId | Collection[External
 svc.items.get_many_related(items: ItemRef | Collection[ItemRef], /, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Mapping[UUID, RelatedItems]
 svc.items.list(*, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Item]
 svc.items.list_related(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Sequence[Item]
-svc.items.list_relations(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> Sequence[ItemRelationLink]
+svc.items.list_relation_links(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> Sequence[ItemRelationLink]
 svc.items.move(item: ItemRef, *, from_category: CategoryRef, to_category: CategoryRef, before: ItemRef | None = None) -> ItemParentLink
 svc.items.place_in(item: ItemRef, category: CategoryRef, *, sort_index: int | None = None) -> ItemParentLink
 svc.items.relate(source: ItemRef, target: ItemRef, relation_type: str, *, sort_index: int | None = None, metadata: dict[str, Any] | None = None) -> ItemRelationLink
@@ -99,12 +99,12 @@ CategoryParentLink(category_id: UUID, parent_category_id: UUID, sort_index: int)
 ItemParentLink(item_id: UUID, category_id: UUID, sort_index: int)
 ItemRelationLink(source_item_id: UUID, target_item_id: UUID, relation_type: str, sort_index: int, metadata: dict[str, Any])
 ItemTagLink(tag_id: UUID, item_id: UUID)
-TaxomeshInfo(version: str, config_name: str | None, item_corpus_size: int | None, category_corpus_size: int | None, repository: RepositoryInfo)
+TaxomeshInfo(version: str, config_name: str | None, item_search_corpus_size: int | None, category_search_corpus_size: int | None, repository: RepositoryInfo)
 RepositoryInfo(backend: str, path: str | None, diagnostics: Mapping[str, str | int | None])
 ## Errors
 TaxomeshError(Exception)
 TaxomeshNotFoundError(TaxomeshError, KeyError): TaxomeshCategoryNotFoundError, TaxomeshItemNotFoundError, TaxomeshTagNotFoundError
-TaxomeshValidationError(TaxomeshError, ValueError): TaxomeshCyclicDependencyError, TaxomeshDuplicateSlugError, TaxomeshExternalIdConflictError, TaxomeshRelationError, TaxomeshRootCategoryError
+TaxomeshValidationError(TaxomeshError, ValueError): TaxomeshCyclicDependencyError, TaxomeshDuplicateSlugError, TaxomeshDuplicateExternalIdError, TaxomeshRelationError, TaxomeshReservedNameError
 TaxomeshRepositoryError(TaxomeshError)
 TaxomeshConfigError(TaxomeshError)
 TaxomeshVersionConflictError(TaxomeshError)
@@ -164,5 +164,5 @@ save_item_parent_links(links: Collection[ItemParentLink]) -> None
 
 ## Docs
 - [Python API](https://github.com/ediazpacheco/taxomesh/blob/main/docs/python-api.md): every member, with runnable examples
-- [HTTP API integration](https://github.com/ediazpacheco/taxomesh/blob/main/docs/http-api-integration.md): handlers named `<namespace>_<member>` and `graph`, and `errors.to_tuple`
+- [HTTP API integration](https://github.com/ediazpacheco/taxomesh/blob/main/docs/http-api-integration.md): handlers named `<namespace>_<member>` and `graph`, and `errors.to_status_and_body`
 - [CLI](https://github.com/ediazpacheco/taxomesh/blob/main/docs/cli.md), [Repositories](https://github.com/ediazpacheco/taxomesh/blob/main/docs/repositories.md), [Configuration](https://github.com/ediazpacheco/taxomesh/blob/main/docs/configuration.md), [Django integration](https://github.com/ediazpacheco/taxomesh/blob/main/docs/django-integration.md), [Compared with other packages](https://github.com/ediazpacheco/taxomesh/blob/main/docs/comparison.md)

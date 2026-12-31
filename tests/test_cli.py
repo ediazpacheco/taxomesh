@@ -1212,7 +1212,7 @@ EXPECTED_TREE: dict[str, set[str]] = {
         "untag",
         "relate",
         "unrelate",
-        "list-relations",
+        "list-relation-links",
         "list-related",
     },
     "tag": {"list", "create", "update", "delete"},

@@ -34,7 +34,7 @@ from django.utils.safestring import SafeString
 
 from taxomesh import TaxomeshService
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
-from taxomesh.contrib.api.errors import GENERIC_SERVER_ERROR_DETAIL, to_tuple
+from taxomesh.contrib.api.errors import GENERIC_SERVER_ERROR_DETAIL, to_status_and_body
 from taxomesh.contrib.django.graph_sort import DEFAULT_SORT_MODE, DEFAULT_SORT_MODES, SortMode, SortModeFn
 from taxomesh.contrib.django.graph_types import GraphEntry, RelationEntry
 from taxomesh.contrib.django.models import (
@@ -172,7 +172,7 @@ def _graph_view_error(exc: Exception) -> JsonResponse:
         The JSON answer, with the key ``error``.
     """
     if isinstance(exc, TaxomeshError):
-        status, body = to_tuple(exc)  # logs a server error
+        status, body = to_status_and_body(exc)  # logs a server error
         if status != HTTPStatus.INTERNAL_SERVER_ERROR:
             return JsonResponse({"error": body["detail"]}, status=HTTPStatus.BAD_REQUEST)
     else:
@@ -1871,8 +1871,8 @@ class TaxomeshDebugProxyAdmin(_StaffPageMixin, _DebugProxyAdminBase):
             debug_info = {
                 "version": info.version,
                 "config_name": info.config_name,
-                "item_corpus_size": info.item_corpus_size,
-                "category_corpus_size": info.category_corpus_size,
+                "item_search_corpus_size": info.item_search_corpus_size,
+                "category_search_corpus_size": info.category_search_corpus_size,
                 "repository.backend": info.repository.backend,
                 "repository.path": info.repository.path,
                 "repository.diagnostics": info.repository.diagnostics,

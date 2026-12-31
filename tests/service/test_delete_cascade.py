@@ -112,7 +112,7 @@ def _read_everything(service: TaxomeshService, scene: Scene, *, deleted: UUID | 
     for item_id in survivors:
         service.categories.list(item=item_id, enabled=None)
         service.tags.list(item=item_id)
-        service.items.list_relations(item_id, direction="both")
+        service.items.list_relation_links(item_id, direction="both")
         service.items.list_related(item_id, direction="both", enabled=None)
     service.items.get_many_related(survivors, direction="both", enabled=None)
     for tag in scene.tags:

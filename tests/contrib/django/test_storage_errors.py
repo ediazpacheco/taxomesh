@@ -71,7 +71,7 @@ _CASES: dict[str, _Case] = {
     "items.untag": lambda s, r: s.items.untag(r.i, r.t),
     "items.relate": lambda s, r: s.items.relate(r.i, r.j, "x"),
     "items.unrelate": lambda s, r: s.items.unrelate(r.i, r.j, "x"),
-    "items.list_relations": lambda s, r: s.items.list_relations(r.i),
+    "items.list_relation_links": lambda s, r: s.items.list_relation_links(r.i),
     "items.list_related": lambda s, r: s.items.list_related(r.i),
     "items.get_many_related": lambda s, r: s.items.get_many_related([r.i]),
     "items.delete": lambda s, r: s.items.delete(r.i),

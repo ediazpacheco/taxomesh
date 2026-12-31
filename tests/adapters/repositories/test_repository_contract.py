@@ -28,7 +28,7 @@ from taxomesh.domain.models import (
     ItemTagLink,
     Tag,
 )
-from taxomesh.exceptions import TaxomeshExternalIdConflictError
+from taxomesh.exceptions import TaxomeshDuplicateExternalIdError
 from taxomesh.ports.repository import TaxomeshOptionalRepositoryBase, TaxomeshRepositoryBase
 from tests.service.conftest import BACKEND_PARAMS, DJANGO_PARAM, _build_repository
 
@@ -295,13 +295,13 @@ class TestExternalIds:
     def test_a_second_category_with_the_external_id_is_refused(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_category(_category(1, external_id="taken"))
         message = "External id 'taken' is already used by another category"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             repo.save_category(_category(2, external_id="taken"))
 
     def test_a_second_item_with_the_external_id_is_refused(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_item(_item(1, external_id="taken"))
         message = "External id 'taken' is already used by another item"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             repo.save_item(_item(2, external_id="taken"))
 
     def test_saving_the_holder_again_keeps_its_external_id(self, repo: TaxomeshRepositoryBase) -> None:
@@ -795,7 +795,7 @@ class TestRelationReadOrders:
     ============ =================================================
 
     The first two group by the queried end, then by the relation type. The service orders the
-    relations of one item by sort index itself, for ``svc.items.list_relations``.
+    relations of one item by sort index itself, for ``svc.items.list_relation_links``.
     """
 
     @pytest.fixture

@@ -79,7 +79,7 @@ def _stored(svc: TaxomeshService) -> list[dict[str, object]]:
         *svc.categories.list(enabled=None),
         *svc.items.list(enabled=None),
         *svc.tags.list(),
-        *(link for item in svc.items.list(enabled=None) for link in svc.items.list_relations(item)),
+        *(link for item in svc.items.list(enabled=None) for link in svc.items.list_relation_links(item)),
     ]
     return [dict(row.metadata) for row in rows]
 
@@ -172,7 +172,7 @@ def test_nested_metadata_read_afresh_is_frozen_at_every_depth(service: TaxomeshS
     service.items.relate(item, service.items.create("J"), "covers", metadata=NESTED)
 
     fresh = _read_afresh(service)
-    (relation,) = fresh.items.list_relations(item)
+    (relation,) = fresh.items.list_relation_links(item)
 
     for stored in (fresh.categories[category], fresh.items[item], fresh.tags[tag], relation):
         assert _frozen_as_given(stored.metadata, NESTED), type(stored).__name__

@@ -119,7 +119,7 @@ CALLS: list[tuple[str, Call, type[TaxomeshNotFoundError]]] = [
     ("items.relate(source, x)", lambda s, r, x: s.items.relate(r.song, x, "covers"), ITEM),
     ("items.unrelate(x, target)", lambda s, r, x: s.items.unrelate(x, r.tune, "covers"), ITEM),
     ("items.unrelate(source, x)", lambda s, r, x: s.items.unrelate(r.song, x, "covers"), ITEM),
-    ("items.list_relations(x)", lambda s, r, x: s.items.list_relations(x), ITEM),
+    ("items.list_relation_links(x)", lambda s, r, x: s.items.list_relation_links(x), ITEM),
     ("items.list_related(x)", lambda s, r, x: s.items.list_related(x), ITEM),
     ("tags[x]", lambda s, r, x: s.tags[x], TAG),
     ("tags.delete(x)", lambda s, r, x: s.tags.delete(x), TAG),
@@ -155,7 +155,7 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         service = counting_service.service
         rows = build(service)
 
-        for read in (service.items.list_relations, service.items.list_related):
+        for read in (service.items.list_relation_links, service.items.list_related):
             counting_service.cold()
             read(rows.tune)
             assert counting_service.reads.calls == ["list_item_relation_links", "find_item_by_id"]
@@ -164,7 +164,7 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         service = counting_service.service
         rows = build(service)
 
-        for read in (service.items.list_relations, service.items.list_related):
+        for read in (service.items.list_relation_links, service.items.list_related):
             counting_service.cold()
             service.items[rows.tune]
             counting_service.reads.reset()
@@ -177,7 +177,7 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         service.items.relate(rows.song, rows.tune, "covers")
 
         counting_service.cold()
-        service.items.list_relations(rows.song)
+        service.items.list_relation_links(rows.song)
         assert counting_service.reads.calls == ["list_item_relation_links"]
         counting_service.cold()
         service.items.list_related(rows.song)

@@ -1,4 +1,4 @@
-"""CLI tests for the item relation commands: relate, unrelate, list-relations and list-related."""
+"""CLI tests for the item relation commands: relate, unrelate, list-relation-links and list-related."""
 
 from pathlib import Path
 from unittest.mock import patch
@@ -100,14 +100,14 @@ class TestItemListRelations:
         svc = TaxomeshService(repository=repo)
         svc.items.relate(src_id, tgt_id, "covers")
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-            result = runner.invoke(app, ["item", "list-relations", str(src_id)])
+            result = runner.invoke(app, ["item", "list-relation-links", str(src_id)])
         assert result.exit_code == 0
         assert "covers" in result.output
 
     def test_list_relations_empty(self) -> None:
         repo, src_id, _ = _make_repo_with_two_items()
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-            result = runner.invoke(app, ["item", "list-relations", str(src_id)])
+            result = runner.invoke(app, ["item", "list-relation-links", str(src_id)])
         assert result.exit_code == 0
 
     def test_list_relations_direction_incoming(self) -> None:
@@ -115,7 +115,7 @@ class TestItemListRelations:
         svc = TaxomeshService(repository=repo)
         svc.items.relate(src_id, tgt_id, "covers")
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-            result = runner.invoke(app, ["item", "list-relations", str(tgt_id), "--direction", "incoming"])
+            result = runner.invoke(app, ["item", "list-relation-links", str(tgt_id), "--direction", "incoming"])
         assert result.exit_code == 0
         assert "covers" in result.output
 
@@ -125,7 +125,7 @@ class TestItemListRelations:
         svc.items.relate(src_id, tgt_id, "covers")
         svc.items.relate(src_id, tgt_id, "samples")
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-            result = runner.invoke(app, ["item", "list-relations", str(src_id), "--relation-type", "covers"])
+            result = runner.invoke(app, ["item", "list-relation-links", str(src_id), "--relation-type", "covers"])
         assert result.exit_code == 0
         assert "covers" in result.output
 
@@ -221,7 +221,7 @@ class TestRepeatedRelationType:
         return result.output
 
     def test_list_relations_takes_both_types(self) -> None:
-        output = self._two_of_three_types("list-relations")
+        output = self._two_of_three_types("list-relation-links")
         assert "--- Total: 2 ---" in output
         assert "remixes" not in output
 
@@ -255,7 +255,7 @@ class TestItemUnrelate:
         assert result.exit_code == 1
 
 
-DIRECTION_COMMANDS: list[list[str]] = [["item", "list-relations"], ["item", "list-related"]]
+DIRECTION_COMMANDS: list[list[str]] = [["item", "list-relation-links"], ["item", "list-related"]]
 
 
 class TestRejectsAnUnknownDirection:
@@ -266,7 +266,7 @@ class TestRejectsAnUnknownDirection:
     assertion on the message naming the valid choices.
 
     The option is typed as :class:`~taxomesh.domain.types.Direction`, so an unknown value is
-    refused at the boundary rather than answered by ``list-relations`` or ``list-related``.
+    refused at the boundary rather than answered by ``list-relation-links`` or ``list-related``.
     """
 
     @pytest.mark.parametrize("command", DIRECTION_COMMANDS, ids=[" ".join(c) for c in DIRECTION_COMMANDS])

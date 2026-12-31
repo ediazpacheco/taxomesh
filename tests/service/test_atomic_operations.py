@@ -27,7 +27,7 @@ from taxomesh.adapters.repositories.json_repository import JsonRepository
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink
 from taxomesh.exceptions import (
-    TaxomeshExternalIdConflictError,
+    TaxomeshDuplicateExternalIdError,
     TaxomeshRepositoryError,
     TaxomeshValidationError,
 )
@@ -306,10 +306,10 @@ def test_midwrite_taxomesh_error_propagates_unchanged_and_rolls_back(
     # categories.create writes save_category (earlier) then save_category_parent_link
     # (later). Raise a TaxomeshError on the later write: the earlier save_category
     # has already committed to a savepoint and must be rolled back.
-    conflict = TaxomeshExternalIdConflictError("simulated conflict")
+    conflict = TaxomeshDuplicateExternalIdError("simulated conflict")
     failing.arm("save_category_parent_link", 1, conflict)
 
-    with pytest.raises(TaxomeshExternalIdConflictError) as exc_info:
+    with pytest.raises(TaxomeshDuplicateExternalIdError) as exc_info:
         service.categories.create(name="Should Vanish")
 
     assert exc_info.value is conflict  # not re-wrapped

@@ -38,9 +38,9 @@ from taxomesh.domain.models import (
     Tag,
 )
 from taxomesh.exceptions import (
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
     TaxomeshError,
-    TaxomeshExternalIdConflictError,
     TaxomeshRepositoryError,
 )
 
@@ -114,7 +114,7 @@ def _unique_key_failure(
     if slug and others.filter(slug=slug).exists():
         return TaxomeshDuplicateSlugError(f"Slug '{slug}' is already used by another {kind}")
     if external_id is not None and others.filter(external_id=external_id).exists():
-        return TaxomeshExternalIdConflictError(f"External id {external_id!r} is already used by another {kind}")
+        return TaxomeshDuplicateExternalIdError(f"External id {external_id!r} is already used by another {kind}")
     return TaxomeshRepositoryError(str(exc))
 
 
@@ -529,7 +529,7 @@ class DjangoRepository:
                 not at it, or no row is stored.
             TaxomeshDuplicateSlugError: If ``category.slug`` is not empty and another category already
                 has it.
-            TaxomeshExternalIdConflictError: If ``category.external_id`` is not ``None`` and another
+            TaxomeshDuplicateExternalIdError: If ``category.external_id`` is not ``None`` and another
                 category already has it.
             TaxomeshRepositoryError: On any other database error.
         """
@@ -605,7 +605,7 @@ class DjangoRepository:
                 not at it, or no row is stored.
             TaxomeshDuplicateSlugError: If ``item.slug`` is not empty and another item already
                 has it.
-            TaxomeshExternalIdConflictError: If ``item.external_id`` is not ``None`` and another
+            TaxomeshDuplicateExternalIdError: If ``item.external_id`` is not ``None`` and another
                 item already has it.
             TaxomeshRepositoryError: On any other database error.
         """

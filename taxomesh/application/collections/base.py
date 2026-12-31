@@ -15,8 +15,8 @@ from pydantic import BaseModel, ValidationError
 from taxomesh.application.optional_members import OptionalMembers
 from taxomesh.domain.types import UNSET, ExternalId, normalise_external_id
 from taxomesh.exceptions import (
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
-    TaxomeshExternalIdConflictError,
     TaxomeshNotFoundError,
     TaxomeshValidationError,
 )
@@ -824,11 +824,11 @@ class _UniqueKeysCollection[T, K](EntityCollectionBase[T, K]):
         """Refuse an external id that another stored row has. ``None`` is no external id, so it is free.
 
         Raises:
-            TaxomeshExternalIdConflictError: If a row other than ``own_id`` has the external id.
+            TaxomeshDuplicateExternalIdError: If a row other than ``own_id`` has the external id.
         """
         if external_id is not None:
             holder = self._holder_of_external_id(external_id)
             if holder is not None and holder != own_id:
-                raise TaxomeshExternalIdConflictError(
+                raise TaxomeshDuplicateExternalIdError(
                     f"External id {external_id!r} is already used by another {self._kind}"
                 )

@@ -376,7 +376,7 @@ HTTP-related dependency, is a core dependency.
 - A handler is named `<namespace>_<member>` after that member, or `graph` for `svc.graph()`. It
   keeps the member's contract: a lookup returns `None` on a miss, and the application makes its 404.
 - A handler returns what its member returns: domain models. `serializers` turns them into JSON-ready
-  values, and `errors.to_tuple(exc)` is the one error mapping.
+  values, and `errors.to_status_and_body(exc)` is the one error mapping.
 
 `tests/contrib/test_api_handlers.py` asserts the names, the set of handlers, that a lookup admits
 `None`, and each handler's answer. `tests/contrib/test_api_schema_service_parity.py` asserts that each

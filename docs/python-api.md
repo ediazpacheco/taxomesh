@@ -175,14 +175,14 @@ give it as an `ExternalId`: a `str`, an `int` (not a `bool`), a `UUID` or `None`
 its `str()`, and writes and lookups convert it by the same rule.
 
 So a read returns a `str`, and `42` and `"42"` are the same external id. An external id is unique
-within its kind, so creating both raises `TaxomeshExternalIdConflictError`. `None` means no external
+within its kind, so creating both raises `TaxomeshDuplicateExternalIdError`. `None` means no external
 id, and a lookup for `None` reads nothing. taxomesh changes nothing else: whitespace, case and the
 empty string are part of the external id.
 
 ```python
 from uuid import UUID
 
-from taxomesh import TaxomeshExternalIdConflictError
+from taxomesh import TaxomeshDuplicateExternalIdError
 
 assert blues.external_id == "7"
 assert svc.categories.get_by_external_id(7).category_id == blues.category_id  # no str() needed
@@ -194,7 +194,7 @@ assert svc.items.get_by_external_id(str(release)).item_id == keyed.item_id  # on
 assert svc.items.get_by_external_id("6BA7B810-9DAD-11D1-80B4-00C04FD430C8") is None  # another external id
 try:
     svc.items.create(name="Same row", external_id=str(release))
-except TaxomeshExternalIdConflictError:
+except TaxomeshDuplicateExternalIdError:
     pass
 else:
     raise AssertionError("a UUID and its text are one external id")
@@ -333,8 +333,8 @@ else:
 ### Writing
 
 `create` refuses a slug or an external id that another category holds
-(`TaxomeshDuplicateSlugError`, `TaxomeshExternalIdConflictError`), and the reserved name `__root__`
-(`TaxomeshRootCategoryError`). `taxomesh.domain.constants` names each limit. A name, a slug and an
+(`TaxomeshDuplicateSlugError`, `TaxomeshDuplicateExternalIdError`), and the reserved name `__root__`
+(`TaxomeshReservedNameError`). `taxomesh.domain.constants` names each limit. A name, a slug and an
 external id are at most 256 characters, as the table above shows, and a description at most
 `MAX_DESCRIPTION_LENGTH` (100,000).
 
@@ -488,7 +488,7 @@ else:
 | `tag(item, tag)` · `untag(item, tag)` | `ItemTagLink` · `None` | Tags an item, or removes a tag from it |
 | `relate(source, target, relation_type, *, sort_index=None, metadata=None)` | `ItemRelationLink` | Stores a directed, typed relation, or updates that one |
 | `unrelate(source, target, relation_type)` | `None` | Removes one relation |
-| `list_relations(item, *, relation_types=None, direction="outgoing")` | `Sequence[ItemRelationLink]` | The item's relation links |
+| `list_relation_links(item, *, relation_types=None, direction="outgoing")` | `Sequence[ItemRelationLink]` | The item's relation links |
 | `list_related(item, *, relation_types=None, direction="outgoing", enabled=True)` | `Sequence[Item]` | The items at the other end, in link order |
 | `get_many_related(items, /, *, relation_types=None, direction="outgoing", enabled=True)` | `Mapping[UUID, RelatedItems]` | The same for many items, in two storage reads |
 
@@ -591,9 +591,9 @@ from taxomesh import Direction
 svc.items.relate(kob, birth, "version_of")
 assert svc.items.relate(steps, kob, "  Covers  ").relation_type == "covers"
 
-assert [link.target_item_id for link in svc.items.list_relations(kob)] == [birth.item_id]
-assert len(svc.items.list_relations(kob, direction=Direction.BOTH)) == 2
-assert len(svc.items.list_relations(kob, relation_types=["COVERS"], direction="incoming")) == 1
+assert [link.target_item_id for link in svc.items.list_relation_links(kob)] == [birth.item_id]
+assert len(svc.items.list_relation_links(kob, direction=Direction.BOTH)) == 2
+assert len(svc.items.list_relation_links(kob, relation_types=["COVERS"], direction="incoming")) == 1
 assert [i.name for i in svc.items.list_related(kob)] == ["Birth of the Cool"]
 assert [i.name for i in svc.items.list_related(kob, direction="incoming")] == ["Giant Steps"]
 
@@ -606,7 +606,7 @@ assert svc.items.get_many_related([birth]) == {}  # its one relation is incoming
 svc.items.unrelate(kob, birth, "VERSION_OF")
 svc.items.unrelate(steps, kob, "covers")
 svc.items.unrelate(steps, kob, "covers")  # already gone: a no-op
-assert svc.items.list_relations(kob, direction="both") == ()
+assert svc.items.list_relation_links(kob, direction="both") == ()
 ```
 
 ---
@@ -730,7 +730,7 @@ assert len(svc.graph(enabled=None)) == 5
 |---|---|
 | `version` | the installed taxomesh version |
 | `config_name` | the name the `taxomesh.toml` that configured the service declares, else `None` |
-| `item_corpus_size` · `category_corpus_size` | the held search corpus's size; `None` while none is held |
+| `item_search_corpus_size` · `category_search_corpus_size` | the held search corpus's size; `None` while none is held |
 | `repository` | a `RepositoryInfo`: `backend`, the repository's class name; `path`, its file or `None`; `diagnostics`, its other facts, such as Django's database alias |
 
 `svc.repository` is the repository, the object that implements the port.
@@ -738,7 +738,7 @@ assert len(svc.graph(enabled=None)) == 5
 
 ```python
 svc.categories.search("jazz")
-assert svc.info.category_corpus_size == len(svc.categories)
+assert svc.info.category_search_corpus_size == len(svc.categories)
 assert svc.info.repository.backend == svc.repository.describe().backend == "YamlRepository"
 ```
 
@@ -795,9 +795,9 @@ TaxomeshError
 ├── TaxomeshValidationError             also a ValueError
 │   ├── TaxomeshCyclicDependencyError
 │   ├── TaxomeshDuplicateSlugError
-│   ├── TaxomeshExternalIdConflictError
+│   ├── TaxomeshDuplicateExternalIdError
 │   ├── TaxomeshRelationError
-│   └── TaxomeshRootCategoryError
+│   └── TaxomeshReservedNameError
 ├── TaxomeshVersionConflictError
 ├── TaxomeshRepositoryError
 └── TaxomeshConfigError

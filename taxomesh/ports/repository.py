@@ -139,7 +139,7 @@ class TaxomeshRepositoryBase(Protocol):
         Raises:
             TaxomeshVersionConflictError: If ``expected_version`` is given and the stored row is
                 not at it, or no row is stored. Nothing is written.
-            TaxomeshExternalIdConflictError: If ``category.external_id`` is not ``None`` and
+            TaxomeshDuplicateExternalIdError: If ``category.external_id`` is not ``None`` and
                 another category already has it.
             TaxomeshRepositoryError: On storage failure. Nothing is written.
         """
@@ -219,7 +219,7 @@ class TaxomeshRepositoryBase(Protocol):
         Raises:
             TaxomeshVersionConflictError: If ``expected_version`` is given and the stored row is
                 not at it, or no row is stored. Nothing is written.
-            TaxomeshExternalIdConflictError: If ``item.external_id`` is not ``None`` and another
+            TaxomeshDuplicateExternalIdError: If ``item.external_id`` is not ``None`` and another
                 item already has it.
             TaxomeshRepositoryError: On storage failure. Nothing is written.
         """

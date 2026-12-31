@@ -314,7 +314,7 @@ class TestSaveFormsetRelationKeepsItsKey:
 
         self._save(self._edited(stored, target=item_b.item_id, relation_type=typed), fk_name)
 
-        kept = svc.items.list_relations(item_a)
+        kept = svc.items.list_relation_links(item_a)
         assert [(link.target_item_id, link.relation_type, link.sort_index) for link in kept] == [
             (item_b.item_id, "covers", 7)
         ]
@@ -328,7 +328,7 @@ class TestSaveFormsetRelationKeepsItsKey:
 
         self._save(self._edited(stored, target=item_c.item_id, relation_type="covers"), "source_item")
 
-        kept = svc.items.list_relations(item_a)
+        kept = svc.items.list_relation_links(item_a)
         assert [(link.target_item_id, link.relation_type) for link in kept] == [(item_c.item_id, "covers")]
 
 

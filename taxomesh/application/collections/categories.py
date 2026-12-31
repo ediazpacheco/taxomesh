@@ -44,7 +44,7 @@ from taxomesh.domain.types import UNSET, ExternalId, UnsetType, normalise_extern
 from taxomesh.exceptions import (
     TaxomeshCategoryNotFoundError,
     TaxomeshNotFoundError,
-    TaxomeshRootCategoryError,
+    TaxomeshReservedNameError,
     TaxomeshValidationError,
 )
 from taxomesh.utils.memoize import Miss, ReadCache, memoize
@@ -127,10 +127,10 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             name: The name of a built category row.
 
         Raises:
-            TaxomeshRootCategoryError: If the name is the reserved name of the implicit root.
+            TaxomeshReservedNameError: If the name is the reserved name of the implicit root.
         """
         if name == ROOT_CATEGORY_NAME:
-            raise TaxomeshRootCategoryError(f"Category name '{ROOT_CATEGORY_NAME}' is reserved for the implicit root")
+            raise TaxomeshReservedNameError(f"Category name '{ROOT_CATEGORY_NAME}' is reserved for the implicit root")
 
     def __getitem__(self, key: CategoryRef, /) -> Category:
         """Return the category this names, or raise.
@@ -866,8 +866,8 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         Raises:
             TaxomeshDuplicateSlugError: If another category already has the slug.
-            TaxomeshExternalIdConflictError: If another category already has the external id.
-            TaxomeshRootCategoryError: If the name is the reserved name of the implicit root.
+            TaxomeshDuplicateExternalIdError: If another category already has the external id.
+            TaxomeshReservedNameError: If the name is the reserved name of the implicit root.
             TaxomeshValidationError: If the model refuses a value, such as a name over its maximum
                 length, or ``metadata`` is not plain JSON. Plain JSON is a mapping whose keys are
                 text and whose values are text, finite numbers, booleans, ``None``, lists or
@@ -956,9 +956,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             TaxomeshCategoryNotFoundError: If no category with this identifier is stored, or if the
                 identifier is that of the implicit root. Every member treats its identifier as that
                 of a category that is not stored.
-            TaxomeshRootCategoryError: If the new name is the reserved name of the implicit root.
+            TaxomeshReservedNameError: If the new name is the reserved name of the implicit root.
             TaxomeshDuplicateSlugError: If another category already has the new slug.
-            TaxomeshExternalIdConflictError: If another category already has the new external id,
+            TaxomeshDuplicateExternalIdError: If another category already has the new external id,
                 or the one that this category keeps.
             TaxomeshValidationError: If the model refuses a new value, such as a name over its
                 maximum length, ``metadata`` is not plain JSON, or ``expected_version`` is below 0.

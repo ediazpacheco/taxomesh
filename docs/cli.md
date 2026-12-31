@@ -95,7 +95,7 @@ A script generates these tables from the application, and a test fails when they
 | `taxomesh item untag ITEM_ID --tag-id UUID` | Remove a tag from an item (idempotent). |
 | `taxomesh item relate SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE [--sort-index INTEGER] [--metadata TEXT ...]` | Create or update a directed relation between two items. |
 | `taxomesh item unrelate SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE` | Remove a directed relation between two items (idempotent). |
-| `taxomesh item list-relations ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both]` | List an item's relations. |
+| `taxomesh item list-relation-links ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both]` | List an item's relations. |
 | `taxomesh item list-related ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both] [--state enabled\|disabled\|all]` | List the items related to an item. |
 | `taxomesh tag list [--item-id UUID]` | List tags: every one, or the tags on an item. |
 | `taxomesh tag create --name TEXT` | Create a tag. |

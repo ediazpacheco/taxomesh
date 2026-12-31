@@ -186,8 +186,8 @@ class TaxomeshService:
         return TaxomeshInfo(
             version=version,
             config_name=self._config_name,
-            item_corpus_size=self._item_corpus.size,
-            category_corpus_size=self._category_corpus.size,
+            item_search_corpus_size=self._item_corpus.size,
+            category_search_corpus_size=self._category_corpus.size,
             repository=self._repo.describe(),
         )
 

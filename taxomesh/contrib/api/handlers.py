@@ -159,9 +159,9 @@ def categories_create(service: TaxomeshService, *, body: CreateCategoryRequest) 
         The row of the new category.
 
     Raises:
-        TaxomeshRootCategoryError: If the name is the reserved name of the implicit root.
+        TaxomeshReservedNameError: If the name is the reserved name of the implicit root.
         TaxomeshDuplicateSlugError: If the slug is not empty and another category has it.
-        TaxomeshExternalIdConflictError: If another category already has the external id.
+        TaxomeshDuplicateExternalIdError: If another category already has the external id.
     """
     return service.categories.create(
         name=body.name,
@@ -185,9 +185,9 @@ def categories_update(service: TaxomeshService, category_id: UUID, *, body: Upda
 
     Raises:
         TaxomeshCategoryNotFoundError: If the category is not stored.
-        TaxomeshRootCategoryError: If the new name is the reserved name of the implicit root.
+        TaxomeshReservedNameError: If the new name is the reserved name of the implicit root.
         TaxomeshDuplicateSlugError: If the slug is not empty and another category has it.
-        TaxomeshExternalIdConflictError: If another category already has the external id.
+        TaxomeshDuplicateExternalIdError: If another category already has the external id.
         TaxomeshVersionConflictError: If ``expected_version`` is given and the stored category is
             not at it.
     """
@@ -379,7 +379,7 @@ def items_create(service: TaxomeshService, *, body: CreateItemRequest) -> Item:
 
     Raises:
         TaxomeshDuplicateSlugError: If the slug is not empty and another item has it.
-        TaxomeshExternalIdConflictError: If another item already has the external id.
+        TaxomeshDuplicateExternalIdError: If another item already has the external id.
     """
     return service.items.create(
         name=body.name,
@@ -403,7 +403,7 @@ def items_update(service: TaxomeshService, item_id: UUID, *, body: UpdateItemReq
     Raises:
         TaxomeshItemNotFoundError: If the item is not stored.
         TaxomeshDuplicateSlugError: If the slug is not empty and another item has it.
-        TaxomeshExternalIdConflictError: If another item already has the external id.
+        TaxomeshDuplicateExternalIdError: If another item already has the external id.
         TaxomeshVersionConflictError: If ``expected_version`` is given and the stored item is not
             at it.
     """

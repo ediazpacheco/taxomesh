@@ -58,18 +58,18 @@ class TaxomeshInfo:
         config_name: The name that the ``taxomesh.toml`` of this service declares. ``None`` when
             the service was given a repository, found no config file, or read one that declares no
             name.
-        item_corpus_size: How many items the held search corpus holds, or ``None`` when no corpus
+        item_search_corpus_size: How many items the held search corpus holds, or ``None`` when no corpus
             is held. The service holds no corpus when it built none, or when the lifetime of the
             corpus (the service's ``cache_ttl``) ended. It also holds none after a create, update
             or delete of an item through this service dropped the corpus. ``0`` means that the
             corpus is built and empty. That is a different state, so the type is ``int | None``.
-        category_corpus_size: The same, for the category corpus, which a create, update or delete
+        category_search_corpus_size: The same, for the category corpus, which a create, update or delete
             of a category through this service drops.
         repository: What the repository of the service reports about itself.
     """
 
     version: str
     config_name: str | None
-    item_corpus_size: int | None
-    category_corpus_size: int | None
+    item_search_corpus_size: int | None
+    category_search_corpus_size: int | None
     repository: RepositoryInfo

@@ -221,12 +221,12 @@ class TestAReopenedStore:
         svc.items.relate(work.item_id, author.item_id, "lyrics_by")
 
         reopened = TaxomeshService(repository=_open(kind, path))
-        both = reopened.items.list_relations(author.item_id, direction="both")
+        both = reopened.items.list_relation_links(author.item_id, direction="both")
         assert {(lnk.source_item_id, lnk.target_item_id, lnk.relation_type) for lnk in both} == {
             (author.item_id, peer.item_id, "worked_with"),
             (work.item_id, author.item_id, "lyrics_by"),
         }
-        (outgoing,) = reopened.items.list_relations(author.item_id)
+        (outgoing,) = reopened.items.list_relation_links(author.item_id)
         assert (outgoing.sort_index, outgoing.metadata) == (7, {"k": "v"})
 
     def test_a_delete_stays_done_with_the_links_it_took(self, kind: FileKind, path: Path) -> None:
@@ -237,7 +237,7 @@ class TestAReopenedStore:
         svc.items.delete(source.item_id)
 
         reopened = TaxomeshService(repository=_open(kind, path))
-        assert reopened.items.list_relations(target.item_id, direction="incoming") == ()
+        assert reopened.items.list_relation_links(target.item_id, direction="incoming") == ()
 
     def test_the_parent_links_still_refuse_a_cycle(self, kind: FileKind, path: Path) -> None:
         svc = TaxomeshService(repository=_open(kind, path))

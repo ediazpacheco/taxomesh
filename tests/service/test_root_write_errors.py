@@ -7,7 +7,7 @@ side: an object invisible to every read cannot coherently produce a special erro
 ``remove_parent`` validating its subject with a bare repository read would let the root pass, and
 the call would be a silent no-op, since the root never has a parent.
 
-``TaxomeshRootCategoryError`` is the reserved-name guard on creation and on renaming, a guard
+``TaxomeshReservedNameError`` is the reserved-name guard on creation and on renaming, a guard
 about the *name* rather than about the root's visibility, and it stays exported. It reads the name
 the built row holds, so a value the model decodes to the reserved name is refused as well.
 
@@ -24,7 +24,7 @@ import pytest
 
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
-from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshRootCategoryError
+from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshReservedNameError
 
 
 # Any: bytes are passed where the annotation asks for text, as an untyped caller can.
@@ -111,7 +111,7 @@ class TestTheRefusalProtectsTheStoredRow:
 
 
 class TestTheRootErrorSurvives:
-    """Removes three raisers of ``TaxomeshRootCategoryError`` and keeps the fourth."""
+    """Removes three raisers of ``TaxomeshReservedNameError`` and keeps the fourth."""
 
     def test_creating_a_category_with_the_reserved_name_still_raises_it(self, service: TaxomeshService) -> None:
         """The guard that keeps the exception live: it is about the name, not about the root.
@@ -120,7 +120,7 @@ class TestTheRootErrorSurvives:
         which is unchanged. Repeated here deliberately — this file is where the exception's
         remaining reach is described, and the survival is only meaningful beside the removals.
         """
-        with pytest.raises(TaxomeshRootCategoryError):
+        with pytest.raises(TaxomeshReservedNameError):
             service.categories.create(name=ROOT_CATEGORY_NAME)
 
     def test_renaming_a_category_to_the_reserved_name_raises_it(self, service: TaxomeshService) -> None:
@@ -133,7 +133,7 @@ class TestTheRootErrorSurvives:
         """
         category = service.categories.create(name="Renamable")
 
-        with pytest.raises(TaxomeshRootCategoryError):
+        with pytest.raises(TaxomeshReservedNameError):
             service.categories.update(category.category_id, name=ROOT_CATEGORY_NAME)
 
         assert service.categories[category.category_id].name == "Renamable"
@@ -146,7 +146,7 @@ class TestTheDecodedNameIsChecked:
         service.categories.create(name="Tango")
         before = list(service.repository.list_categories(enabled=None))
 
-        with pytest.raises(TaxomeshRootCategoryError):
+        with pytest.raises(TaxomeshReservedNameError):
             service.categories.create(untyped(ROOT_CATEGORY_NAME.encode()))
 
         assert list(service.repository.list_categories(enabled=None)) == before
@@ -155,7 +155,7 @@ class TestTheDecodedNameIsChecked:
     def test_renaming_to_the_reserved_name_as_bytes_raises_it(self, service: TaxomeshService) -> None:
         category = service.categories.create(name="Renamable")
 
-        with pytest.raises(TaxomeshRootCategoryError):
+        with pytest.raises(TaxomeshReservedNameError):
             service.categories.update(category, name=untyped(ROOT_CATEGORY_NAME.encode()))
 
         assert service.repository.find_category_by_id(category.category_id) == category

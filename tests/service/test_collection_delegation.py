@@ -393,15 +393,15 @@ class TestItemRelations:
 
         service.items.unrelate(item_a.item_id, item_b.item_id, RELATION_TYPE)
 
-        assert service.items.list_relations(item_a.item_id) == ()
+        assert service.items.list_relation_links(item_a.item_id) == ()
 
     def test_list_relations_and_related(self, service: TaxomeshService) -> None:
-        """``list_relations`` returns links; ``list_related`` returns the items behind them."""
+        """``list_relation_links`` returns links; ``list_related`` returns the items behind them."""
         item_a = service.items.create("A")
         item_b = service.items.create("B")
         service.items.relate(item_a.item_id, item_b.item_id, RELATION_TYPE)
 
-        links = service.items.list_relations(item_a.item_id, relation_types=[RELATION_TYPE])
+        links = service.items.list_relation_links(item_a.item_id, relation_types=[RELATION_TYPE])
 
         assert [link.target_item_id for link in links] == [item_b.item_id]
         assert service.items.list_related(item_a.item_id, relation_types=[RELATION_TYPE]) == (item_b,)

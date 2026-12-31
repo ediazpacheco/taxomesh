@@ -499,8 +499,8 @@ def item_unrelate(
         typer.echo(f"No relation {source_item_id} --[{relation_type}]--> {target_item_id}")
 
 
-@item_app.command("list-relations")
-def item_list_relations(
+@item_app.command("list-relation-links")
+def item_list_relation_links(
     ctx: typer.Context,
     item_id: UUID = typer.Argument(..., help="Identifier of the item"),
     relation_types: list[str] | None = typer.Option(None, "--relation-type", help=RELATION_TYPE_HELP),
@@ -509,7 +509,7 @@ def item_list_relations(
     """List an item's relations."""
     svc = _service(ctx)
     with _cli_errors():
-        links = svc.items.list_relations(item_id, relation_types=relation_types, direction=direction.value)
+        links = svc.items.list_relation_links(item_id, relation_types=relation_types, direction=direction.value)
     table = Table(title=f"Relations ({direction}) for {item_id}")
     table.add_column("Source")
     table.add_column("Type")

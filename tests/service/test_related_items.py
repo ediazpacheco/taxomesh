@@ -201,8 +201,8 @@ class TestOneCacheEntry:
 type TypedRead = Callable[[TaxomeshService, Item, Collection[str] | None], list[str]]
 
 
-def _names_via_list_relations(service: TaxomeshService, item: Item, types: Collection[str] | None) -> list[str]:
-    targets = [link.target_item_id for link in service.items.list_relations(item, relation_types=types)]
+def _names_via_list_relation_links(service: TaxomeshService, item: Item, types: Collection[str] | None) -> list[str]:
+    targets = [link.target_item_id for link in service.items.list_relation_links(item, relation_types=types)]
     return [service.items[target].name for target in targets]
 
 
@@ -216,7 +216,7 @@ def _names_via_get_many_related(service: TaxomeshService, item: Item, types: Col
 
 
 TYPED_READS: list[tuple[str, TypedRead]] = [
-    ("list_relations", _names_via_list_relations),
+    ("list_relation_links", _names_via_list_relation_links),
     ("list_related", _names_via_list_related),
     ("get_many_related", _names_via_get_many_related),
 ]
@@ -256,7 +256,7 @@ class TestRelationTypes:
 
 
 @pytest.mark.parametrize(
-    "member", [ItemCollection.list_relations, ItemCollection.list_related, ItemCollection.get_many_related]
+    "member", [ItemCollection.list_relation_links, ItemCollection.list_related, ItemCollection.get_many_related]
 )
 def test_no_relation_read_takes_a_single_type(member: Callable[..., object]) -> None:
     """``relation_types`` is the one filter; ``relate`` and ``unrelate`` keep the singular, naming one type."""
@@ -269,10 +269,10 @@ def test_no_relation_read_takes_a_single_type(member: Callable[..., object]) -> 
 @pytest.mark.parametrize(
     "read",
     [
-        lambda s, item, types: s.items.list_relations(item, relation_types=types),
+        lambda s, item, types: s.items.list_relation_links(item, relation_types=types),
         lambda s, item, types: s.items.list_related(item, relation_types=types),
     ],
-    ids=["list_relations", "list_related"],
+    ids=["list_relation_links", "list_related"],
 )
 def test_spellings_of_one_filter_share_one_cache_entry(
     counting_service: CountedService, read: Callable[[TaxomeshService, Item, list[str]], object]

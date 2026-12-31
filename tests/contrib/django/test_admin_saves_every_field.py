@@ -272,7 +272,7 @@ class TestTheReservedNameIsReported:
     """A save that bypasses the form still reports the reserved name as a message, not a 500.
 
     The form refuses the name first (``TestTheFormRefusesTheReservedName``); this is the backstop
-    behind it. ``TaxomeshRootCategoryError`` is a validation error, and the category save reports
+    behind it. ``TaxomeshReservedNameError`` is a validation error, and the category save reports
     validation errors to the user, on create and on rename alike.
     """
 

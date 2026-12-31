@@ -7,7 +7,7 @@ import pytest
 
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
-from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshCyclicDependencyError, TaxomeshRootCategoryError
+from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshCyclicDependencyError, TaxomeshReservedNameError
 
 
 def test_categories_create_returns_category_with_id(service: TaxomeshService) -> None:
@@ -204,7 +204,7 @@ def test_categories_list_excludes_root(service: TaxomeshService) -> None:
 
 def test_categories_create_reserved_name_raises(service: TaxomeshService) -> None:
     message = f"Category name '{ROOT_CATEGORY_NAME}' is reserved for the implicit root"
-    with pytest.raises(TaxomeshRootCategoryError, match=re.escape(message)):
+    with pytest.raises(TaxomeshReservedNameError, match=re.escape(message)):
         service.categories.create(name=ROOT_CATEGORY_NAME)
 
 

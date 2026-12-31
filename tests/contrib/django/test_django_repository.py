@@ -26,8 +26,8 @@ from taxomesh.contrib.django.models import CategoryModel, ItemModel  # noqa: E40
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 from taxomesh.domain.models import Category, Item, ItemRelationLink  # noqa: E402
 from taxomesh.exceptions import (  # noqa: E402
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
-    TaxomeshExternalIdConflictError,
     TaxomeshRepositoryError,
 )
 
@@ -249,7 +249,7 @@ class TestUniqueKeys:
         repo = DjangoRepository()
         SAVES[kind](repo, "", "e")
         with pytest.raises(
-            TaxomeshExternalIdConflictError, match=f"^External id 'e' is already used by another {kind}$"
+            TaxomeshDuplicateExternalIdError, match=f"^External id 'e' is already used by another {kind}$"
         ):
             SAVES[kind](repo, "", "e")
 

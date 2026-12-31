@@ -13,14 +13,14 @@ from taxomesh import (
     TaxomeshCategoryNotFoundError,
     TaxomeshConfigError,
     TaxomeshCyclicDependencyError,
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
     TaxomeshError,
-    TaxomeshExternalIdConflictError,
     TaxomeshItemNotFoundError,
     TaxomeshNotFoundError,
     TaxomeshRelationError,
     TaxomeshRepositoryError,
-    TaxomeshRootCategoryError,
+    TaxomeshReservedNameError,
     TaxomeshTagNotFoundError,
     TaxomeshValidationError,
     TaxomeshVersionConflictError,
@@ -99,8 +99,8 @@ BASES: list[tuple[type[Exception], tuple[type, ...]]] = [
     (TaxomeshCyclicDependencyError, (TaxomeshValidationError,)),
     (TaxomeshRelationError, (TaxomeshValidationError,)),
     (TaxomeshDuplicateSlugError, (TaxomeshValidationError,)),
-    (TaxomeshRootCategoryError, (TaxomeshValidationError,)),
-    (TaxomeshExternalIdConflictError, (TaxomeshValidationError,)),
+    (TaxomeshReservedNameError, (TaxomeshValidationError,)),
+    (TaxomeshDuplicateExternalIdError, (TaxomeshValidationError,)),
     (TaxomeshRepositoryError, (TaxomeshError,)),
     (TaxomeshConfigError, (TaxomeshError,)),
     (TaxomeshVersionConflictError, (TaxomeshError,)),
@@ -164,52 +164,52 @@ def test_duplicate_slug_error_exported_from_package() -> None:
 
 
 # ------------------------------------------------------------------
-# TaxomeshExternalIdConflictError
+# TaxomeshDuplicateExternalIdError
 # ------------------------------------------------------------------
 
 
 def test_external_id_conflict_error_is_subclass_of_validation_error() -> None:
-    from taxomesh import TaxomeshExternalIdConflictError  # noqa: PLC0415
+    from taxomesh import TaxomeshDuplicateExternalIdError  # noqa: PLC0415
 
-    assert issubclass(TaxomeshExternalIdConflictError, TaxomeshValidationError)
+    assert issubclass(TaxomeshDuplicateExternalIdError, TaxomeshValidationError)
 
 
 def test_external_id_conflict_error_is_subclass_of_taxomesh_error() -> None:
-    from taxomesh import TaxomeshExternalIdConflictError  # noqa: PLC0415
+    from taxomesh import TaxomeshDuplicateExternalIdError  # noqa: PLC0415
 
-    assert issubclass(TaxomeshExternalIdConflictError, TaxomeshError)
+    assert issubclass(TaxomeshDuplicateExternalIdError, TaxomeshError)
 
 
 def test_external_id_conflict_error_is_not_a_not_found_error() -> None:
-    from taxomesh import TaxomeshExternalIdConflictError  # noqa: PLC0415
+    from taxomesh import TaxomeshDuplicateExternalIdError  # noqa: PLC0415
 
-    assert not issubclass(TaxomeshExternalIdConflictError, TaxomeshNotFoundError)
+    assert not issubclass(TaxomeshDuplicateExternalIdError, TaxomeshNotFoundError)
 
 
 def test_external_id_conflict_error_catchable_as_validation_error() -> None:
-    from taxomesh import TaxomeshExternalIdConflictError  # noqa: PLC0415
+    from taxomesh import TaxomeshDuplicateExternalIdError  # noqa: PLC0415
 
     with pytest.raises(TaxomeshValidationError):
-        raise TaxomeshExternalIdConflictError("external_id 'abc-123' is already assigned to another item")
+        raise TaxomeshDuplicateExternalIdError("external_id 'abc-123' is already assigned to another item")
 
 
 def test_external_id_conflict_error_catchable_as_taxomesh_error() -> None:
-    from taxomesh import TaxomeshExternalIdConflictError  # noqa: PLC0415
+    from taxomesh import TaxomeshDuplicateExternalIdError  # noqa: PLC0415
 
     with pytest.raises(TaxomeshError):
-        raise TaxomeshExternalIdConflictError("external_id 'abc-123' is already assigned to another item")
+        raise TaxomeshDuplicateExternalIdError("external_id 'abc-123' is already assigned to another item")
 
 
 def test_external_id_conflict_error_message_contains_conflicting_value() -> None:
-    from taxomesh import TaxomeshExternalIdConflictError  # noqa: PLC0415
+    from taxomesh import TaxomeshDuplicateExternalIdError  # noqa: PLC0415
 
-    exc = TaxomeshExternalIdConflictError("external_id 'dup-key-42' is already assigned to another item")
+    exc = TaxomeshDuplicateExternalIdError("external_id 'dup-key-42' is already assigned to another item")
     assert "dup-key-42" in str(exc)
 
 
 def test_external_id_conflict_error_exported_from_package() -> None:
-    from taxomesh import TaxomeshExternalIdConflictError as _err  # noqa: PLC0415
-    from taxomesh.exceptions import TaxomeshExternalIdConflictError as _err2  # noqa: PLC0415
+    from taxomesh import TaxomeshDuplicateExternalIdError as _err  # noqa: PLC0415
+    from taxomesh.exceptions import TaxomeshDuplicateExternalIdError as _err2  # noqa: PLC0415
 
     assert _err is _err2
 
@@ -230,8 +230,8 @@ VALIDATION_ERRORS: list[type[TaxomeshValidationError]] = [
     TaxomeshCyclicDependencyError,
     TaxomeshRelationError,
     TaxomeshDuplicateSlugError,
-    TaxomeshExternalIdConflictError,
-    TaxomeshRootCategoryError,
+    TaxomeshDuplicateExternalIdError,
+    TaxomeshReservedNameError,
 ]
 
 
@@ -270,7 +270,7 @@ def test_every_validation_error_is_a_value_error(error: type[TaxomeshValidationE
 
 def test_the_reserved_name_error_is_a_validation_error() -> None:
     """A category given the implicit root's name is refused input, as a duplicate slug is."""
-    assert issubclass(TaxomeshRootCategoryError, TaxomeshValidationError)
+    assert issubclass(TaxomeshReservedNameError, TaxomeshValidationError)
 
 
 @pytest.mark.parametrize("error", [TaxomeshRepositoryError, TaxomeshConfigError], ids=lambda c: c.__name__)

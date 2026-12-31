@@ -506,7 +506,7 @@ class FileRepositoryBase(ABC):
         Raises:
             TaxomeshVersionConflictError: If ``expected_version`` is given and the stored row is
                 not at it, or no row is stored.
-            TaxomeshExternalIdConflictError: If ``category.external_id`` is not ``None`` and another
+            TaxomeshDuplicateExternalIdError: If ``category.external_id`` is not ``None`` and another
                 category already has it.
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
@@ -605,7 +605,7 @@ class FileRepositoryBase(ABC):
         Raises:
             TaxomeshVersionConflictError: If ``expected_version`` is given and the stored row is
                 not at it, or no row is stored.
-            TaxomeshExternalIdConflictError: If ``item.external_id`` is not ``None`` and another item
+            TaxomeshDuplicateExternalIdError: If ``item.external_id`` is not ``None`` and another item
                 already has it.
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.

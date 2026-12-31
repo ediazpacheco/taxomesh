@@ -23,7 +23,7 @@ from taxomesh.adapters.repositories.yaml_repository import YamlRepository
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.constants import MAX_EXTERNAL_ID_STR_LENGTH, MAX_ITEM_NAME_LENGTH
 from taxomesh.domain.models import Category, Item
-from taxomesh.exceptions import TaxomeshExternalIdConflictError, TaxomeshValidationError
+from taxomesh.exceptions import TaxomeshDuplicateExternalIdError, TaxomeshValidationError
 from tests.service.conftest import DJANGO_PARAM
 
 
@@ -135,7 +135,7 @@ class TestARefusedUpdate:
         service.items.create("A", external_id="taken")
         b = service.items.create("B")
         message = "External id 'taken' is already used by another item"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.items.update(b.item_id, name="B2", external_id="taken")
         assert _item_fields(service, b.item_id) == ("B", None, "", True)
         service.items.create("C")
@@ -156,7 +156,7 @@ class TestARefusedUpdate:
         service.categories.create("X", external_id="taken")
         y = service.categories.create("Y")
         message = "External id 'taken' is already used by another category"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.categories.update(y.category_id, name="Y2", external_id="taken")
         assert _category_fields(service, y.category_id) == ("Y", None, "", True)
         service.categories.create("Z")
@@ -183,7 +183,7 @@ class TestARefusedUpdate:
         b = service.items.create("B", external_id="43")
         _hold_twice(kind, path, "items", b.item_id, "42")
         service = _open(kind, path)
-        with pytest.raises(TaxomeshExternalIdConflictError):
+        with pytest.raises(TaxomeshDuplicateExternalIdError):
             service.items.update(a.item_id, name="A2")
         assert _item_fields(service, a.item_id) == ("A", "42", "", True)
         service.items.create("C")
@@ -200,7 +200,7 @@ class TestARefusedUpdate:
         y = service.categories.create("Y", external_id="43")
         _hold_twice(kind, path, "categories", y.category_id, "42")
         service = _open(kind, path)
-        with pytest.raises(TaxomeshExternalIdConflictError):
+        with pytest.raises(TaxomeshDuplicateExternalIdError):
             service.categories.update(x.category_id, name="X2")
         assert _category_fields(service, x.category_id) == ("X", "42", "", True)
         service.categories.create("Z")
@@ -215,7 +215,7 @@ class TestARefusedUpdate:
         b = service.items.create("B")
         monkeypatch.setattr(service.repository, "find_item_by_external_id", lambda _external_id: None)
         message = "External id 'taken' is already used by another item"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.items.update(b.item_id, name="B2", external_id="taken")
         assert _item_fields(service, b.item_id) == ("B", None, "", True)
         service.items.create("C")
@@ -230,7 +230,7 @@ class TestARefusedUpdate:
         y = service.categories.create("Y")
         monkeypatch.setattr(service.repository, "find_category_by_external_id", lambda _external_id: None)
         message = "External id 'taken' is already used by another category"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.categories.update(y.category_id, name="Y2", external_id="taken")
         assert _category_fields(service, y.category_id) == ("Y", None, "", True)
         service.categories.create("Z")

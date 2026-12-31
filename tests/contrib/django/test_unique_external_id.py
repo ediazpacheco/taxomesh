@@ -6,7 +6,7 @@ django = pytest.importorskip("django", reason="Django is not installed")
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
 from taxomesh.domain.models import Category, Item  # noqa: E402
-from taxomesh.exceptions import TaxomeshExternalIdConflictError  # noqa: E402
+from taxomesh.exceptions import TaxomeshDuplicateExternalIdError  # noqa: E402
 
 pytestmark = pytest.mark.django_db
 
@@ -53,7 +53,7 @@ def test_find_category_by_external_id_not_found(repo: DjangoRepository) -> None:
 
 
 # ---------------------------------------------------------------------------
-# save_item — uniqueness enforcement (IntegrityError → TaxomeshExternalIdConflictError)
+# save_item — uniqueness enforcement (IntegrityError → TaxomeshDuplicateExternalIdError)
 # ---------------------------------------------------------------------------
 
 
@@ -61,7 +61,7 @@ def test_save_item_duplicate_external_id_raises(repo: DjangoRepository) -> None:
     item_a = Item(name="Item", external_id="dj-dup-ext")
     repo.save_item(item_a)
     item_b = Item(name="Item", external_id="dj-dup-ext")
-    with pytest.raises(TaxomeshExternalIdConflictError):
+    with pytest.raises(TaxomeshDuplicateExternalIdError):
         repo.save_item(item_b)
 
 
@@ -90,7 +90,7 @@ def test_save_category_duplicate_external_id_raises(repo: DjangoRepository) -> N
     cat_a = Category(name="A", external_id="dj-dup-cat-ext")
     repo.save_category(cat_a)
     cat_b = Category(name="B", external_id="dj-dup-cat-ext")
-    with pytest.raises(TaxomeshExternalIdConflictError):
+    with pytest.raises(TaxomeshDuplicateExternalIdError):
         repo.save_category(cat_b)
 
 

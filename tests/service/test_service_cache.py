@@ -141,7 +141,7 @@ class TestRelationWriteInvalidation:
         svc = _make_service(repo)
 
         # Warm cache with empty result
-        svc.items.list_relations(src_id)
+        svc.items.list_relation_links(src_id)
         assert repo.list_item_relation_links.call_count == 1
 
         # Write — must invalidate. It reads the source's relations itself, to find its position.
@@ -150,7 +150,7 @@ class TestRelationWriteInvalidation:
         written = repo.list_item_relation_links.call_count
 
         # Next read must hit repo again (cache was cleared)
-        result = svc.items.list_relations(src_id)
+        result = svc.items.list_relation_links(src_id)
         assert repo.list_item_relation_links.call_count == written + 1
         assert len(result) == 1
 
@@ -167,7 +167,7 @@ class TestRelationWriteInvalidation:
         svc = _make_service(repo)
 
         # Warm cache with one relation
-        svc.items.list_relations(src_id)
+        svc.items.list_relation_links(src_id)
         assert repo.list_item_relation_links.call_count == 1
 
         # Write — must invalidate
@@ -175,7 +175,7 @@ class TestRelationWriteInvalidation:
         svc.items.unrelate(src_id, tgt_id, "covers")
 
         # Next read must hit repo again
-        result = svc.items.list_relations(src_id)
+        result = svc.items.list_relation_links(src_id)
         assert repo.list_item_relation_links.call_count == 2
         assert len(result) == 0
 
@@ -249,7 +249,7 @@ class TestExternalIdLookupCaching:
 
 
 # ---------------------------------------------------------------------------
-# items.list_relations, items.list_related
+# items.list_relation_links, items.list_related
 # ---------------------------------------------------------------------------
 
 
@@ -264,8 +264,8 @@ class TestItemRelationCaching:
         repo.list_item_relation_links.return_value = [link]
         svc = _make_service(repo)
 
-        svc.items.list_relations(src_id)
-        svc.items.list_relations(src_id)
+        svc.items.list_relation_links(src_id)
+        svc.items.list_relation_links(src_id)
         repo.list_item_relation_links.assert_called_once()
 
     def test_list_relations_direction_independent_cache(self) -> None:
@@ -275,8 +275,8 @@ class TestItemRelationCaching:
         repo.list_item_relation_links.return_value = []
         svc = _make_service(repo)
 
-        svc.items.list_relations(src_id, direction="outgoing")
-        svc.items.list_relations(src_id, direction="incoming")
+        svc.items.list_relation_links(src_id, direction="outgoing")
+        svc.items.list_relation_links(src_id, direction="incoming")
         assert repo.list_item_relation_links.call_count == 2
 
     def test_list_related_cached(self) -> None:
@@ -687,7 +687,7 @@ _READ_FORMS: Final[Mapping[str, _Read]] = {
     "items.get_by_slug": lambda svc, stored: svc.items.get_by_slug("tango"),
     "items.get_by_external_id": lambda svc, stored: svc.items.get_by_external_id("item-ext"),
     "items.get_many_by_external_id": lambda svc, stored: svc.items.get_many_by_external_id(["item-ext"]),
-    "items.list_relations": lambda svc, stored: svc.items.list_relations(stored.item),
+    "items.list_relation_links": lambda svc, stored: svc.items.list_relation_links(stored.item),
     "items.list_related": lambda svc, stored: svc.items.list_related(stored.item),
     "items.get_many_related": lambda svc, stored: svc.items.get_many_related([stored.item]),
     "items.search": lambda svc, stored: svc.items.search("tango"),
@@ -698,8 +698,8 @@ _READ_FORMS: Final[Mapping[str, _Read]] = {
 
 # Each entity's search, and the size its corpus reports through ``info``.
 _CORPORA: Final[Mapping[str, tuple[_Read, Callable[[TaxomeshInfo], int | None]]]] = {
-    "items": (_READ_FORMS["items.search"], lambda info: info.item_corpus_size),
-    "categories": (_READ_FORMS["categories.search"], lambda info: info.category_corpus_size),
+    "items": (_READ_FORMS["items.search"], lambda info: info.item_search_corpus_size),
+    "categories": (_READ_FORMS["categories.search"], lambda info: info.category_search_corpus_size),
 }
 
 # The batch lookups, each answering a new dict.
@@ -737,8 +737,8 @@ class TestNoLifetime:
         uncached.items.search("tango")
         uncached.categories.search("music")
 
-        assert uncached.info.item_corpus_size is None
-        assert uncached.info.category_corpus_size is None
+        assert uncached.info.item_search_corpus_size is None
+        assert uncached.info.category_search_corpus_size is None
 
 
 class TestDefaultLifetime:

@@ -71,8 +71,24 @@ tagged or published.
     `map_items_by_id` do. A backend that keeps the old names is refused when the service is built,
     with the names that it lacks.
   - Of the optional members, `list_placed_item_ids` becomes `list_item_ids_in_categories`, and
-    `list_categories_named` becomes `list_categories_by_name`. The service finds an optional
-    member by its name, so a backend that keeps an old name still works, with the slower read.
+    `list_categories_named` becomes `list_categories_by_name`: `_by_` may now name a field that
+    several rows share, on a listing. The service finds an optional member by its name, so a
+    backend that keeps an old name still works, with the slower read.
+- **Breaking.** Five public names change, with no change of behavior. Rename them in your code:
+  - `svc.items.list_relations` becomes `svc.items.list_relation_links`, and the command
+    `taxomesh item list-relations` becomes `taxomesh item list-relation-links`. The member returns
+    the links, and `list_related` returns the items at their other end.
+  - `TaxomeshExternalIdConflictError` becomes `TaxomeshDuplicateExternalIdError`, as
+    `TaxomeshDuplicateSlugError`: each says that another entity of the same kind has the value.
+    "Conflict" now names `TaxomeshVersionConflictError` alone.
+  - `TaxomeshRootCategoryError` becomes `TaxomeshReservedNameError`. It is raised for a category
+    that would take the reserved name of the implicit root.
+  - `svc.info.item_corpus_size` and `svc.info.category_corpus_size` become
+    `item_search_corpus_size` and `category_search_corpus_size`.
+  - `taxomesh.contrib.api.errors.to_tuple` becomes `to_status_and_body`.
+
+  Each error keeps its base classes, its message and its HTTP status, and the body of an HTTP error
+  names no class.
 - The service looks for each member of `TaxomeshRepositoryBase` by its name when it is built, and no
   longer asks `isinstance`. For a repository that lacks some members, the `TypeError` names them:
   `repository must implement TaxomeshRepositoryBase: MyRepository lacks list_tags, save_tag`. A class

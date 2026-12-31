@@ -76,7 +76,7 @@ backends.
   that version, the save raises `TaxomeshVersionConflictError` and writes nothing. The comparison
   and the write are one atomic step.
 - **An external id is unique within its kind.** `save_category` and `save_item` raise
-  `TaxomeshExternalIdConflictError` when another entity of that kind holds the external id.
+  `TaxomeshDuplicateExternalIdError` when another entity of that kind holds the external id.
 - **A storage failure raises `TaxomeshRepositoryError`**, from a read or a write, and a failed write
   writes nothing. When a write of a file backend fails before its new file is in place, the backend
   restores what memory held before the write. So no later write carries that change to disk.

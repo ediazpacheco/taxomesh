@@ -129,8 +129,8 @@ def _service_sample() -> TaxomeshInfo:
     return TaxomeshInfo(
         version="1.2.3",
         config_name=None,
-        item_corpus_size=None,
-        category_corpus_size=3,
+        item_search_corpus_size=None,
+        category_search_corpus_size=3,
         repository=_sample(),
     )
 
@@ -162,8 +162,8 @@ class TestTheServiceModelIsAReadModel:
         assert TaxomeshInfo.__slots__ == (
             "version",
             "config_name",
-            "item_corpus_size",
-            "category_corpus_size",
+            "item_search_corpus_size",
+            "category_search_corpus_size",
             "repository",
         )
         assert not hasattr(info, "__dict__")
@@ -182,8 +182,8 @@ class TestTheServiceModelsFields:
         assert [f.name for f in dataclasses.fields(TaxomeshInfo)] == [
             "version",
             "config_name",
-            "item_corpus_size",
-            "category_corpus_size",
+            "item_search_corpus_size",
+            "category_search_corpus_size",
             "repository",
         ]
 
@@ -205,9 +205,9 @@ class TestTheServiceModelsFields:
         """
         hints = get_type_hints(TaxomeshInfo)
 
-        assert hints["item_corpus_size"] == (int | None)
-        assert hints["category_corpus_size"] == (int | None)
-        assert _service_sample().item_corpus_size is None
+        assert hints["item_search_corpus_size"] == (int | None)
+        assert hints["category_search_corpus_size"] == (int | None)
+        assert _service_sample().item_search_corpus_size is None
 
     def test_config_name_stays_optional(self) -> None:
         """It is absent on a real, ordinary configuration rather than only in an edge case.

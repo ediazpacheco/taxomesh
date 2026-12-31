@@ -14,7 +14,7 @@ from taxomesh.application.collections.items import ItemCollection
 from taxomesh.application.collections.tags import TagCollection
 from taxomesh.application.service import TaxomeshService
 from taxomesh.contrib.api import handlers, serializers
-from taxomesh.contrib.api.errors import to_tuple
+from taxomesh.contrib.api.errors import to_status_and_body
 from taxomesh.contrib.api.schemas import (
     AddCategoryParentRequest,
     CreateCategoryRequest,
@@ -31,7 +31,7 @@ from taxomesh.domain.graph import TaxomeshGraph
 from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink, ItemTagLink, Tag
 from taxomesh.exceptions import (
     TaxomeshCategoryNotFoundError,
-    TaxomeshExternalIdConflictError,
+    TaxomeshDuplicateExternalIdError,
     TaxomeshItemNotFoundError,
     TaxomeshTagNotFoundError,
     TaxomeshValidationError,
@@ -249,9 +249,9 @@ class TestUpdateExternalIdConflict:
         service = self._json_service(tmp_path)
         service.categories.create(name="A", external_id="shared")
         target = service.categories.create(name="B")
-        with pytest.raises(TaxomeshExternalIdConflictError) as exc_info:
+        with pytest.raises(TaxomeshDuplicateExternalIdError) as exc_info:
             handlers.categories_update(service, target.category_id, body=UpdateCategoryRequest(external_id="shared"))
-        status, _ = to_tuple(exc_info.value)
+        status, _ = to_status_and_body(exc_info.value)
         assert status == 409
 
     def test_item_external_id_conflict_maps_to_409(self, tmp_path: Path) -> None:
@@ -259,9 +259,9 @@ class TestUpdateExternalIdConflict:
         service = self._json_service(tmp_path)
         service.items.create(name="A", external_id="shared")
         target = service.items.create(name="B")
-        with pytest.raises(TaxomeshExternalIdConflictError) as exc_info:
+        with pytest.raises(TaxomeshDuplicateExternalIdError) as exc_info:
             handlers.items_update(service, target.item_id, body=UpdateItemRequest(external_id="shared"))
-        status, _ = to_tuple(exc_info.value)
+        status, _ = to_status_and_body(exc_info.value)
         assert status == 409
 
 
@@ -280,7 +280,7 @@ class TestUpdateExpectedVersion:
             handlers.categories_update(
                 service, cat.category_id, body=UpdateCategoryRequest(name="C", expected_version=0)
             )
-        status, _ = to_tuple(exc_info.value)
+        status, _ = to_status_and_body(exc_info.value)
         assert status == 409
         assert service.categories[cat.category_id].name == "B"
 
@@ -289,7 +289,7 @@ class TestUpdateExpectedVersion:
         handlers.items_update(service, item.item_id, body=UpdateItemRequest(name="B", expected_version=0))
         with pytest.raises(TaxomeshVersionConflictError) as exc_info:
             handlers.items_update(service, item.item_id, body=UpdateItemRequest(name="C", expected_version=0))
-        status, _ = to_tuple(exc_info.value)
+        status, _ = to_status_and_body(exc_info.value)
         assert status == 409
         assert service.items[item.item_id].name == "B"
 
@@ -320,14 +320,14 @@ class TestRootAddressedWritesMapTo404:
     def test_categories_update_maps_to_404(self, service: TaxomeshService) -> None:
         with pytest.raises(TaxomeshCategoryNotFoundError) as exc_info:
             handlers.categories_update(service, service._root_id, body=UpdateCategoryRequest(name="x"))
-        status, body = to_tuple(exc_info.value)
+        status, body = to_status_and_body(exc_info.value)
         assert status == 404
         assert str(service._root_id) in body["detail"]
 
     def test_categories_delete_maps_to_404(self, service: TaxomeshService) -> None:
         with pytest.raises(TaxomeshCategoryNotFoundError) as exc_info:
             handlers.categories_delete(service, service._root_id)
-        status, body = to_tuple(exc_info.value)
+        status, body = to_status_and_body(exc_info.value)
         assert status == 404
         assert str(service._root_id) in body["detail"]
 
@@ -336,7 +336,7 @@ class TestRootAddressedWritesMapTo404:
         body_in = AddCategoryParentRequest(parent_id=cat.category_id, sort_index=0)
         with pytest.raises(TaxomeshCategoryNotFoundError) as exc_info:
             handlers.categories_add_parent(service, service._root_id, body=body_in)
-        status, body = to_tuple(exc_info.value)
+        status, body = to_status_and_body(exc_info.value)
         assert status == 404
         assert str(service._root_id) in body["detail"]
 
@@ -1030,11 +1030,11 @@ class TestListingPages:
         ):
             with pytest.raises(TaxomeshValidationError) as raised:
                 call()
-            assert to_tuple(raised.value)[0] == 422
+            assert to_status_and_body(raised.value)[0] == 422
 
     def test_a_wrong_address_maps_to_404_even_past_the_end(self, service: TaxomeshService) -> None:
         with pytest.raises(TaxomeshCategoryNotFoundError) as category:
             handlers.items_list(service, category_id=uuid4(), offset=10**6)
         with pytest.raises(TaxomeshItemNotFoundError) as item:
             handlers.categories_list(service, item_id=uuid4(), limit=1)
-        assert (to_tuple(category.value)[0], to_tuple(item.value)[0]) == (404, 404)
+        assert (to_status_and_body(category.value)[0], to_status_and_body(item.value)[0]) == (404, 404)

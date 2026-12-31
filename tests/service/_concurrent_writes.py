@@ -347,7 +347,7 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
         first=lambda svc, s: svc.items.create("N1", external_id="e"),
         after=lambda s: _call("save_item", mock.ANY),
         second=lambda svc, s: svc.items.create("N2", external_id="e"),
-        expected=_ended(second="TaxomeshExternalIdConflictError", added=("N1 = 'N1' external_id='e'",)),
+        expected=_ended(second="TaxomeshDuplicateExternalIdError", added=("N1 = 'N1' external_id='e'",)),
     ),
     Schedule(
         name="categories.create/categories.create, one external id",
@@ -355,7 +355,7 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
         after=lambda s: _call("save_category", mock.ANY),
         second=lambda svc, s: svc.categories.create("N2", external_id="e"),
         expected=_ended(
-            second="TaxomeshExternalIdConflictError", added=("N1 = 'N1' external_id='e'", "N1 -> __root__")
+            second="TaxomeshDuplicateExternalIdError", added=("N1 = 'N1' external_id='e'", "N1 -> __root__")
         ),
     ),
     Schedule(
@@ -364,7 +364,7 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
         after=lambda s: _call("find_item_by_external_id", "e"),
         second=lambda svc, s: svc.items.update(s.j, external_id="e"),
         expected=_ended(
-            second="TaxomeshExternalIdConflictError", added=("I = 'I' external_id='e'",), removed=("I = 'I'",)
+            second="TaxomeshDuplicateExternalIdError", added=("I = 'I' external_id='e'",), removed=("I = 'I'",)
         ),
     ),
     Schedule(
@@ -373,7 +373,7 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
         after=lambda s: _call("find_category_by_external_id", "e"),
         second=lambda svc, s: svc.categories.update(s.b, external_id="e"),
         expected=_ended(
-            second="TaxomeshExternalIdConflictError", added=("A = 'A' external_id='e'",), removed=("A = 'A'",)
+            second="TaxomeshDuplicateExternalIdError", added=("A = 'A' external_id='e'",), removed=("A = 'A'",)
         ),
     ),
 )

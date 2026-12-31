@@ -8,7 +8,7 @@ application does them. The modules depend on no web framework:
 ```python
 from taxomesh.contrib.api import schemas      # Pydantic request models, search included
 from taxomesh.contrib.api import handlers     # one function per collection member
-from taxomesh.contrib.api import errors       # errors.to_tuple(exc) -> (status_code, body)
+from taxomesh.contrib.api import errors       # errors.to_status_and_body(exc) -> (status_code, body)
 from taxomesh.contrib.api import serializers  # graph_to_dict, items_to_list, categories_to_list
 ```
 
@@ -68,10 +68,10 @@ assert [root["category"]["name"] for root in serializers.graph_to_dict(handlers.
 try:
     handlers.categories_add_parent(service, music.category_id, body=schemas.AddCategoryParentRequest(parent_id=jazz.category_id))
 except TaxomeshError as exc:
-    assert errors.to_tuple(exc)[0] == 422
+    assert errors.to_status_and_body(exc)[0] == 422
 else:
     raise AssertionError("a cycle is refused")
-assert errors.to_tuple(TaxomeshVersionConflictError("stale"))[0] == 409
+assert errors.to_status_and_body(TaxomeshVersionConflictError("stale"))[0] == 409
 ```
 
 An update request is partial: the handler forwards only the fields that the caller set. The JSON
@@ -88,7 +88,7 @@ Schema publishes no default for a stored field. The schema refuses a `null` on a
 | Graph | `graph`, which calls `service.graph()` |
 
 No handler calls `count`, the batch lookups (`get_many`, `get_many_by_external_id`, `get_many_related`),
-`move`, `reorder` or the relation members (`relate`, `unrelate`, `list_relations`, `list_related`).
+`move`, `reorder` or the relation members (`relate`, `unrelate`, `list_relation_links`, `list_related`).
 `items_list` and `categories_list` take no `external_ids` and no `strict`.
 `graph` takes `enabled` only, not `root` or `include_items`.
 
@@ -114,7 +114,7 @@ service = TaxomeshService()  # taxomesh.toml in the working directory, else data
 
 @app.exception_handler(TaxomeshError)
 def taxomesh_error(request, exc):
-    status, body = errors.to_tuple(exc)
+    status, body = errors.to_status_and_body(exc)
     return JSONResponse(body, status_code=status)
 
 
@@ -164,7 +164,7 @@ serializers' output. `graph_to_dict` returns a dict, and `items_to_list` and `ca
 list, which needs `JsonResponse(..., safe=False)`.
 
 A request schema refuses bad input with `pydantic.ValidationError`. Neither that error nor a
-`TypeError` is a `TaxomeshError`, so `errors.to_tuple` would answer 500 for them. FastAPI answers 422
+`TypeError` is a `TaxomeshError`, so `errors.to_status_and_body` would answer 500 for them. FastAPI answers 422
 itself when the schema is a parameter of the endpoint. Where your code builds the schema, as
 `search_items` does, and in a Django view, catch the error.
 
@@ -172,7 +172,7 @@ itself when the schema is a parameter of the endpoint. Where your code builds th
 
 | Exception | HTTP status | `detail` |
 |-----------|-------------|----------|
-| `TaxomeshDuplicateSlugError`, `TaxomeshExternalIdConflictError`, `TaxomeshVersionConflictError` | 409 | the exception's message |
+| `TaxomeshDuplicateSlugError`, `TaxomeshDuplicateExternalIdError`, `TaxomeshVersionConflictError` | 409 | the exception's message |
 | `TaxomeshNotFoundError` and its subclasses | 404 | the exception's message |
 | `TaxomeshValidationError` and its other subclasses | 422 | the exception's message |
 | any other `TaxomeshError`, `TaxomeshRepositoryError` and `TaxomeshGraphTooLargeError` included | 500 | `errors.GENERIC_SERVER_ERROR_DETAIL` |
