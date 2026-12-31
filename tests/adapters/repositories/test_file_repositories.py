@@ -25,7 +25,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -120,7 +120,7 @@ class TestTheFile:
         assert repo.list_tags() == []
         assert repo.list_item_tag_links() == []
         assert repo.list_category_parent_links() == []
-        assert repo.list_item_parent_links() == []
+        assert repo.list_item_category_links() == []
         assert repo.list_item_relation_links([_uuid(1)]) == []
 
     def test_a_null_description_loads_as_empty(self, kind: FileKind, path: Path) -> None:
@@ -161,7 +161,7 @@ class TestEveryWriteReachesTheFile:
         repo.save_item(Item(item_id=_uuid(2), name="A"))
         repo.save_item(Item(item_id=_uuid(3), name="B"))
         repo.save_tag(Tag(tag_id=_uuid(4), name="t"))
-        repo.save_item_parent_link(ItemParentLink(item_id=_uuid(2), category_id=_uuid(1)))
+        repo.save_item_category_link(ItemCategoryLink(item_id=_uuid(2), category_id=_uuid(1)))
         repo.save_item_tag_link(ItemTagLink(item_id=_uuid(2), tag_id=_uuid(4)))
         repo.save_item_relation_link(
             ItemRelationLink(source_item_id=_uuid(2), target_item_id=_uuid(3), relation_type="covers")
@@ -202,13 +202,13 @@ class TestAReopenedStore:
             repo.save_category_parent_link(
                 CategoryParentLink(category_id=_uuid(1), parent_category_id=_uuid(2), sort_index=sort_index)
             )
-        repo.save_item_parent_link(ItemParentLink(item_id=_uuid(3), category_id=_uuid(2), sort_index=3))
+        repo.save_item_category_link(ItemCategoryLink(item_id=_uuid(3), category_id=_uuid(2), sort_index=3))
         repo.save_item_tag_link(ItemTagLink(item_id=_uuid(3), tag_id=_uuid(4)))
 
         reopened = _open(kind, path)
         parent_links = reopened.list_category_parent_links(category_ids=[_uuid(1)])
         assert [(lnk.parent_category_id, lnk.sort_index) for lnk in parent_links] == [(_uuid(2), 10)]
-        assert [(lnk.category_id, lnk.sort_index) for lnk in reopened.list_item_parent_links()] == [(_uuid(2), 3)]
+        assert [(lnk.category_id, lnk.sort_index) for lnk in reopened.list_item_category_links()] == [(_uuid(2), 3)]
         assert [(lnk.item_id, lnk.tag_id) for lnk in reopened.list_item_tag_links()] == [(_uuid(3), _uuid(4))]
 
     def test_relations_come_back_with_every_field(self, kind: FileKind, path: Path) -> None:

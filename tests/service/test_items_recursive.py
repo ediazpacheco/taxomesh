@@ -27,7 +27,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from taxomesh.application.service import TaxomeshService
-from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink
+from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemCategoryLink
 from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshItemNotFoundError
 from tests.service.conftest import CountedService, InMemoryRepository
 
@@ -37,7 +37,7 @@ RECURSIVE_READS = 4
 RECURSIVE_CALLS = [
     "find_category_by_id",
     "list_category_parent_links",
-    "list_item_parent_links",
+    "list_item_category_links",
     "map_items_by_id",
 ]
 
@@ -180,8 +180,8 @@ class TestTheOrderDoesNotDependOnIdentifiers:
         in_parent, in_child = UUID(int=101), UUID(int=102)
         repository.save_item(Item(item_id=in_parent, name="in-parent"))
         repository.save_item(Item(item_id=in_child, name="in-child"))
-        repository.save_item_parent_link(ItemParentLink(item_id=in_parent, category_id=parent_id, sort_index=0))
-        repository.save_item_parent_link(ItemParentLink(item_id=in_child, category_id=child_id, sort_index=0))
+        repository.save_item_category_link(ItemCategoryLink(item_id=in_parent, category_id=parent_id, sort_index=0))
+        repository.save_item_category_link(ItemCategoryLink(item_id=in_child, category_id=child_id, sort_index=0))
         service._cache.clear()
         return service, parent_id
 
@@ -254,7 +254,7 @@ class TestTheReadCost:
         counting_service.service.items.list(category=chain[0].category_id)
         counting_service.service.items.list(category=chain[0].category_id, recursive=False)
 
-        assert counting_service.reads.calls == ["find_category_by_id", "list_item_parent_links", "map_items_by_id"]
+        assert counting_service.reads.calls == ["find_category_by_id", "list_item_category_links", "map_items_by_id"]
         assert counting_service.reads.total == NON_RECURSIVE_READS
 
 
@@ -313,7 +313,7 @@ class TestBrokenData:
         parent = service.categories.create("Parent")
         child = service.categories.create("Child")
         service.categories.add_parent(child.category_id, parent.category_id)
-        repository.save_item_parent_link(ItemParentLink(item_id=uuid4(), category_id=child.category_id))
+        repository.save_item_category_link(ItemCategoryLink(item_id=uuid4(), category_id=child.category_id))
         service._cache.clear()
 
         with pytest.raises(TaxomeshItemNotFoundError):

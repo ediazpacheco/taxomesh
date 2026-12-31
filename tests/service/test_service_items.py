@@ -104,7 +104,7 @@ def test_place_in_idempotent(service: TaxomeshService) -> None:
     cat = service.categories.create(name="C")
     service.items.place_in(item.item_id, cat.category_id, sort_index=1)
     service.items.place_in(item.item_id, cat.category_id, sort_index=99)
-    links = service._repo.list_item_parent_links()
+    links = service._repo.list_item_category_links()
     assert len(links) == 1
     assert links[0].sort_index == 99
 

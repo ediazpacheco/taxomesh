@@ -134,7 +134,7 @@ def snapshot(repository: TaxomeshRepositoryBase, scene: Scene) -> set[str]:
     }
     held |= {
         f"{names[link.item_id]} in {names[link.category_id]}"
-        for link in repository.list_item_parent_links()
+        for link in repository.list_item_category_links()
         if link.item_id in names and link.category_id in names
     }
     held |= {
@@ -243,14 +243,14 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
     Schedule(
         name="items.move/remove_from",
         first=lambda svc, s: svc.items.move(s.i, from_category=s.x, to_category=s.y),
-        after=lambda s: _call("list_item_parent_links", category_ids=[s.y]),
+        after=lambda s: _call("list_item_category_links", category_ids=[s.y]),
         second=lambda svc, s: svc.items.remove_from(s.j, s.y),
         expected=_ended(added=("I in Y",), removed=("I in X", "J in Y")),
     ),
     Schedule(
         name="items.reorder/remove_from",
         first=lambda svc, s: svc.items.reorder(s.y, [s.k, s.j]),
-        after=lambda s: _call("list_item_parent_links", item_ids={s.j, s.k}, category_ids=[s.y]),
+        after=lambda s: _call("list_item_category_links", item_ids={s.j, s.k}, category_ids=[s.y]),
         second=lambda svc, s: svc.items.remove_from(s.j, s.y),
         expected=_ended(removed=("J in Y",)),
     ),

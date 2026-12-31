@@ -65,8 +65,8 @@ def corpus(request: pytest.FixtureRequest) -> Corpus:
     from taxomesh.contrib.django.models import (  # noqa: PLC0415
         CategoryModel,
         CategoryParentLinkModel,
+        ItemCategoryLinkModel,
         ItemModel,
-        ItemParentLinkModel,
         ItemTagLinkModel,
         TagModel,
     )
@@ -83,9 +83,9 @@ def corpus(request: pytest.FixtureRequest) -> Corpus:
     children = CategoryModel.objects.bulk_create(
         [CategoryModel(category_id=uuid4(), name=f"child-{size}-{n:04d}") for n in range(size)]
     )
-    ItemParentLinkModel.objects.bulk_create(
-        [ItemParentLinkModel(item=item, category=holder, sort_index=n) for n, item in enumerate(items)]
-        + [ItemParentLinkModel(item=probe, category=child, sort_index=n) for n, child in enumerate(children)]
+    ItemCategoryLinkModel.objects.bulk_create(
+        [ItemCategoryLinkModel(item=item, category=holder, sort_index=n) for n, item in enumerate(items)]
+        + [ItemCategoryLinkModel(item=probe, category=child, sort_index=n) for n, child in enumerate(children)]
     )
     CategoryParentLinkModel.objects.bulk_create(
         [
@@ -226,7 +226,7 @@ def test_a_category_named_like_the_root_that_has_a_parent_is_in_every_page() -> 
     from taxomesh.contrib.django.models import (  # noqa: PLC0415
         CategoryModel,
         CategoryParentLinkModel,
-        ItemParentLinkModel,
+        ItemCategoryLinkModel,
     )
 
     service = TaxomeshService(repository=DjangoRepository())
@@ -238,7 +238,7 @@ def test_a_category_named_like_the_root_that_has_a_parent_is_in_every_page() -> 
         service.items.place_in(item, child, sort_index=n)
     namesake = CategoryModel.objects.create(name=ROOT_CATEGORY_NAME)
     CategoryParentLinkModel.objects.create(category=namesake, parent_category_id=parent.category_id, sort_index=1)
-    ItemParentLinkModel.objects.create(item_id=item.item_id, category=namesake, sort_index=1)
+    ItemCategoryLinkModel.objects.create(item_id=item.item_id, category=namesake, sort_index=1)
 
     listings: list[Callable[..., Sequence[Category]]] = [
         service.categories.list,
@@ -360,7 +360,7 @@ class Subtree:
 @pytest.fixture(params=CORPUS_SIZES, ids=lambda n: f"n{n}")
 def subtree(request: pytest.FixtureRequest) -> Subtree:
     """Store the subtree with one ``bulk_create`` per model."""
-    from taxomesh.contrib.django.models import ItemModel, ItemParentLinkModel  # noqa: PLC0415
+    from taxomesh.contrib.django.models import ItemCategoryLinkModel, ItemModel  # noqa: PLC0415
 
     # Three times the page sizes, so that a third of the items still fills a page.
     size = 3 * int(request.param)
@@ -372,9 +372,9 @@ def subtree(request: pytest.FixtureRequest) -> Subtree:
     items = ItemModel.objects.bulk_create(
         [ItemModel(item_id=uuid4(), name=f"item-{n:04d}", enabled=n % 3 == 0) for n in range(size)]
     )
-    ItemParentLinkModel.objects.bulk_create(
+    ItemCategoryLinkModel.objects.bulk_create(
         [
-            ItemParentLinkModel(item=item, category_id=children[(n + extra) % 4].category_id, sort_index=n // 2)
+            ItemCategoryLinkModel(item=item, category_id=children[(n + extra) % 4].category_id, sort_index=n // 2)
             for n, item in enumerate(items)
             for extra in range(1 + (n % 5 == 0))  # every fifth item is placed twice
         ]
@@ -395,7 +395,7 @@ def test_a_recursive_page_builds_only_its_rows(subtree: Subtree, enabled: bool |
     assert len(page) == PAGE
     assert page == full[offset:]
     assert built["Item"] == PAGE
-    assert built["ItemParentLink"] == 0
+    assert built["ItemCategoryLink"] == 0
     # The category, the parent links, the identifiers and the rows of the page, at either size.
     assert len(queries.captured_queries) == 4
 

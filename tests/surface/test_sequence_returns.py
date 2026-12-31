@@ -207,7 +207,7 @@ def through_the_port(repository: TaxomeshRepositoryBase) -> None:
     items = repository.list_items()
     items.append(items[0])  # E: a port listing is not the caller's to mutate
 
-    links = repository.list_item_parent_links()
+    links = repository.list_item_category_links()
     links.append(links[0])  # E: link reads are sequences on the port as well
 
 

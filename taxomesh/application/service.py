@@ -24,7 +24,7 @@ from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.dag import collect_subtree
 from taxomesh.domain.graph import TaxomeshGraph
 from taxomesh.domain.info import TaxomeshInfo
-from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink
+from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemCategoryLink
 from taxomesh.domain.refs import CategoryRef, category_id_of
 from taxomesh.exceptions import TaxomeshValidationError
 from taxomesh.ports.repository import TaxomeshRepositoryBase
@@ -58,7 +58,7 @@ class _GraphRows:
 
     categories: Sequence[Category]
     category_links: Sequence[CategoryParentLink]
-    item_links: Sequence[ItemParentLink]
+    item_links: Sequence[ItemCategoryLink]
     items: Sequence[Item]
 
 
@@ -273,7 +273,7 @@ class TaxomeshService:
             )
         # The order of these reads matters outside this method: the read-count tests compare the
         # ordered list of calls, not only its length.
-        item_links = self._repo.list_item_parent_links()
+        item_links = self._repo.list_item_category_links()
         items = self._repo.list_items(enabled=enabled)
         return _GraphRows(
             categories=categories,
@@ -367,7 +367,7 @@ class TaxomeshService:
         }
 
         items_by_id = {item.item_id: item for item in rows.items}
-        placements: dict[UUID, list[ItemParentLink]] = {}
+        placements: dict[UUID, list[ItemCategoryLink]] = {}
         for placement in rows.item_links:
             if placement.item_id in items_by_id:
                 placements.setdefault(placement.category_id, []).append(placement)

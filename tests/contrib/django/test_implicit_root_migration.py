@@ -20,7 +20,6 @@ import pytest
 
 django = pytest.importorskip("django", reason="Django is not installed")
 
-from django.apps import apps  # noqa: E402
 from django.db import connection, migrations  # noqa: E402
 from django.db.models.query import QuerySet  # noqa: E402
 
@@ -29,11 +28,12 @@ from taxomesh.application.service import TaxomeshService  # noqa: E402
 from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
     CategoryParentLinkModel,
-    ItemParentLinkModel,
+    ItemCategoryLinkModel,
     _implicit_root,
 )
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
-from taxomesh.domain.models import Category, CategoryParentLink, ItemParentLink  # noqa: E402
+from taxomesh.domain.models import Category, CategoryParentLink, ItemCategoryLink  # noqa: E402
+from tests.contrib.django._apps_before_0014 import apps_before_0014  # noqa: E402
 
 pytestmark = pytest.mark.django_db
 
@@ -55,7 +55,7 @@ def _forward() -> None:
     test's transaction.
     """
     operation = _migration().Migration.operations[0]
-    operation.code(apps, connection.schema_editor())
+    operation.code(apps_before_0014, connection.schema_editor())
 
 
 def _roots() -> list[UUID]:
@@ -74,7 +74,7 @@ def _rows() -> tuple[set[tuple[UUID, UUID, int]], set[tuple[UUID, UUID, int]], s
     """Every parent link, every placement and every category, as stored."""
     return (
         set(CategoryParentLinkModel.objects.values_list("category_id", "parent_category_id", "sort_index")),
-        set(ItemParentLinkModel.objects.values_list("item_id", "category_id", "sort_index")),
+        set(ItemCategoryLinkModel.objects.values_list("item_id", "category_id", "sort_index")),
         set(CategoryModel.objects.values_list("category_id", "name")),
     )
 
@@ -142,7 +142,7 @@ class TestTheMigrationStoresOneRoot:
                     category_id=child.category_id, parent_category_id=parent.category_id, sort_index=position
                 )
             )
-        repository.save_item_parent_link(ItemParentLink(item_id=song.item_id, category_id=SECOND_ROOT))
+        repository.save_item_category_link(ItemCategoryLink(item_id=song.item_id, category_id=SECOND_ROOT))
 
         _forward()
 
@@ -150,7 +150,7 @@ class TestTheMigrationStoresOneRoot:
         assert _parents(stray) == {FIRST_ROOT: 4}
         assert _parents(both) == {jazz.category_id: 2}
         assert _parents(jazz) == {FIRST_ROOT: 0}
-        assert not ItemParentLinkModel.objects.filter(item_id=song.item_id).exists()
+        assert not ItemCategoryLinkModel.objects.filter(item_id=song.item_id).exists()
         later = TaxomeshService(DjangoRepository(), cache_ttl=0)
         assert sorted(category.name for category in later.categories.list_roots()) == ["Jazz", "Made by the second"]
         assert ROOT_CATEGORY_NAME not in {category.name for category in later.categories.list(enabled=None)}

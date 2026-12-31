@@ -62,7 +62,7 @@ _PUBLIC_EXPORTS: Final[Mapping[str, frozenset[str]]] = {
             "Category",
             "CategoryParentLink",
             "Item",
-            "ItemParentLink",
+            "ItemCategoryLink",
             "ItemRelationLink",
             "ItemTagLink",
             "Tag",

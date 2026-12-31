@@ -147,7 +147,7 @@ def _snapshot(repo: FileRepository) -> Snapshot:
         "tags": [t.model_dump(mode="json") for t in sorted(repo.list_tags(), key=lambda t: str(t.tag_id))],
         "tag_links": [lnk.model_dump(mode="json") for lnk in repo.list_item_tag_links()],
         "parent_links": [lnk.model_dump(mode="json") for lnk in repo.list_category_parent_links()],
-        "placements": [lnk.model_dump(mode="json") for lnk in repo.list_item_parent_links()],
+        "placements": [lnk.model_dump(mode="json") for lnk in repo.list_item_category_links()],
         "relations": [lnk.model_dump(mode="json") for lnk in relations],
     }
 

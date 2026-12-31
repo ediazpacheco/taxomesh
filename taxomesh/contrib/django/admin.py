@@ -41,8 +41,8 @@ from taxomesh.contrib.django.models import (
     CategoryGraphProxy,
     CategoryModel,
     CategoryParentLinkModel,
+    ItemCategoryLinkModel,
     ItemModel,
-    ItemParentLinkModel,
     ItemRelationLinkModel,
     ItemTagLinkModel,
     TagModel,
@@ -77,8 +77,8 @@ if TYPE_CHECKING:
     _GraphProxyAdminBase = admin.ModelAdmin[CategoryGraphProxy]
     _DebugProxyAdminBase = admin.ModelAdmin[TaxomeshDebugProxy]
     _CategoryParentLinkTabular = admin.TabularInline[CategoryParentLinkModel, CategoryModel]
-    _CategoryItemLinkTabular = admin.TabularInline[ItemParentLinkModel, CategoryModel]
-    _ItemParentLinkTabular = admin.TabularInline[ItemParentLinkModel, ItemModel]
+    _CategoryItemLinkTabular = admin.TabularInline[ItemCategoryLinkModel, CategoryModel]
+    _ItemCategoryLinkTabular = admin.TabularInline[ItemCategoryLinkModel, ItemModel]
     _ItemTagLinkTabular = admin.TabularInline[ItemTagLinkModel, ItemModel]
     _ItemRelationLinkTabular = admin.TabularInline[ItemRelationLinkModel, ItemModel]
     _CategoryParentLinkFormBase = forms.ModelForm[CategoryParentLinkModel]
@@ -90,7 +90,7 @@ else:
     _CategoryAdminBase = _ItemAdminBase = _TagAdminBase = admin.ModelAdmin
     _GraphProxyAdminBase = _DebugProxyAdminBase = admin.ModelAdmin
     _CategoryParentLinkTabular = _CategoryItemLinkTabular = admin.TabularInline
-    _ItemParentLinkTabular = _ItemTagLinkTabular = _ItemRelationLinkTabular = admin.TabularInline
+    _ItemCategoryLinkTabular = _ItemTagLinkTabular = _ItemRelationLinkTabular = admin.TabularInline
     _CategoryParentLinkFormBase = _CategoryFormBase = forms.ModelForm
     _ItemRelationLinkFormBase = _TagFormBase = forms.ModelForm
 
@@ -112,7 +112,7 @@ TOP_LEVEL_FIELD: Final[str] = "at_top_level"
 TOP_LEVEL_PARENT: Final[str] = ""
 # The read-only field of a change page that shows the ↗ link to the linked record.
 _LINKED_OBJECT_FIELD: Final[str] = "linked_object_url"
-# The form field that ItemCategoryAssignmentMixin adds, and the end of the name of the hidden input
+# The form field that TaxomeshItemCategoriesMixin adds, and the end of the name of the hidden input
 # that its widget renders beside it.
 _CATEGORIES_FIELD: Final[str] = "categories"
 _SHOWN_SUFFIX: Final[str] = "_shown"
@@ -436,7 +436,7 @@ class TaxomeshLinkedFKMixin(_ModelAdminMixinBase):
 
 
 # ---------------------------------------------------------------------------
-# ItemCategoryAssignmentMixin helpers
+# TaxomeshItemCategoriesMixin helpers
 # ---------------------------------------------------------------------------
 
 
@@ -457,7 +457,7 @@ def _get_item_category_ids(obj: Any, external_id_attr: str) -> list[UUID]:
     item = svc.items.get_by_external_id(external_id)
     if item is None:
         return []
-    return [link.category_id for link in svc.repository.list_item_parent_links(item_ids=[item.item_id])]
+    return [link.category_id for link in svc.repository.list_item_category_links(item_ids=[item.item_id])]
 
 
 class _CategoriesWidget(FilteredSelectMultiple):
@@ -513,7 +513,7 @@ def _reconcile_categories(obj: Any, form: Any, external_id_attr: str) -> None:
     item = svc.items.get_by_external_id(external_id)
     if item is None:
         return
-    current_ids = {link.category_id for link in svc.repository.list_item_parent_links(item_ids=[item.item_id])}
+    current_ids = {link.category_id for link in svc.repository.list_item_category_links(item_ids=[item.item_id])}
     selected = {cat.category_id for cat in form.cleaned_data[_CATEGORIES_FIELD]}
     # The categories that the item is in and the field offers: only these can be deselected.
     offered_ids = set(field.queryset.filter(category_id__in=current_ids).values_list("category_id", flat=True))
@@ -524,7 +524,7 @@ def _reconcile_categories(obj: Any, form: Any, external_id_attr: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Shared list filters (must be defined before ItemCategoryAssignmentMixin)
+# Shared list filters (must be defined before TaxomeshItemCategoriesMixin)
 # ---------------------------------------------------------------------------
 
 
@@ -574,11 +574,11 @@ class TaxomeshCategoryListFilter(admin.SimpleListFilter):
 
 
 # ---------------------------------------------------------------------------
-# ItemCategoryAssignmentMixin
+# TaxomeshItemCategoriesMixin
 # ---------------------------------------------------------------------------
 
 
-class ItemCategoryAssignmentMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
+class TaxomeshItemCategoriesMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
     """An admin mixin that adds a ``categories`` field, which selects many, to the admin of your model.
 
     Each record of your model stands for the taxomesh item whose external id is the record's
@@ -593,7 +593,7 @@ class ItemCategoryAssignmentMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
 
     Usage::
 
-        class MyModelAdmin(ItemCategoryAssignmentMixin, admin.ModelAdmin):
+        class MyModelAdmin(TaxomeshItemCategoriesMixin, admin.ModelAdmin):
             taxomesh_external_id_attr = "id"   # default: "pk"
     """
 
@@ -859,10 +859,10 @@ class CategoryChildLinkInline(_CategoryLinkInline):
 # ---------------------------------------------------------------------------
 
 
-class ItemParentLinkInline(_LinkInlineMixin, _ItemParentLinkTabular):
+class ItemCategoryLinkInline(_LinkInlineMixin, _ItemCategoryLinkTabular):
     """The inline of the placements of an item, on the item page."""
 
-    model = ItemParentLinkModel
+    model = ItemCategoryLinkModel
     verbose_name = "Category"
     verbose_name_plural = "Categories"
     extra = 0
@@ -886,7 +886,7 @@ class CategoryItemLinkInline(_LinkInlineMixin, _CategoryItemLinkTabular):
     on the category page.
     """
 
-    model = ItemParentLinkModel
+    model = ItemCategoryLinkModel
     fk_name = "category"
     extra = 0
     verbose_name = "Item"
@@ -1307,7 +1307,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
             # category, would cost more.
             scope_ids = [parent_uuid, *(cat.category_id for cat in child_cats)]
             cat_links = svc.repository.list_category_parent_links(parent_category_ids=scope_ids)
-            item_links = svc.repository.list_item_parent_links(category_ids=scope_ids)
+            item_links = svc.repository.list_item_category_links(category_ids=scope_ids)
             not_empty = {lnk.parent_category_id for lnk in cat_links} | {lnk.category_id for lnk in item_links}
             cat_sort_map = {
                 lnk.category_id: lnk.sort_index for lnk in cat_links if lnk.parent_category_id == parent_uuid
@@ -1582,7 +1582,7 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
         ("created_at", "updated_at", "version"),
     )
     readonly_fields = (_LINKED_OBJECT_FIELD, "created_at", "updated_at", "version")
-    inlines = [ItemParentLinkInline, OutgoingRelationInline, IncomingRelationInline, ItemTagLinkInline]
+    inlines = [ItemCategoryLinkInline, OutgoingRelationInline, IncomingRelationInline, ItemTagLinkInline]
     formfield_overrides = _JSON_EDITOR_OVERRIDES
 
     def get_fields(self, request: HttpRequest, obj: ItemModel | None = None) -> _FieldGroups:

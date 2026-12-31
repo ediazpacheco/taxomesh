@@ -1,4 +1,4 @@
-"""The ``categories`` field of ``ItemCategoryAssignmentMixin``, on the admin page of a site's own model.
+"""The ``categories`` field of ``TaxomeshItemCategoriesMixin``, on the admin page of a site's own model.
 
 The pages are driven through Django's test client, with the URLs of ``_consumer_admin``: a group
 stands for a record of the site, and its primary key is the external id of an item. The item is
@@ -21,7 +21,7 @@ from django.urls import reverse  # noqa: E402
 
 from taxomesh import TaxomeshService  # noqa: E402
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
-from taxomesh.contrib.django.models import ItemParentLinkModel  # noqa: E402
+from taxomesh.contrib.django.models import ItemCategoryLinkModel  # noqa: E402
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.contrib.django._consumer_admin")]
 
@@ -55,7 +55,7 @@ def record() -> _Record:
 
 def _placements(record: _Record) -> set[str]:
     """The names of the categories that the stored placements of the record's item name."""
-    links = ItemParentLinkModel.objects.filter(item_id=record.item_id)
+    links = ItemCategoryLinkModel.objects.filter(item_id=record.item_id)
     return set(links.values_list("category__name", flat=True))
 
 

@@ -55,9 +55,9 @@ repository that lacks one, it raises `TypeError`, and the message names the miss
 |---|---|
 | Single-row lookups, `X \| None` | `find_category_by_id`, `find_category_by_slug`, `find_category_by_external_id`, `find_item_by_id`, `find_item_by_slug`, `find_item_by_external_id`, `find_tag_by_id` |
 | Keyed batch lookups, `Mapping` | `map_categories_by_id`, `map_categories_by_external_id`, `map_category_ids_by_external_id`, `map_items_by_id`, `map_items_by_external_id`, `map_item_ids_by_external_id`, `map_tags_by_id` |
-| Listings, `Sequence` | `list_categories`, `list_items`, `list_tags`, `list_category_parent_links`, `list_item_parent_links`, `list_item_tag_links`, `list_item_relation_links` |
-| Writes | `save_category`, `save_item`, `save_tag`, `save_category_parent_link`, `save_item_parent_link`, `save_item_relation_link`, `save_item_tag_link` |
-| Deletes, `bool` | `delete_category`, `delete_item`, `delete_tag`, `delete_category_parent_link`, `delete_item_parent_link`, `delete_item_relation_link`, `delete_item_tag_link` |
+| Listings, `Sequence` | `list_categories`, `list_items`, `list_tags`, `list_category_parent_links`, `list_item_category_links`, `list_item_tag_links`, `list_item_relation_links` |
+| Writes | `save_category`, `save_item`, `save_tag`, `save_category_parent_link`, `save_item_category_link`, `save_item_relation_link`, `save_item_tag_link` |
+| Deletes, `bool` | `delete_category`, `delete_item`, `delete_tag`, `delete_category_parent_link`, `delete_item_category_link`, `delete_item_relation_link`, `delete_item_tag_link` |
 | Transactions and introspection | `atomic()`, `in_transaction`, `describe()` |
 
 `map_item_ids_by_external_id` and `map_category_ids_by_external_id` return identifiers and build no row,
@@ -105,8 +105,8 @@ time, or lists and counts, and gives the same result.
 |---|---|---|
 | `list_items_page`, `list_categories_page` | A page of a listing whose order comes from storage | Django |
 | `list_item_ids_in_categories` | A page, or the count, of `items.list(category=…, recursive=True)` | Django |
-| `save_item_parent_links`, `save_category_parent_links` | The links that `reorder` and `move` store | Django, YAML, JSON |
-| `find_last_item_parent_link`, `find_last_category_parent_link` | A new link with no `sort_index` | Django |
+| `save_item_category_links`, `save_category_parent_links` | The links that `reorder` and `move` store | Django, YAML, JSON |
+| `find_last_item_category_link`, `find_last_category_parent_link` | A new link with no `sort_index` | Django |
 | `count_items`, `count_categories`, `count_tags` | `count` and `len()` | Django, YAML, JSON |
 | `list_categories_by_name` | The implicit root, when a service is built | Django |
 
@@ -148,10 +148,10 @@ costs.
 
 ### Store many links in one write
 
-A backend that can store many links in one write has `save_item_parent_links(links)`,
+A backend that can store many links in one write has `save_item_category_links(links)`,
 `save_category_parent_links(links)` or both:
 
-- A member stores each link as `save_item_parent_link` or `save_category_parent_link` does. Of two
+- A member stores each link as `save_item_category_link` or `save_category_parent_link` does. Of two
   links with the same two ends, it stores the last. It stores all the links or none.
 - The service calls a member from `reorder` and `move`, inside `atomic()`. Without the member, it
   stores the links of that kind one at a time, with the same result.
@@ -164,7 +164,7 @@ backend writes its file once for a batch.
 A new placement or parent link with no `sort_index` goes after the last one. A backend that can find
 that link in storage has one of these members, or both.
 
-`find_last_item_parent_link(category_id)` returns the placement of the category with the largest
+`find_last_item_category_link(category_id)` returns the placement of the category with the largest
 `sort_index`, any one of them on a tie, or `None` when there is none.
 `find_last_category_parent_link(parent_category_id)` does the same for the children of a parent. The
 service calls them inside `atomic()`, so they must see the writes of the block.

@@ -67,7 +67,7 @@ class Scene:
     def order(self) -> list[tuple[str, int]]:
         """Return the name and the sort index of each link of the parent, items first."""
         items, categories = self.svc.items.get_many, self.svc.categories.get_many
-        placements = self.repository.list_item_parent_links(category_ids=[self.parent.category_id])
+        placements = self.repository.list_item_category_links(category_ids=[self.parent.category_id])
         links = self.repository.list_category_parent_links(parent_category_ids=[self.parent.category_id])
         names = {key: row.name for key, row in items([lnk.item_id for lnk in placements]).items()}
         names |= {key: row.name for key, row in categories([lnk.category_id for lnk in links]).items()}
@@ -83,17 +83,17 @@ KEPT_CHILDREN = [(f"c{n}", n) for n in range(SIZE)]
 WRITES: dict[str, tuple[Callable[[Scene], object], str, list[tuple[str, int]]]] = {
     "items.reorder": (
         lambda s: s.svc.items.reorder(s.parent, s.items[::-1]),
-        "save_item_parent_links",
+        "save_item_category_links",
         [("i3", 0), ("i2", 1), ("i1", 2), ("i0", 3), *KEPT_CHILDREN],
     ),
     "items.reorder, an item given twice": (
         lambda s: s.svc.items.reorder(s.parent, [s.items[3], s.items[0], s.items[1], s.items[2], s.items[3]]),
-        "save_item_parent_links",
+        "save_item_category_links",
         [("i0", 1), ("i1", 2), ("i2", 3), ("i3", 4), *KEPT_CHILDREN],
     ),
     "items.move": (
         lambda s: s.svc.items.move(s.item, from_category=s.other, to_category=s.parent, before=s.items[1]),
-        "save_item_parent_links",
+        "save_item_category_links",
         [("i0", 0), ("moved", 1), ("i1", 2), ("i2", 3), ("i3", 4), *KEPT_CHILDREN],
     ),
     "categories.reorder": (
@@ -121,7 +121,7 @@ def test_the_links_go_in_one_batch_when_the_repository_takes_it(
     write: str, repository: TaxomeshRepositoryBase
 ) -> None:
     call, member, order = WRITES[write]
-    takes_batches = hasattr(repository, "save_item_parent_links")
+    takes_batches = hasattr(repository, "save_item_category_links")
     scene = Scene(LinkWriteRecorder(repository))
 
     call(scene)
@@ -164,13 +164,13 @@ def test_a_batch_that_fails_on_django_leaves_the_old_order(write: str) -> None:
     from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: PLC0415
 
     scene = Scene(LinkWriteRecorder(DjangoRepository()))
-    links = scene.repository.list_item_parent_links(), scene.repository.list_category_parent_links()
+    links = scene.repository.list_item_category_links(), scene.repository.list_category_parent_links()
     scene.repository.failure = TaxomeshRepositoryError("The batch failed")
 
     with pytest.raises(TaxomeshRepositoryError, match="The batch failed"):
         WRITES[write][0](scene)
 
-    assert (scene.repository.list_item_parent_links(), scene.repository.list_category_parent_links()) == links
+    assert (scene.repository.list_item_category_links(), scene.repository.list_category_parent_links()) == links
 
 
 # The file writes of each member: one for the links, and one for each link that a move deletes.
@@ -204,5 +204,5 @@ def test_a_file_backend_writes_its_file_once_for_the_links(
 
     assert len(writes) == FILE_WRITES[write]
     reopened = backend(tmp_path / "store")
-    assert reopened.list_item_parent_links() == scene.repository.list_item_parent_links()
+    assert reopened.list_item_category_links() == scene.repository.list_item_category_links()
     assert reopened.list_category_parent_links() == scene.repository.list_category_parent_links()

@@ -85,7 +85,7 @@ def test_a_recursive_count_builds_no_item() -> None:
     with rows_built() as built:
         assert svc.items.count(category=shelf.top, recursive=True) == 6
 
-    assert built["Item"] == built["ItemParentLink"] == 0
+    assert built["Item"] == built["ItemCategoryLink"] == 0
 
 
 def test_a_database_error_is_a_repository_error() -> None:

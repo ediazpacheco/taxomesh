@@ -18,7 +18,7 @@ import pytest
 
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
-from taxomesh.domain.models import ItemParentLink
+from taxomesh.domain.models import ItemCategoryLink
 from taxomesh.exceptions import TaxomeshCategoryNotFoundError
 
 
@@ -40,7 +40,7 @@ def _stored_links(service: TaxomeshService) -> tuple[set[tuple[UUID, UUID, int]]
     repository = service.repository
     return (
         {(lnk.category_id, lnk.parent_category_id, lnk.sort_index) for lnk in repository.list_category_parent_links()},
-        {(lnk.item_id, lnk.category_id, lnk.sort_index) for lnk in repository.list_item_parent_links()},
+        {(lnk.item_id, lnk.category_id, lnk.sort_index) for lnk in repository.list_item_category_links()},
     )
 
 
@@ -114,7 +114,9 @@ class TestTheRootIsNotARow:
         item = service.items.create("Thing")
         holder = service.categories.create("Holder")
         service.items.place_in(item.item_id, holder.category_id)
-        service.repository.save_item_parent_link(ItemParentLink(item_id=item.item_id, category_id=service._root_id))
+        service.repository.save_item_category_link(
+            ItemCategoryLink(item_id=item.item_id, category_id=service._root_id)
+        )
         service._cache.clear()
 
         rows = service.categories.list(item=item.item_id, enabled=None)

@@ -23,8 +23,8 @@ from taxomesh.contrib.django.admin import CategoryModelAdmin, ItemModelAdmin  # 
 from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
     CategoryParentLinkModel,
+    ItemCategoryLinkModel,
     ItemModel,
-    ItemParentLinkModel,
     ItemRelationLinkModel,
     ItemTagLinkModel,
     TagModel,
@@ -84,11 +84,11 @@ def test_item_model_str_with_slug_shows_icon_name_slug_and_uuid() -> None:
 
 
 @pytest.mark.django_db
-def test_item_parent_link_model_str_shows_item_and_category() -> None:
-    """ItemParentLinkModel.__str__ delegates to Item.__str__ and appends category name."""
+def test_item_category_link_model_str_shows_item_and_category() -> None:
+    """ItemCategoryLinkModel.__str__ delegates to Item.__str__ and appends category name."""
     cat = CategoryModel.objects.create(name="Music")
     item = ItemModel.objects.create(name="track-1", external_id="track-1")
-    link = ItemParentLinkModel.objects.create(item=item, category=cat)
+    link = ItemCategoryLinkModel.objects.create(item=item, category=cat)
     s = str(link)
     assert str(item.item_id) in s
     assert "track-1" in s
@@ -108,10 +108,10 @@ def test_category_parent_link_model_str_shows_the_category_under_its_parent_and_
     assert str(link) == f"{jazz} under {music} (sort_index: 2)"
 
 
-def test_item_parent_link_model_str_shows_the_item_in_its_category_and_its_sort_index() -> None:
+def test_item_category_link_model_str_shows_the_item_in_its_category_and_its_sort_index() -> None:
     music = CategoryModel.objects.create(name="Music")
     track = ItemModel.objects.create(name="Track")
-    link = ItemParentLinkModel.objects.create(item=track, category=music, sort_index=3)
+    link = ItemCategoryLinkModel.objects.create(item=track, category=music, sort_index=3)
     assert str(link) == f"{track} in {music} (sort_index: 3)"
 
 
@@ -770,13 +770,13 @@ class TestAdminFilters:
         assert "Vinyl Beta" not in no
 
     def test_taxomesh_category_list_filter_in_mixin(self) -> None:
-        """ItemCategoryAssignmentMixin includes TaxomeshCategoryListFilter in list_filter."""
+        """TaxomeshItemCategoriesMixin includes TaxomeshCategoryListFilter in list_filter."""
         from taxomesh.contrib.django.admin import (  # noqa: PLC0415
-            ItemCategoryAssignmentMixin,
             TaxomeshCategoryListFilter,
+            TaxomeshItemCategoriesMixin,
         )
 
-        assert TaxomeshCategoryListFilter in ItemCategoryAssignmentMixin.list_filter
+        assert TaxomeshCategoryListFilter in TaxomeshItemCategoriesMixin.list_filter
 
 
 # ---------------------------------------------------------------------------
@@ -792,10 +792,10 @@ class TestAutocompleteInlines:
 
         assert CategoryParentLinkInline.autocomplete_fields == ["parent_category"]
 
-    def test_item_parent_link_inline_uses_autocomplete(self) -> None:
-        from taxomesh.contrib.django.admin import ItemParentLinkInline  # noqa: PLC0415
+    def test_item_category_link_inline_uses_autocomplete(self) -> None:
+        from taxomesh.contrib.django.admin import ItemCategoryLinkInline  # noqa: PLC0415
 
-        assert ItemParentLinkInline.autocomplete_fields == ["category"]
+        assert ItemCategoryLinkInline.autocomplete_fields == ["category"]
 
     def test_item_tag_link_inline_uses_autocomplete(self) -> None:
         from taxomesh.contrib.django.admin import ItemTagLinkInline  # noqa: PLC0415
@@ -1213,8 +1213,8 @@ class TestCategoryItemLinkInline:
         cat_b = CategoryModel.objects.create(name="Cat B")
         item_a = ItemModel.objects.create(name="Item A")
         item_b = ItemModel.objects.create(name="Item B")
-        ItemParentLinkModel.objects.create(item=item_a, category=cat_a)
-        ItemParentLinkModel.objects.create(item=item_b, category=cat_b)
+        ItemCategoryLinkModel.objects.create(item=item_a, category=cat_a)
+        ItemCategoryLinkModel.objects.create(item=item_b, category=cat_b)
 
         site = AdminSite()
         inline = CategoryItemLinkInline(CategoryModel, site)
@@ -1242,20 +1242,20 @@ class TestCategoryItemLinkInline:
 
         cat = CategoryModel.objects.create(name="Cat Dup")
         item = ItemModel.objects.create(name="Item Dup")
-        ItemParentLinkModel.objects.create(item=item, category=cat)
+        ItemCategoryLinkModel.objects.create(item=item, category=cat)
 
         with pytest.raises(IntegrityError):
-            ItemParentLinkModel.objects.create(item=item, category=cat)
+            ItemCategoryLinkModel.objects.create(item=item, category=cat)
 
     def test_delete_model_preserves_item_record(self) -> None:
         """Removing a link deletes only the link; the ItemModel row must stay."""
         cat = CategoryModel.objects.create(name="Cat Del")
         item = ItemModel.objects.create(name="Item Del")
-        link = ItemParentLinkModel.objects.create(item=item, category=cat)
+        link = ItemCategoryLinkModel.objects.create(item=item, category=cat)
 
         # Call delete_model directly via the ORM path (bypassing service mock)
         # to confirm that the item row stays after the link is removed.
         link.delete()
 
         assert ItemModel.objects.filter(pk=item.pk).exists()
-        assert not ItemParentLinkModel.objects.filter(pk=link.pk).exists()
+        assert not ItemCategoryLinkModel.objects.filter(pk=link.pk).exists()

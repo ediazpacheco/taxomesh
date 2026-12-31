@@ -402,7 +402,7 @@ absence of logic in a handler, or the imports of `contrib/api`.
 - **A new link with no position reads one link at most, when the backend can find the last one.**
   `items.place_in` and `add_parent` read the stored link of the pair or, when there is none, the last
   one of the category. A write that puts a category at the top level reads the last one there. On a
-  backend without `find_last_item_parent_link` or `find_last_category_parent_link`, they read the
+  backend without `find_last_item_category_link` or `find_last_category_parent_link`, they read the
   links of the category.
   `tests/service/test_place_last.py` and `tests/contrib/django/test_django_category_writes.py` assert it.
 - **A count lists no row when the backend can count.** `count` and `len()` use `count_items`,

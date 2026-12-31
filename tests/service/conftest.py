@@ -27,7 +27,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -49,7 +49,7 @@ class InMemoryRepository:
         self._tags: dict[UUID, Tag] = {}
         self._links: list[ItemTagLink] = []
         self._category_parent_links: list[CategoryParentLink] = []
-        self._item_parent_links: list[ItemParentLink] = []
+        self._item_category_links: list[ItemCategoryLink] = []
         self._item_relation_links: list[ItemRelationLink] = []
 
     # --- Atomicity boundary ---
@@ -226,9 +226,9 @@ class InMemoryRepository:
             for lnk in self._category_parent_links
             if lnk.category_id in self._categories and lnk.parent_category_id in self._categories
         ]
-        self._item_parent_links = [
+        self._item_category_links = [
             lnk
-            for lnk in self._item_parent_links
+            for lnk in self._item_category_links
             if lnk.item_id in self._items and lnk.category_id in self._categories
         ]
         self._item_relation_links = [
@@ -239,27 +239,27 @@ class InMemoryRepository:
 
     # --- Item → Category placement ---
 
-    def save_item_parent_link(self, link: ItemParentLink) -> None:
+    def save_item_category_link(self, link: ItemCategoryLink) -> None:
         """Upsert item→category placement."""
-        for i, existing in enumerate(self._item_parent_links):
+        for i, existing in enumerate(self._item_category_links):
             if existing.item_id == link.item_id and existing.category_id == link.category_id:
-                self._item_parent_links[i] = link
+                self._item_category_links[i] = link
                 return
-        self._item_parent_links.append(link)
+        self._item_category_links.append(link)
 
-    def list_item_parent_links(
+    def list_item_category_links(
         self,
         *,
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
-    ) -> list[ItemParentLink]:
+    ) -> list[ItemCategoryLink]:
         """Return item→category placements in contract order, optionally filtered.
 
         The order is the port contract's: ``(category_id ASC, sort_index ASC,
         item_id ASC)``. An empty collection in either filter returns ``[]``;
         both filters together apply AND semantics.
         """
-        links: list[ItemParentLink] = self._item_parent_links
+        links: list[ItemCategoryLink] = self._item_category_links
         if item_ids is not None:
             wanted_items = set(item_ids)
             links = [lnk for lnk in links if lnk.item_id in wanted_items]
@@ -281,13 +281,13 @@ class InMemoryRepository:
         ]
         return len(self._category_parent_links) < before
 
-    def delete_item_parent_link(self, item_id: UUID, category_id: UUID) -> bool:
+    def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
         """Delete an item→category placement; return True if found."""
-        before = len(self._item_parent_links)
-        self._item_parent_links = [
-            lnk for lnk in self._item_parent_links if not (lnk.item_id == item_id and lnk.category_id == category_id)
+        before = len(self._item_category_links)
+        self._item_category_links = [
+            lnk for lnk in self._item_category_links if not (lnk.item_id == item_id and lnk.category_id == category_id)
         ]
-        return len(self._item_parent_links) < before
+        return len(self._item_category_links) < before
 
     # --- External-ID lookup ---
 

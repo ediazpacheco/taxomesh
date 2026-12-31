@@ -1,7 +1,7 @@
 """The port's category-parent link filters.
 
 ``list_category_parent_links`` filters by either end of the edge: ``category_ids`` and
-``parent_category_ids``, as ``list_item_parent_links`` takes ``item_ids`` and ``category_ids``.
+``parent_category_ids``, as ``list_item_category_links`` takes ``item_ids`` and ``category_ids``.
 
 What is worth pinning, and why:
 

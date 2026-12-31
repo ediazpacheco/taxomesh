@@ -25,7 +25,7 @@ from pydantic import ValidationError
 
 from taxomesh.adapters.repositories.json_repository import JsonRepository
 from taxomesh.application.service import TaxomeshService
-from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink
+from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemCategoryLink
 from taxomesh.exceptions import (
     TaxomeshDuplicateExternalIdError,
     TaxomeshRepositoryError,
@@ -49,12 +49,12 @@ class FailingRepository:
     or another ``TaxomeshError`` subclass), allowing a failure to occur *after* an earlier
     write has already been performed — exercising Django savepoint nesting.
 
-    The class forwards no batch write (``save_item_parent_links``, ``save_category_parent_links``),
+    The class forwards no batch write (``save_item_category_links``, ``save_category_parent_links``),
     so the service stores the links of a ``reorder`` or a ``move`` one at a time, and a failure can
     come after the first of them. ``tests/service/test_batch_link_writes.py`` has the batch that fails.
     """
 
-    _NOT_FORWARDED = frozenset({"save_item_parent_links", "save_category_parent_links"})
+    _NOT_FORWARDED = frozenset({"save_item_category_links", "save_category_parent_links"})
 
     def __init__(self, wrapped: TaxomeshRepositoryBase) -> None:
         self._wrapped = wrapped
@@ -104,7 +104,7 @@ class FailingRepository:
 # Helpers
 # ---------------------------------------------------------------------------
 
-Snapshot = tuple[list[Category], list[Item], list[CategoryParentLink], list[ItemParentLink]]
+Snapshot = tuple[list[Category], list[Item], list[CategoryParentLink], list[ItemCategoryLink]]
 
 
 def _snapshot(repo: TaxomeshRepositoryBase) -> Snapshot:
@@ -116,7 +116,7 @@ def _snapshot(repo: TaxomeshRepositoryBase) -> Snapshot:
         key=lambda link: (str(link.category_id), str(link.parent_category_id)),
     )
     ipl = sorted(
-        repo.list_item_parent_links(),
+        repo.list_item_category_links(),
         key=lambda link: (str(link.item_id), str(link.category_id)),
     )
     return cats, items, cpl, ipl
@@ -215,9 +215,9 @@ def test_items_move_rolls_back_on_write_failure(
     service.items.place_in(sib_2.item_id, cat_b.category_id, sort_index=1)
 
     before = _snapshot(failing.wrapped)
-    # Fail on the 2nd save_item_parent_link (after the delete + first re-index save).
+    # Fail on the 2nd save_item_category_link (after the delete + first re-index save).
     boom = TaxomeshRepositoryError("mid-loop boom")
-    failing.arm("save_item_parent_link", 2, boom)
+    failing.arm("save_item_category_link", 2, boom)
 
     with pytest.raises(TaxomeshRepositoryError) as exc_info:
         service.items.move(
@@ -277,7 +277,7 @@ def test_items_reorder_rolls_back_on_write_failure(
 
     before = _snapshot(failing.wrapped)
     boom = TaxomeshRepositoryError("reorder boom")
-    failing.arm("save_item_parent_link", 2, boom)
+    failing.arm("save_item_category_link", 2, boom)
 
     with pytest.raises(TaxomeshRepositoryError) as exc_info:
         service.items.reorder(

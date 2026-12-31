@@ -681,7 +681,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             # The links of one item come ordered by category_id. This STABLE sort by sort_index
             # gives the order that callers see: sort_index, then category_id. Without it, the
             # order of the ties would change, and no error would show it.
-            placements = sorted(self._repo.list_item_parent_links(item_ids=[item_id]), key=lambda lnk: lnk.sort_index)
+            placements = sorted(
+                self._repo.list_item_category_links(item_ids=[item_id]), key=lambda lnk: lnk.sort_index
+            )
             # Stored data can place an item in the implicit root, and that placement is not a
             # category that the caller placed it in. It is left out before the rows are read, so
             # it is not primed either.

@@ -34,7 +34,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -107,7 +107,7 @@ def _parent_link_key(link: CategoryParentLink) -> tuple[UUID, UUID]:
     return link.category_id, link.parent_category_id
 
 
-def _placement_key(link: ItemParentLink) -> tuple[UUID, UUID]:
+def _placement_key(link: ItemCategoryLink) -> tuple[UUID, UUID]:
     return link.item_id, link.category_id
 
 
@@ -175,7 +175,7 @@ class _Contents(NamedTuple):
     tags: dict[UUID, Tag]
     item_tag_links: list[ItemTagLink]
     category_parent_links: list[CategoryParentLink]
-    item_parent_links: list[ItemParentLink]
+    item_category_links: list[ItemCategoryLink]
     item_relation_links: list[ItemRelationLink]
 
 
@@ -224,7 +224,7 @@ class FileRepositoryBase(ABC):
         self._tags: dict[UUID, Tag] = {}
         self._item_tag_links: list[ItemTagLink] = []
         self._category_parent_links: list[CategoryParentLink] = []
-        self._item_parent_links: list[ItemParentLink] = []
+        self._item_category_links: list[ItemCategoryLink] = []
         self._item_relation_links: list[ItemRelationLink] = []
 
         status = self._stat()
@@ -315,8 +315,8 @@ class FileRepositoryBase(ABC):
                 category_parent_links=[
                     CategoryParentLink.model_validate(lnk) for lnk in document.get("category_parent_links", [])
                 ],
-                item_parent_links=[
-                    ItemParentLink.model_validate(lnk) for lnk in document.get("item_parent_links", [])
+                item_category_links=[
+                    ItemCategoryLink.model_validate(lnk) for lnk in document.get("item_parent_links", [])
                 ],
                 item_relation_links=[
                     ItemRelationLink.model_validate(lnk) for lnk in document.get("item_relation_links", [])
@@ -339,7 +339,7 @@ class FileRepositoryBase(ABC):
             tags=dict(self._tags),
             item_tag_links=list(self._item_tag_links),
             category_parent_links=list(self._category_parent_links),
-            item_parent_links=list(self._item_parent_links),
+            item_category_links=list(self._item_category_links),
             item_relation_links=list(self._item_relation_links),
         )
 
@@ -353,11 +353,11 @@ class FileRepositoryBase(ABC):
         self._categories, self._items, self._tags = contents.categories, contents.items, contents.tags
         self._item_tag_links = contents.item_tag_links
         self._category_parent_links = contents.category_parent_links
-        self._item_parent_links = contents.item_parent_links
+        self._item_category_links = contents.item_category_links
         self._item_relation_links = contents.item_relation_links
         self._drop_dangling_links()
-        self._category_parent_links, self._item_parent_links = normalise_root_links(
-            self._categories, self._category_parent_links, self._item_parent_links
+        self._category_parent_links, self._item_category_links = normalise_root_links(
+            self._categories, self._category_parent_links, self._item_category_links
         )
 
     def _stat(self) -> os.stat_result | None:
@@ -424,9 +424,9 @@ class FileRepositoryBase(ABC):
             for lnk in self._category_parent_links
             if lnk.category_id in self._categories and lnk.parent_category_id in self._categories
         ]
-        self._item_parent_links = [
+        self._item_category_links = [
             lnk
-            for lnk in self._item_parent_links
+            for lnk in self._item_category_links
             if lnk.item_id in self._items and lnk.category_id in self._categories
         ]
         self._item_relation_links = [
@@ -443,7 +443,7 @@ class FileRepositoryBase(ABC):
             "tags": {str(k): v.model_dump(mode="json") for k, v in self._tags.items()},
             "item_tag_links": [lnk.model_dump(mode="json") for lnk in self._item_tag_links],
             "category_parent_links": [lnk.model_dump(mode="json") for lnk in self._category_parent_links],
-            "item_parent_links": [lnk.model_dump(mode="json") for lnk in self._item_parent_links],
+            "item_parent_links": [lnk.model_dump(mode="json") for lnk in self._item_category_links],
             "item_relation_links": [lnk.model_dump(mode="json") for lnk in self._item_relation_links],
         }
 
@@ -524,8 +524,8 @@ class FileRepositoryBase(ABC):
         if stored.name == ROOT_CATEGORY_NAME:
             # A load of the file that this write makes links each category with no parent to the root.
             # Memory gets the same links, in the same write.
-            self._category_parent_links, self._item_parent_links = normalise_root_links(
-                self._categories, self._category_parent_links, self._item_parent_links
+            self._category_parent_links, self._item_category_links = normalise_root_links(
+                self._categories, self._category_parent_links, self._item_category_links
             )
         self._flush()
         return stored
@@ -894,7 +894,7 @@ class FileRepositoryBase(ABC):
     # ------------------------------------------------------------------
 
     @_writing
-    def save_item_parent_link(self, link: ItemParentLink) -> None:
+    def save_item_category_link(self, link: ItemCategoryLink) -> None:
         """Store a placement: insert it, or update the stored one.
 
         When a placement with the same ``(item_id, category_id)`` is stored, the given placement
@@ -907,12 +907,12 @@ class FileRepositoryBase(ABC):
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        _upsert(self._item_parent_links, link, _placement_key)
+        _upsert(self._item_category_links, link, _placement_key)
         self._flush()
 
     @_writing
-    def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
-        """Store each placement as ``save_item_parent_link`` does, and write the file once.
+    def save_item_category_links(self, links: Collection[ItemCategoryLink]) -> None:
+        """Store each placement as ``save_item_category_link`` does, and write the file once.
 
         Args:
             links: The placements to store. When it is empty, the repository writes nothing. Of two with
@@ -923,16 +923,16 @@ class FileRepositoryBase(ABC):
                 it, or the file cannot be written. The repository writes nothing.
         """
         if links:
-            _upsert_all(self._item_parent_links, links, _placement_key)
+            _upsert_all(self._item_category_links, links, _placement_key)
             self._flush()
 
     @_reading
-    def list_item_parent_links(
+    def list_item_category_links(
         self,
         *,
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
-    ) -> list[ItemParentLink]:
+    ) -> list[ItemCategoryLink]:
         """Return the stored placements, filtered by either end when a filter is given.
 
         Args:
@@ -944,7 +944,7 @@ class FileRepositoryBase(ABC):
         Returns:
             The matching placements, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
         """
-        links: list[ItemParentLink] = self._item_parent_links
+        links: list[ItemCategoryLink] = self._item_category_links
         if item_ids is not None:
             wanted_items = set(item_ids)
             links = [lnk for lnk in links if lnk.item_id in wanted_items]
@@ -977,7 +977,7 @@ class FileRepositoryBase(ABC):
         return True
 
     @_writing
-    def delete_item_parent_link(self, item_id: UUID, category_id: UUID) -> bool:
+    def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
         """Delete the placement of this item in this category.
 
         Args:
@@ -991,7 +991,7 @@ class FileRepositoryBase(ABC):
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        if not _discard(self._item_parent_links, _placement_key, (item_id, category_id)):
+        if not _discard(self._item_category_links, _placement_key, (item_id, category_id)):
             return False
         self._flush()
         return True
@@ -1295,7 +1295,7 @@ class FileRepositoryBase(ABC):
         """
         item_ids = set(self._items)
         if category_id is not None:
-            item_ids &= {lnk.item_id for lnk in self._item_parent_links if lnk.category_id == category_id}
+            item_ids &= {lnk.item_id for lnk in self._item_category_links if lnk.category_id == category_id}
         if tag_id is not None:
             item_ids &= {lnk.item_id for lnk in self._item_tag_links if lnk.tag_id == tag_id}
         return sum(enabled is None or self._items[item_id].enabled == enabled for item_id in item_ids)
@@ -1326,7 +1326,7 @@ class FileRepositoryBase(ABC):
                 lnk.category_id for lnk in self._category_parent_links if lnk.parent_category_id == parent_category_id
             }
         elif item_id is not None:
-            category_ids &= {lnk.category_id for lnk in self._item_parent_links if lnk.item_id == item_id}
+            category_ids &= {lnk.category_id for lnk in self._item_category_links if lnk.item_id == item_id}
         # The implicit root is the category with the reserved name that holds no parent link.
         named_as_root = {cid for cid in category_ids if self._categories[cid].name == ROOT_CATEGORY_NAME}
         if named_as_root:

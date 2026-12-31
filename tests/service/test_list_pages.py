@@ -414,7 +414,7 @@ PAGE_READS: tuple[str, ...] = ("list_items_page", "list_categories_page")
 FULL_LISTING_READS: tuple[str, ...] = (
     "list_items",
     "list_categories",
-    "list_item_parent_links",
+    "list_item_category_links",
     "list_category_parent_links",
     "list_item_tag_links",
     "map_items_by_id",

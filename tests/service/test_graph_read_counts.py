@@ -38,7 +38,7 @@ GRAPH_READS = 4
 GRAPH_CALLS = [
     "list_categories",
     "list_category_parent_links",
-    "list_item_parent_links",
+    "list_item_category_links",
     "list_items",
 ]
 
@@ -74,7 +74,7 @@ ROOTED_GRAPH_CALLS = [
     "find_category_by_id",
     "list_categories",
     "list_category_parent_links",
-    "list_item_parent_links",
+    "list_item_category_links",
     "list_items",
 ]
 
@@ -151,7 +151,7 @@ class TestWholeGraphReadCounts:
         counting_service.service.graph()
 
         item_reads = counting_service.reads.count_of("list_items") + counting_service.reads.count_of(
-            "list_item_parent_links"
+            "list_item_category_links"
         )
         assert item_reads == ITEM_READS
 
@@ -205,7 +205,7 @@ class TestStructureOnlyGraphReadCounts:
         counting_service.service.graph(include_items=False)
 
         assert counting_service.reads.count_of("list_items") == 0
-        assert counting_service.reads.count_of("list_item_parent_links") == 0
+        assert counting_service.reads.count_of("list_item_category_links") == 0
 
     def test_cost_does_not_grow_with_the_tree(self, counting_service: CountedService) -> None:
         """A bigger, deeper tree costs the same two reads."""

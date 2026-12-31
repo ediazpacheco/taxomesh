@@ -92,7 +92,7 @@ class TestOrderingIndexesPresent:
         """taxomesh_catlink_par_sort_idx must be present on taxomesh_category_parent_link."""
         assert "taxomesh_catlink_par_sort_idx" in _index_names("taxomesh_category_parent_link")
 
-    def test_item_parent_link_composite_index_exists(self) -> None:
+    def test_item_category_link_composite_index_exists(self) -> None:
         """taxomesh_itemlink_cat_sort_idx must be present on taxomesh_item_parent_link."""
         assert "taxomesh_itemlink_cat_sort_idx" in _index_names("taxomesh_item_parent_link")
 

@@ -4,14 +4,14 @@ from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
-from taxomesh.domain.models import Category, CategoryParentLink, ItemParentLink
+from taxomesh.domain.models import Category, CategoryParentLink, ItemCategoryLink
 
 
 def normalise_root_links(
     categories: Mapping[UUID, Category],
     category_links: Sequence[CategoryParentLink],
-    item_links: Sequence[ItemParentLink],
-) -> tuple[list[CategoryParentLink], list[ItemParentLink]]:
+    item_links: Sequence[ItemCategoryLink],
+) -> tuple[list[CategoryParentLink], list[ItemCategoryLink]]:
     """Return a store's links with the top-level invariant restored.
 
     A category holds a link to the implicit root exactly when it holds no other parent link, and no

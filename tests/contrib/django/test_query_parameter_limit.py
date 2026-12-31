@@ -85,9 +85,9 @@ READS: dict[str, Read] = {
     "list_category_parent_links by both": lambda r, s: r.list_category_parent_links(
         category_ids=s.categories, parent_category_ids=[*s.categories, *s.missing]
     ),
-    "list_item_parent_links by item": lambda r, s: r.list_item_parent_links(item_ids=s.items),
-    "list_item_parent_links by category": lambda r, s: r.list_item_parent_links(category_ids=s.categories),
-    "list_item_parent_links by both": lambda r, s: r.list_item_parent_links(
+    "list_item_category_links by item": lambda r, s: r.list_item_category_links(item_ids=s.items),
+    "list_item_category_links by category": lambda r, s: r.list_item_category_links(category_ids=s.categories),
+    "list_item_category_links by both": lambda r, s: r.list_item_category_links(
         item_ids=s.items, category_ids=s.categories
     ),
     "list_item_relation_links outgoing": lambda r, s: r.list_item_relation_links(s.items),
@@ -148,7 +148,7 @@ def test_a_category_that_holds_more_items_than_the_limit_lists_them_all_in_order
 @pytest.mark.parametrize(
     "read",
     [
-        lambda r, s: r.list_item_parent_links(item_ids=[s.items[0]] * (LIMIT + 1)),
+        lambda r, s: r.list_item_category_links(item_ids=[s.items[0]] * (LIMIT + 1)),
         lambda r, s: r.list_category_parent_links(category_ids=[s.categories[1]] * (LIMIT + 1)),
         lambda r, s: r.list_item_tag_links(item_ids=[s.items[0]] * (LIMIT + 1)),
     ],

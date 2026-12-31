@@ -20,14 +20,14 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
 )
 from taxomesh.ports.repository import TaxomeshRepositoryBase
 
-type Link = CategoryParentLink | ItemParentLink | ItemTagLink | ItemRelationLink
+type Link = CategoryParentLink | ItemCategoryLink | ItemTagLink | ItemRelationLink
 
 
 @dataclass(frozen=True)
@@ -90,7 +90,7 @@ def _links_naming(repository: TaxomeshRepositoryBase, row_id: UUID) -> list[Link
             for lnk in repository.list_category_parent_links()
             if row_id in (lnk.category_id, lnk.parent_category_id)
         ),
-        *(lnk for lnk in repository.list_item_parent_links() if row_id in (lnk.item_id, lnk.category_id)),
+        *(lnk for lnk in repository.list_item_category_links() if row_id in (lnk.item_id, lnk.category_id)),
         *(lnk for lnk in repository.list_item_tag_links() if row_id in (lnk.item_id, lnk.tag_id)),
         *repository.list_item_relation_links([row_id], direction="both"),
     ]
@@ -214,8 +214,8 @@ def test_links_naming_a_row_not_stored_are_dropped_on_load_and_on_the_next_save(
     repository.save_category_parent_link(
         CategoryParentLink(category_id=scene.bottom.category_id, parent_category_id=gone[1])
     )
-    repository.save_item_parent_link(ItemParentLink(item_id=gone[2], category_id=scene.middle.category_id))
-    repository.save_item_parent_link(ItemParentLink(item_id=scene.other.item_id, category_id=gone[3]))
+    repository.save_item_category_link(ItemCategoryLink(item_id=gone[2], category_id=scene.middle.category_id))
+    repository.save_item_category_link(ItemCategoryLink(item_id=scene.other.item_id, category_id=gone[3]))
     repository.save_item_tag_link(ItemTagLink(item_id=gone[4], tag_id=scene.tango.tag_id))
     repository.save_item_tag_link(ItemTagLink(item_id=scene.other.item_id, tag_id=gone[5]))
     repository.save_item_relation_link(

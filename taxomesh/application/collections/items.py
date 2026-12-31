@@ -39,7 +39,7 @@ from taxomesh.application.search import (
 )
 from taxomesh.domain.constants import DEFAULT_ITEM_EXTERNAL_ID
 from taxomesh.domain.dag import collect_subtree
-from taxomesh.domain.models import Item, ItemParentLink, ItemRelationLink, ItemTagLink
+from taxomesh.domain.models import Item, ItemCategoryLink, ItemRelationLink, ItemTagLink
 from taxomesh.domain.refs import CategoryRef, ItemRef, TagRef, category_id_of, item_id_of, tag_id_of
 from taxomesh.domain.related import RelatedItems
 from taxomesh.domain.types import (
@@ -593,7 +593,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             ordered_ids = self._ordered_subtree_item_ids(category_id)
         else:
             links = sorted(
-                self._repo.list_item_parent_links(category_ids=[category_id]), key=lambda lnk: lnk.sort_index
+                self._repo.list_item_category_links(category_ids=[category_id]), key=lambda lnk: lnk.sort_index
             )
             ordered_ids = [lnk.item_id for lnk in links]
         if tag_id is not None:
@@ -712,8 +712,8 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             The item identifiers, in listing order.
         """
         subtree = self._subtree(category_id)
-        placements: dict[UUID, list[ItemParentLink]] = {}
-        for placement in self._repo.list_item_parent_links(category_ids=subtree):
+        placements: dict[UUID, list[ItemCategoryLink]] = {}
+        for placement in self._repo.list_item_category_links(category_ids=subtree):
             placements.setdefault(placement.category_id, []).append(placement)
         # ``dict.fromkeys`` keeps the insertion order, so each item keeps its first placement.
         return list(
@@ -887,7 +887,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             stored = self._repo.save_item(row, expected_version=expected_version)
         return stored
 
-    def place_in(self, item: ItemRef, category: CategoryRef, *, sort_index: int | None = None) -> ItemParentLink:
+    def place_in(self, item: ItemRef, category: CategoryRef, *, sort_index: int | None = None) -> ItemCategoryLink:
         """Place an item in a category. An item can be placed in several categories.
 
         The method is idempotent. A call that places an item in a category where it is already
@@ -895,7 +895,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         placement.
 
         With no ``sort_index``, a repository that has the optional member
-        ``find_last_item_parent_link``, such as ``DjangoRepository``, finds the last placement in
+        ``find_last_item_category_link``, such as ``DjangoRepository``, finds the last placement in
         storage. On any other repository, the method reads the category's placements to find the last
         one, so its cost grows with the number of items in the category. There, to load many items
         into one category, pass their positions.
@@ -907,7 +907,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 puts a new placement after the last item, and leaves a stored one where it is.
 
         Returns:
-            The stored ``ItemParentLink``.
+            The stored ``ItemCategoryLink``.
 
         Raises:
             TaxomeshItemNotFoundError: If the item is not stored.
@@ -921,7 +921,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         item_id = item_id_of(item)
         category_id = category_id_of(category)
         with _as_validation_error():
-            link = ItemParentLink(
+            link = ItemCategoryLink(
                 item_id=item_id, category_id=category_id, sort_index=0 if sort_index is None else sort_index
             )
         with self._atomic():
@@ -932,21 +932,21 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                     self._placements_to_follow(item_id, category_id), stored=lambda lnk: lnk.item_id == item_id
                 )
                 link = link.model_copy(update={"sort_index": position})
-            self._repo.save_item_parent_link(link)
+            self._repo.save_item_category_link(link)
         return link
 
-    def _placements_to_follow(self, item_id: UUID, category_id: UUID, /) -> Sequence[ItemParentLink]:
+    def _placements_to_follow(self, item_id: UUID, category_id: UUID, /) -> Sequence[ItemCategoryLink]:
         """Return the placements of a category that decide where an item goes when it is given no position.
 
         They are the item's own placement there or, when it has none, the last one. On a repository
         that does not find the last placement in storage, they are all the placements of the category.
         """
-        if not self._optional.find_last_item_parent_link:
-            return self._repo.list_item_parent_links(category_ids=[category_id])
-        own = self._repo.list_item_parent_links(item_ids=[item_id], category_ids=[category_id])
+        if not self._optional.find_last_item_category_link:
+            return self._repo.list_item_category_links(category_ids=[category_id])
+        own = self._repo.list_item_category_links(item_ids=[item_id], category_ids=[category_id])
         if own:
             return own
-        last = self._optional.repository.find_last_item_parent_link(category_id)
+        last = self._optional.repository.find_last_item_category_link(category_id)
         return () if last is None else (last,)
 
     def remove_from(self, item: ItemRef, category: CategoryRef) -> None:
@@ -969,7 +969,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         with self._atomic():
             self._require_stored(item_id)
             self._service.categories._require_stored(category_id)
-            self._repo.delete_item_parent_link(item_id, category_id)
+            self._repo.delete_item_category_link(item_id, category_id)
 
     def move(
         self,
@@ -978,7 +978,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         from_category: CategoryRef,
         to_category: CategoryRef,
         before: ItemRef | None = None,
-    ) -> ItemParentLink:
+    ) -> ItemCategoryLink:
         """Move an item from one category to another.
 
         The caller gives each item and category as itself or as its identifier. Every check comes
@@ -992,7 +992,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
                 item that moves. When it is ``None``, the item goes last.
 
         Returns:
-            The ``ItemParentLink`` in the new category.
+            The ``ItemCategoryLink`` in the new category.
 
         Raises:
             TaxomeshItemNotFoundError: If the item, or a given ``before``, is not stored.
@@ -1015,7 +1015,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             existing_siblings = sorted(
                 [
                     lnk
-                    for lnk in self._repo.list_item_parent_links(category_ids=[to_category_id])
+                    for lnk in self._repo.list_item_category_links(category_ids=[to_category_id])
                     if lnk.item_id != item_id
                 ],
                 key=lambda lnk: lnk.sort_index,
@@ -1026,29 +1026,29 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             else:
                 insert_pos = self._position_before(before_id, item_id, to_category_id, existing_siblings)
 
-            new_link = ItemParentLink(item_id=item_id, category_id=to_category_id, sort_index=insert_pos)
+            new_link = ItemCategoryLink(item_id=item_id, category_id=to_category_id, sort_index=insert_pos)
             existing_siblings.insert(insert_pos, new_link)
 
-            self._repo.delete_item_parent_link(item_id, from_category_id)
+            self._repo.delete_item_category_link(item_id, from_category_id)
             self._save_placements(
                 [lnk.model_copy(update={"sort_index": i}) for i, lnk in enumerate(existing_siblings)]
             )
 
         return new_link
 
-    def _save_placements(self, links: Sequence[ItemParentLink]) -> None:
+    def _save_placements(self, links: Sequence[ItemCategoryLink]) -> None:
         """Store these placements: in one write when the repository takes a batch, one at a time otherwise.
 
         The caller calls it inside its block. With no link, the method does not call the repository.
         """
-        if not self._optional.save_item_parent_links:
+        if not self._optional.save_item_category_links:
             for link in links:
-                self._repo.save_item_parent_link(link)
+                self._repo.save_item_category_link(link)
         elif links:
-            self._optional.repository.save_item_parent_links(links)
+            self._optional.repository.save_item_category_links(links)
 
     def _position_before(
-        self, before_id: UUID, item_id: UUID, category_id: UUID, siblings: Sequence[ItemParentLink]
+        self, before_id: UUID, item_id: UUID, category_id: UUID, siblings: Sequence[ItemCategoryLink]
     ) -> int:
         """Return the position of ``before`` among the placements of the category that an item joins.
 
@@ -1099,7 +1099,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         item_ids = [item_id_of(item) for item in items]
         with self._atomic():
             self._service.categories._require_stored(category_id)
-            stored = self._repo.list_item_parent_links(item_ids=set(item_ids), category_ids=[category_id])
+            stored = self._repo.list_item_category_links(item_ids=set(item_ids), category_ids=[category_id])
             existing = {lnk.item_id: lnk for lnk in stored}
             for uid in item_ids:
                 if uid not in existing:

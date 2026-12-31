@@ -21,8 +21,8 @@ from taxomesh.application.service import TaxomeshService  # noqa: E402
 from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
     CategoryParentLinkModel,
+    ItemCategoryLinkModel,
     ItemModel,
-    ItemParentLinkModel,
     ItemRelationLinkModel,
     ItemTagLinkModel,
     TagModel,
@@ -64,7 +64,7 @@ def _link_rows_naming(row_id: UUID) -> int:
     """Count the rows of the four link tables with this identifier at either end."""
     return (
         CategoryParentLinkModel.objects.filter(Q(category_id=row_id) | Q(parent_category_id=row_id)).count()
-        + ItemParentLinkModel.objects.filter(Q(item_id=row_id) | Q(category_id=row_id)).count()
+        + ItemCategoryLinkModel.objects.filter(Q(item_id=row_id) | Q(category_id=row_id)).count()
         + ItemTagLinkModel.objects.filter(Q(item_id=row_id) | Q(tag_id=row_id)).count()
         + ItemRelationLinkModel.objects.filter(Q(source_item_id=row_id) | Q(target_item_id=row_id)).count()
     )

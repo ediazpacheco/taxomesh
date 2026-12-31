@@ -94,7 +94,7 @@ class TestALinkWriteNamingADeletedRow:
         other.items.delete(item)
         with pytest.raises(TaxomeshItemNotFoundError):
             service.items.place_in(item, category)
-        assert not service.repository.list_item_parent_links(item_ids=[item.item_id])
+        assert not service.repository.list_item_category_links(item_ids=[item.item_id])
 
     def test_place_in_a_deleted_category(self, service: TaxomeshService, other: TaxomeshService) -> None:
         item = service.items.create("Percanta")
@@ -103,7 +103,7 @@ class TestALinkWriteNamingADeletedRow:
         other.categories.delete(category)
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.items.place_in(item, category)
-        assert not service.repository.list_item_parent_links(category_ids=[category.category_id])
+        assert not service.repository.list_item_category_links(category_ids=[category.category_id])
 
     def test_relate_to_a_deleted_item(self, service: TaxomeshService, other: TaxomeshService) -> None:
         source = service.items.create("Percanta")
@@ -123,7 +123,7 @@ class TestALinkWriteNamingADeletedRow:
         other.items.delete(item)
         with pytest.raises(TaxomeshItemNotFoundError):
             service.items.move(item, from_category=leaving, to_category=joining)
-        assert not service.repository.list_item_parent_links(item_ids=[item.item_id])
+        assert not service.repository.list_item_category_links(item_ids=[item.item_id])
 
     def test_items_move_into_a_deleted_category(self, service: TaxomeshService, other: TaxomeshService) -> None:
         item = service.items.create("Percanta")
@@ -134,7 +134,7 @@ class TestALinkWriteNamingADeletedRow:
         other.categories.delete(joining)
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.items.move(item, from_category=leaving, to_category=joining)
-        links = service.repository.list_item_parent_links(item_ids=[item.item_id])
+        links = service.repository.list_item_category_links(item_ids=[item.item_id])
         assert [link.category_id for link in links] == [leaving.category_id]
 
     def test_categories_move_under_a_deleted_parent(self, service: TaxomeshService, other: TaxomeshService) -> None:

@@ -60,8 +60,8 @@ svc.items.get_many_related(items: ItemRef | Collection[ItemRef], /, *, relation_
 svc.items.list(*, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Item]
 svc.items.list_related(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Sequence[Item]
 svc.items.list_relation_links(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> Sequence[ItemRelationLink]
-svc.items.move(item: ItemRef, *, from_category: CategoryRef, to_category: CategoryRef, before: ItemRef | None = None) -> ItemParentLink
-svc.items.place_in(item: ItemRef, category: CategoryRef, *, sort_index: int | None = None) -> ItemParentLink
+svc.items.move(item: ItemRef, *, from_category: CategoryRef, to_category: CategoryRef, before: ItemRef | None = None) -> ItemCategoryLink
+svc.items.place_in(item: ItemRef, category: CategoryRef, *, sort_index: int | None = None) -> ItemCategoryLink
 svc.items.relate(source: ItemRef, target: ItemRef, relation_type: str, *, sort_index: int | None = None, metadata: dict[str, Any] | None = None) -> ItemRelationLink
 svc.items.remove_from(item: ItemRef, category: CategoryRef) -> None
 svc.items.reorder(category: CategoryRef, items: Sequence[ItemRef]) -> None
@@ -96,7 +96,7 @@ Category(category_id: UUID, name: str, description: str, enabled: bool, external
 Item(item_id: UUID, name: str, external_id: str | None, slug: str, enabled: bool, metadata: dict[str, Any], created_at: datetime, updated_at: datetime, version: int)
 Tag(tag_id: UUID, name: str, metadata: dict[str, Any])
 CategoryParentLink(category_id: UUID, parent_category_id: UUID, sort_index: int)
-ItemParentLink(item_id: UUID, category_id: UUID, sort_index: int)
+ItemCategoryLink(item_id: UUID, category_id: UUID, sort_index: int)
 ItemRelationLink(source_item_id: UUID, target_item_id: UUID, relation_type: str, sort_index: int, metadata: dict[str, Any])
 ItemTagLink(tag_id: UUID, item_id: UUID)
 TaxomeshInfo(version: str, config_name: str | None, item_search_corpus_size: int | None, category_search_corpus_size: int | None, repository: RepositoryInfo)
@@ -114,7 +114,7 @@ atomic() -> AbstractContextManager[None]
 delete_category(category_id: UUID) -> bool
 delete_category_parent_link(category_id: UUID, parent_category_id: UUID) -> bool
 delete_item(item_id: UUID) -> bool
-delete_item_parent_link(item_id: UUID, category_id: UUID) -> bool
+delete_item_category_link(item_id: UUID, category_id: UUID) -> bool
 delete_item_relation_link(source_item_id: UUID, target_item_id: UUID, relation_type: str) -> bool
 delete_item_tag_link(item_id: UUID, tag_id: UUID) -> bool
 delete_tag(tag_id: UUID) -> bool
@@ -129,7 +129,7 @@ find_tag_by_id(tag_id: UUID) -> Tag | None
 in_transaction: property -> bool
 list_categories(*, enabled: bool | None = True) -> Sequence[Category]
 list_category_parent_links(*, category_ids: Collection[UUID] | None = None, parent_category_ids: Collection[UUID] | None = None) -> Sequence[CategoryParentLink]
-list_item_parent_links(*, item_ids: Collection[UUID] | None = None, category_ids: Collection[UUID] | None = None) -> Sequence[ItemParentLink]
+list_item_category_links(*, item_ids: Collection[UUID] | None = None, category_ids: Collection[UUID] | None = None) -> Sequence[ItemCategoryLink]
 list_item_relation_links(item_ids: Collection[UUID], *, relation_types: Collection[str] | None = None, direction: Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> Sequence[ItemRelationLink]
 list_item_tag_links(*, item_ids: Collection[UUID] | None = None, tag_ids: Collection[UUID] | None = None) -> Sequence[ItemTagLink]
 list_items(*, enabled: bool | None = True) -> Sequence[Item]
@@ -144,7 +144,7 @@ map_tags_by_id(tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]
 save_category(category: Category, *, expected_version: int | None = None) -> Category
 save_category_parent_link(link: CategoryParentLink) -> None
 save_item(item: Item, *, expected_version: int | None = None) -> Item
-save_item_parent_link(link: ItemParentLink) -> None
+save_item_category_link(link: ItemCategoryLink) -> None
 save_item_relation_link(link: ItemRelationLink) -> None
 save_item_tag_link(link: ItemTagLink) -> None
 save_tag(tag: Tag) -> None
@@ -153,13 +153,13 @@ count_categories(*, parent_category_id: UUID | None = None, item_id: UUID | None
 count_items(*, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True) -> int
 count_tags() -> int
 find_last_category_parent_link(parent_category_id: UUID) -> CategoryParentLink | None
-find_last_item_parent_link(category_id: UUID) -> ItemParentLink | None
+find_last_item_category_link(category_id: UUID) -> ItemCategoryLink | None
 list_categories_by_name(name: str) -> Sequence[Category]
 list_categories_page(*, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Category]
 list_item_ids_in_categories(category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]
 list_items_page(*, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Item]
 save_category_parent_links(links: Collection[CategoryParentLink]) -> None
-save_item_parent_links(links: Collection[ItemParentLink]) -> None
+save_item_category_links(links: Collection[ItemCategoryLink]) -> None
 <!-- END GENERATED -->
 
 ## Docs

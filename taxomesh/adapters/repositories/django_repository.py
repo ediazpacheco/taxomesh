@@ -31,7 +31,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     ModelBase,
@@ -151,7 +151,7 @@ _CATEGORIES: Final = _RowReader(Category, TypeAdapter(list[Category]))
 _ITEMS: Final = _RowReader(Item, TypeAdapter(list[Item]))
 _TAGS: Final = _RowReader(Tag, TypeAdapter(list[Tag]))
 _PARENT_LINKS: Final = _RowReader(CategoryParentLink, TypeAdapter(list[CategoryParentLink]))
-_PLACEMENTS: Final = _RowReader(ItemParentLink, TypeAdapter(list[ItemParentLink]))
+_PLACEMENTS: Final = _RowReader(ItemCategoryLink, TypeAdapter(list[ItemCategoryLink]))
 _RELATIONS: Final = _RowReader(ItemRelationLink, TypeAdapter(list[ItemRelationLink]))
 
 
@@ -219,8 +219,8 @@ class DjangoRepository:
             from taxomesh.contrib.django.models import (  # noqa: PLC0415
                 CategoryModel,
                 CategoryParentLinkModel,
+                ItemCategoryLinkModel,
                 ItemModel,
-                ItemParentLinkModel,
                 ItemRelationLinkModel,
                 ItemTagLinkModel,
                 TagModel,
@@ -243,7 +243,7 @@ class DjangoRepository:
         self._items = ItemModel.objects.db_manager(using)
         self._tags = TagModel.objects.db_manager(using)
         self._parent_links = CategoryParentLinkModel.objects.db_manager(using)
-        self._placements = ItemParentLinkModel.objects.db_manager(using)
+        self._placements = ItemCategoryLinkModel.objects.db_manager(using)
         self._tag_links = ItemTagLinkModel.objects.db_manager(using)
         self._relations = ItemRelationLinkModel.objects.db_manager(using)
 
@@ -338,7 +338,7 @@ class DjangoRepository:
         self,
         objects: "Manager[M]",
         ends: tuple[str, str],
-        links: Collection[CategoryParentLink] | Collection[ItemParentLink],
+        links: Collection[CategoryParentLink] | Collection[ItemCategoryLink],
     ) -> None:
         """Insert each link, or update the ``sort_index`` of the stored link with the same two ``ends``.
 
@@ -877,7 +877,7 @@ class DjangoRepository:
     # Item parent links
     # ------------------------------------------------------------------
 
-    def save_item_parent_link(self, link: ItemParentLink) -> None:
+    def save_item_category_link(self, link: ItemCategoryLink) -> None:
         """Store a placement: insert it, or update the stored one.
 
         When a placement with the same ``(item_id, category_id)`` is stored, the repository updates
@@ -896,8 +896,8 @@ class DjangoRepository:
                 defaults={"sort_index": link.sort_index},
             )
 
-    def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
-        """Store each placement as ``save_item_parent_link`` does, in one statement.
+    def save_item_category_links(self, links: Collection[ItemCategoryLink]) -> None:
+        """Store each placement as ``save_item_category_link`` does, in one statement.
 
         A batch with more parameters than the database takes in one query runs as several
         statements, in one transaction. Django sends no ``pre_save`` or ``post_save`` signal for them.
@@ -911,12 +911,12 @@ class DjangoRepository:
         """
         self._upsert_links(self._placements, ("item_id", "category_id"), links)
 
-    def list_item_parent_links(
+    def list_item_category_links(
         self,
         *,
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
-    ) -> list[ItemParentLink]:
+    ) -> list[ItemCategoryLink]:
         """Return the stored placements, filtered by either end when a filter is given.
 
         The filters are part of the database query: the repository does not read every placement
@@ -962,7 +962,7 @@ class DjangoRepository:
         """
         return self._delete(self._parent_links, category_id=category_id, parent_category_id=parent_category_id)
 
-    def delete_item_parent_link(self, item_id: UUID, category_id: UUID) -> bool:
+    def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
         """Delete the placement of this item in this category.
 
         Args:
@@ -1423,7 +1423,7 @@ class DjangoRepository:
     # The last link: optional members of the port
     # ------------------------------------------------------------------
 
-    def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
+    def find_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
         """Return the placement of this category with the largest ``sort_index``, read in one query of one row.
 
         Args:
@@ -1437,7 +1437,7 @@ class DjangoRepository:
         """
         with _storage_errors():
             last = self._placements.filter(category_id=category_id).order_by("-sort_index").first()
-        return None if last is None else _row(ItemParentLink, last)
+        return None if last is None else _row(ItemCategoryLink, last)
 
     def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
         """Return the link to this parent with the largest ``sort_index``, read in one query of one row.

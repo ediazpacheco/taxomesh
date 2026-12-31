@@ -26,7 +26,7 @@ import yaml
 from taxomesh.adapters.repositories.json_repository import JsonRepository
 from taxomesh.adapters.repositories.yaml_repository import YamlRepository
 from taxomesh.application.service import TaxomeshService
-from taxomesh.domain.models import CategoryParentLink, ItemParentLink
+from taxomesh.domain.models import CategoryParentLink, ItemCategoryLink
 from taxomesh.exceptions import TaxomeshRepositoryError
 
 BACKENDS = ("json", "yaml")
@@ -45,7 +45,7 @@ def _parents(service: TaxomeshService, category_id: UUID) -> dict[UUID, int]:
 
 
 def _placements(service: TaxomeshService, item_id: UUID) -> set[UUID]:
-    return {lnk.category_id for lnk in service.repository.list_item_parent_links(item_ids=[item_id])}
+    return {lnk.category_id for lnk in service.repository.list_item_category_links(item_ids=[item_id])}
 
 
 def _on_disk(backend: str, path: Path) -> tuple[set[tuple[str, str, int]], set[tuple[str, str]]]:
@@ -86,7 +86,7 @@ class _Store:
             CategoryParentLink(category_id=lost.category_id, parent_category_id=uuid4())
         )
         # An item placed in the root.
-        repository.save_item_parent_link(ItemParentLink(item_id=song.item_id, category_id=root_id))
+        repository.save_item_category_link(ItemCategoryLink(item_id=song.item_id, category_id=root_id))
 
         self.root_id = root_id
         self.music = music.category_id

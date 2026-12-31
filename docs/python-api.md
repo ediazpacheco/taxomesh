@@ -164,7 +164,7 @@ category at the top level.
 | Link | Fields | Stored by |
 |---|---|---|
 | `CategoryParentLink` | `category_id`, `parent_category_id`, `sort_index` | `categories.add_parent` |
-| `ItemParentLink` | `item_id`, `category_id`, `sort_index` | `items.place_in` |
+| `ItemCategoryLink` | `item_id`, `category_id`, `sort_index` | `items.place_in` |
 | `ItemRelationLink` | `source_item_id`, `target_item_id`, `relation_type`, `sort_index`, `metadata` | `items.relate` |
 | `ItemTagLink` | `tag_id`, `item_id` | `items.tag` |
 
@@ -481,9 +481,9 @@ else:
 | `list(*, category=None, recursive=False, tag=None, external_ids=None, enabled=True, strict=False, limit=None, offset=0)` | `Sequence[Item]` | Every enabled item; or a category's; or a tag's; or both; or those of `external_ids`, in that order |
 | `count(*, category=None, recursive=False, tag=None, external_ids=None, enabled=True, strict=False)` | `int` | `len(list(...))` for the same arguments |
 | `search(query, *, limit=20, category=None, recursive=False, enabled=True, fuzzy=True)` | `Sequence[Item]` | Ranked matches: see [Search](#search) |
-| `place_in(item, category, *, sort_index=None)` | `ItemParentLink` | Places it in a category, or sets the sort index of that placement |
+| `place_in(item, category, *, sort_index=None)` | `ItemCategoryLink` | Places it in a category, or sets the sort index of that placement |
 | `remove_from(item, category)` | `None` | Removes one placement |
-| `move(item, *, from_category, to_category, before=None)` | `ItemParentLink` | Moves one placement |
+| `move(item, *, from_category, to_category, before=None)` | `ItemCategoryLink` | Moves one placement |
 | `reorder(category, items)` | `None` | Orders the items placed in a category |
 | `tag(item, tag)` · `untag(item, tag)` | `ItemTagLink` · `None` | Tags an item, or removes a tag from it |
 | `relate(source, target, relation_type, *, sort_index=None, metadata=None)` | `ItemRelationLink` | Stores a directed, typed relation, or updates that one |

@@ -232,7 +232,7 @@ class TestNamingLaw:
             ("list_roots", "Sequence[Category]", True),
             ("roots", "Sequence[Category]", False),
             ("search", "Sequence[Item]", True),
-            ("list_item_parent_links", "Mapping[UUID, ItemParentLink]", False),
+            ("list_item_category_links", "Mapping[UUID, ItemCategoryLink]", False),
             ("get_by_slug", "Category | None", True),
             ("get_by_slug", "Sequence[Category]", False),
             ("find_item_by_id", "Item", False),

@@ -39,7 +39,7 @@ def test_an_item_move_reads_the_placements_of_the_category_it_joins(counting_ser
     counting_service.cold()
     svc.items.move(moved, from_category=left, to_category=right)
 
-    assert counting_service.reads.rows_of("list_item_parent_links") == 1
+    assert counting_service.reads.rows_of("list_item_category_links") == 1
     assert [i.name for i in svc.items.list(category=right)] == ["Stayed", "Moved"]
 
 
@@ -54,7 +54,7 @@ def test_an_item_reorder_reads_the_placements_that_it_orders(counting_service: C
     counting_service.cold()
     svc.items.reorder(shelf, [second, first])
 
-    assert counting_service.reads.rows_of("list_item_parent_links") == 2
+    assert counting_service.reads.rows_of("list_item_category_links") == 2
     assert [i.name for i in svc.items.list(category=shelf)] == ["Second", "First", "Third"]
 
 

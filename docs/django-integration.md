@@ -57,7 +57,7 @@ a strict Content Security Policy, those pages cannot edit `metadata`. The admin 
 - **Two mixins for your own `ModelAdmin`s**, in `taxomesh.contrib.django.admin`:
   - `TaxomeshLinkedFKMixin` shows every foreign key to `ItemModel` or `CategoryModel` as an
     autocomplete, with a link to its taxomesh page.
-  - `ItemCategoryAssignmentMixin` adds a *categories* field, which offers the enabled categories, to
+  - `TaxomeshItemCategoriesMixin` adds a *categories* field, which offers the enabled categories, to
     a model whose primary key is the external id of an item. To use another attribute than the
     primary key, set `taxomesh_external_id_attr`. With `fields` or `fieldsets`, the page shows the
     field only where they name it. Without them, it shows the field last. A save changes placements

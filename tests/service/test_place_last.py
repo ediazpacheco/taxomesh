@@ -1,6 +1,6 @@
 """``items.place_in`` with no position puts an item last, and gives the same position on every backend.
 
-A backend that has the optional members ``find_last_item_parent_link`` and
+A backend that has the optional members ``find_last_item_category_link`` and
 ``find_last_category_parent_link`` finds the last placement of a
 category in storage. On any other backend, the service lists the placements of the category. The
 tests check that the two ways give the same position, and which reads each one makes.
@@ -12,7 +12,7 @@ from uuid import UUID
 import pytest
 
 from taxomesh import TaxomeshService
-from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink
+from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemCategoryLink
 from tests.service.conftest import OPTIONAL_MEMBERS, CountedService, CountingRepository, InMemoryRepository
 
 # The positions stored in a category, and the position that a new item gets after them.
@@ -44,7 +44,7 @@ def test_a_new_item_goes_after_the_largest_position(
 
     link = service.items.place_in(new, shelf)
 
-    assert link == ItemParentLink(item_id=new.item_id, category_id=shelf.category_id, sort_index=expected)
+    assert link == ItemCategoryLink(item_id=new.item_id, category_id=shelf.category_id, sort_index=expected)
     assert service.items.list(category=shelf)[-1] == new
 
 
@@ -78,19 +78,19 @@ def test_only_a_backend_that_does_not_find_the_last_link_lists_the_category(coun
     svc, reads = counting_service.service, counting_service.reads
     shelf, items = _shelf(svc, *range(6))
     new = svc.items.create("New")
-    extended = hasattr(reads, "find_last_item_parent_link")
+    extended = hasattr(reads, "find_last_item_category_link")
 
     counting_service.cold()
     svc.items.place_in(new, shelf)
-    assert reads.count_of("list_item_parent_links") == 1
-    assert reads.count_of("find_last_item_parent_link") == int(extended)
-    assert reads.rows_of("list_item_parent_links") == (0 if extended else 6)
+    assert reads.count_of("list_item_category_links") == 1
+    assert reads.count_of("find_last_item_category_link") == int(extended)
+    assert reads.rows_of("list_item_category_links") == (0 if extended else 6)
 
     counting_service.cold()
     svc.items.place_in(items[0], shelf)
-    assert reads.count_of("list_item_parent_links") == 1
-    assert reads.count_of("find_last_item_parent_link") == 0
-    assert reads.rows_of("list_item_parent_links") == (1 if extended else 7)
+    assert reads.count_of("list_item_category_links") == 1
+    assert reads.count_of("find_last_item_category_link") == 0
+    assert reads.rows_of("list_item_category_links") == (1 if extended else 7)
 
 
 def test_a_given_position_reads_no_placement(counting_service: CountedService) -> None:
@@ -100,15 +100,15 @@ def test_a_given_position_reads_no_placement(counting_service: CountedService) -
     counting_service.cold()
     svc.items.place_in(items[0], shelf, sort_index=5)
 
-    assert reads.count_of("list_item_parent_links") == reads.count_of("find_last_item_parent_link") == 0
+    assert reads.count_of("list_item_category_links") == reads.count_of("find_last_item_category_link") == 0
 
 
 class _LastLinkRepository(InMemoryRepository):
     """A backend that implements the port and the last link, and does not read pages."""
 
-    def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
+    def find_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
         """Return the placement of the category with the largest sort index, or ``None``."""
-        placements = self.list_item_parent_links(category_ids=[category_id])
+        placements = self.list_item_category_links(category_ids=[category_id])
         return placements[-1] if placements else None
 
     def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
@@ -144,4 +144,4 @@ def test_a_backend_that_only_reads_pages_keeps_reading_them() -> None:
     assert svc.items.list(category=shelf, limit=1) == (items[0],)
     assert reads.count_of("list_items_page") == 1
     assert svc.items.place_in(svc.items.create("New"), shelf).sort_index == 3
-    assert reads.count_of("find_last_item_parent_link") == 0
+    assert reads.count_of("find_last_item_category_link") == 0

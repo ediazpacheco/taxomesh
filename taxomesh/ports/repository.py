@@ -20,7 +20,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -459,7 +459,7 @@ class TaxomeshRepositoryBase(Protocol):
 
     # --- Item → Category placement ---
 
-    def save_item_parent_link(self, link: ItemParentLink) -> None:
+    def save_item_category_link(self, link: ItemCategoryLink) -> None:
         """Store a placement: insert it, or update the stored one.
 
         When a placement with the same ``(item_id, category_id)`` is stored, the repository
@@ -473,12 +473,12 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def list_item_parent_links(
+    def list_item_category_links(
         self,
         *,
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
-    ) -> Sequence[ItemParentLink]:
+    ) -> Sequence[ItemCategoryLink]:
         """Return the stored placements, filtered by either end when a filter is given.
 
         The order is ``(category_id ASC, sort_index ASC, item_id ASC)``. So the items of one
@@ -764,7 +764,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def delete_item_parent_link(self, item_id: UUID, category_id: UUID) -> bool:
+    def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
         """Delete the placement of this item in this category.
 
         Args:
@@ -894,10 +894,10 @@ class TaxomeshOptionalRepositoryBase(Protocol):
       order that the service makes, so the service never calls ``list_items_page`` for them.
     - ``list_item_ids_in_categories`` orders the identifiers of a page, and of a count, of the recursive item
       listing. Without it, the service reads the full listing.
-    - ``save_item_parent_links`` and ``save_category_parent_links`` store, in one call inside the
+    - ``save_item_category_links`` and ``save_category_parent_links`` store, in one call inside the
       ``atomic()`` block, every link that a ``reorder`` or a ``move`` orders. Without one, the
       service stores the links one at a time.
-    - ``find_last_item_parent_link`` and ``find_last_category_parent_link`` find the last link of a
+    - ``find_last_item_category_link`` and ``find_last_category_parent_link`` find the last link of a
       category when a new link gets no position: in ``items.place_in`` and ``categories.add_parent``
       given no ``sort_index``, and in every write that puts a category at the top level. Without
       one, the service lists the links of the category.
@@ -1027,8 +1027,8 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         """
         ...
 
-    def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
-        """Store each placement as ``save_item_parent_link`` does, all in one write.
+    def save_item_category_links(self, links: Collection[ItemCategoryLink]) -> None:
+        """Store each placement as ``save_item_category_link`` does, all in one write.
 
         The repository inserts a placement that is not stored, and updates the ``sort_index`` of one
         that is. Of two placements with the same ``(item_id, category_id)``, it stores the last. It
@@ -1057,7 +1057,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         """
         ...
 
-    def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
+    def find_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
         """Return the placement of this category with the largest ``sort_index``, or ``None``.
 
         When several placements share the largest ``sort_index``, the member may return any of them:
@@ -1078,7 +1078,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
     def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
         """Return the link of a child to this parent with the largest ``sort_index``, or ``None``.
 
-        A tie and the writes of the block are as for :meth:`find_last_item_parent_link`.
+        A tie and the writes of the block are as for :meth:`find_last_item_category_link`.
 
         Args:
             parent_category_id: The identifier of the parent. For the top level, the service gives

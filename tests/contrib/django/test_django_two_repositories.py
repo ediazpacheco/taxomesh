@@ -78,4 +78,4 @@ def test_a_placement_in_a_category_the_other_worker_deleted_is_refused(a: Taxome
     b.categories.delete(category)
     with pytest.raises(TaxomeshCategoryNotFoundError):
         a.items.place_in(item, category)
-    assert not b.repository.list_item_parent_links(category_ids=[category.category_id])
+    assert not b.repository.list_item_category_links(category_ids=[category.category_id])

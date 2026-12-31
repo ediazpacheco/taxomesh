@@ -23,7 +23,7 @@ class TestItemsReorder:
         ordered = service.items.list(category=cat.category_id)
         assert [i.item_id for i in ordered] == [item_c.item_id, item_a.item_id, item_b.item_id]
 
-        links = service._repo.list_item_parent_links()
+        links = service._repo.list_item_category_links()
         by_item: dict[UUID, int] = {lnk.item_id: lnk.sort_index for lnk in links if lnk.category_id == cat.category_id}
         assert by_item[item_c.item_id] == 0
         assert by_item[item_a.item_id] == 1
@@ -127,7 +127,7 @@ class TestItemsMove:
         ordered = service.items.list(category=cat_b.category_id)
         assert [i.item_id for i in ordered] == [item_x.item_id, item_y.item_id, item_z.item_id]
 
-        links = service._repo.list_item_parent_links()
+        links = service._repo.list_item_category_links()
         by_item = {lnk.item_id: lnk.sort_index for lnk in links if lnk.category_id == cat_b.category_id}
         assert by_item[item_x.item_id] == 0
         assert by_item[item_y.item_id] == 1
@@ -246,7 +246,7 @@ def _stored_links(service: TaxomeshService) -> tuple[set[tuple[UUID, UUID, int]]
     repository = service.repository
     return (
         {(lnk.category_id, lnk.parent_category_id, lnk.sort_index) for lnk in repository.list_category_parent_links()},
-        {(lnk.item_id, lnk.category_id, lnk.sort_index) for lnk in repository.list_item_parent_links()},
+        {(lnk.item_id, lnk.category_id, lnk.sort_index) for lnk in repository.list_item_category_links()},
     )
 
 

@@ -55,7 +55,7 @@ def _mock_repo() -> MagicMock:
     repo.list_items.return_value = [item]
     repo.list_tags.return_value = [tag]
     repo.list_category_parent_links.return_value = []
-    repo.list_item_parent_links.return_value = []
+    repo.list_item_category_links.return_value = []
     return repo
 
 
@@ -589,7 +589,7 @@ class TestPlacementReadCaching:
         service, category_id, _ = self._service_with_one_placement()
 
         first = service.items.list(category=category_id)
-        with patch.object(service.repository, "list_item_parent_links") as spy:
+        with patch.object(service.repository, "list_item_category_links") as spy:
             second = service.items.list(category=category_id)
 
         assert spy.call_count == 0, "the second call reached storage — memoization was lost"

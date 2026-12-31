@@ -48,7 +48,7 @@ from taxomesh.contrib.api.schemas import (
     UpdateTagRequest,
 )
 from taxomesh.domain.graph import TaxomeshGraph
-from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink, ItemTagLink, Tag
+from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemCategoryLink, ItemTagLink, Tag
 from taxomesh.domain.types import UNSET
 
 # ---------------------------------------------------------------------------
@@ -437,7 +437,7 @@ def items_place_in(
     item_id: UUID,
     *,
     body: PlaceItemRequest,
-) -> ItemParentLink:
+) -> ItemCategoryLink:
     """Place an item in a category.
 
     Args:

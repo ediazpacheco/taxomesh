@@ -6,7 +6,7 @@ The module defines seven models, one for each kind of entity and each kind of li
 - :class:`ItemModel`
 - :class:`TagModel`
 - :class:`CategoryParentLinkModel`
-- :class:`ItemParentLinkModel`
+- :class:`ItemCategoryLinkModel`
 - :class:`ItemTagLinkModel`
 - :class:`ItemRelationLinkModel`
 
@@ -49,7 +49,7 @@ CATEGORY_TABLE: Final[str] = "taxomesh_category"
 ITEM_TABLE: Final[str] = "taxomesh_item"
 TAG_TABLE: Final[str] = "taxomesh_tag"
 CATEGORY_PARENT_LINK_TABLE: Final[str] = "taxomesh_category_parent_link"
-ITEM_PARENT_LINK_TABLE: Final[str] = "taxomesh_item_parent_link"
+ITEM_CATEGORY_LINK_TABLE: Final[str] = "taxomesh_item_parent_link"
 ITEM_TAG_LINK_TABLE: Final[str] = "taxomesh_item_tag_link"
 ITEM_RELATION_LINK_TABLE: Final[str] = "taxomesh_item_relation_link"
 
@@ -183,7 +183,7 @@ class CategoryParentLinkModel(models.Model):
         ]
 
 
-class ItemParentLinkModel(models.Model):
+class ItemCategoryLinkModel(models.Model):
     """The ORM model of a placement: one item in one category."""
 
     item = models.ForeignKey(
@@ -206,7 +206,7 @@ class ItemParentLinkModel(models.Model):
 
     class Meta:
         app_label = APP_LABEL
-        db_table = ITEM_PARENT_LINK_TABLE
+        db_table = ITEM_CATEGORY_LINK_TABLE
         unique_together = [("item", "category")]
         indexes = [
             models.Index(fields=["category_id", "sort_index", "item_id"], name="taxomesh_itemlink_cat_sort_idx"),

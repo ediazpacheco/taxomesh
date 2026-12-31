@@ -24,7 +24,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -50,7 +50,7 @@ ROWS: dict[str, Callable[[], BaseModel]] = {
     "Item": lambda: Item(name="Percanta"),
     "Tag": lambda: Tag(name="lunfardo"),
     "CategoryParentLink": lambda: CategoryParentLink(category_id=uuid4(), parent_category_id=uuid4()),
-    "ItemParentLink": lambda: ItemParentLink(item_id=uuid4(), category_id=uuid4()),
+    "ItemCategoryLink": lambda: ItemCategoryLink(item_id=uuid4(), category_id=uuid4()),
     "ItemRelationLink": lambda: ItemRelationLink(
         source_item_id=uuid4(), target_item_id=uuid4(), relation_type="covers"
     ),
@@ -63,7 +63,7 @@ ASSIGNMENTS: dict[str, tuple[str, object]] = {
     "Item": ("enabled", False),
     "Tag": ("name", "slang"),
     "CategoryParentLink": ("sort_index", 3),
-    "ItemParentLink": ("sort_index", 3),
+    "ItemCategoryLink": ("sort_index", 3),
     "ItemRelationLink": ("sort_index", 3),
     "ItemTagLink": ("item_id", uuid4()),
 }

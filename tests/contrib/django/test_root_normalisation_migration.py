@@ -15,7 +15,6 @@ import pytest
 
 django = pytest.importorskip("django", reason="Django is not installed")
 
-from django.apps import apps  # noqa: E402
 from django.db import connection, migrations  # noqa: E402
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
@@ -23,10 +22,11 @@ from taxomesh.application.service import TaxomeshService  # noqa: E402
 from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
     CategoryParentLinkModel,
-    ItemParentLinkModel,
+    ItemCategoryLinkModel,
 )
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
-from taxomesh.domain.models import Category, CategoryParentLink, ItemParentLink  # noqa: E402
+from taxomesh.domain.models import Category, CategoryParentLink, ItemCategoryLink  # noqa: E402
+from tests.contrib.django._apps_before_0014 import apps_before_0014  # noqa: E402
 
 pytestmark = pytest.mark.django_db
 
@@ -44,14 +44,14 @@ def _forward() -> None:
     test's transaction.
     """
     operation = _migration().Migration.operations[0]
-    operation.code(apps, connection.schema_editor())
+    operation.code(apps_before_0014, connection.schema_editor())
 
 
 def _rows() -> tuple[set[tuple[UUID, UUID, int]], set[tuple[UUID, UUID, int]], set[tuple[UUID, str]]]:
     """Every parent link, every placement and every category, as stored."""
     return (
         set(CategoryParentLinkModel.objects.values_list("category_id", "parent_category_id", "sort_index")),
-        set(ItemParentLinkModel.objects.values_list("item_id", "category_id", "sort_index")),
+        set(ItemCategoryLinkModel.objects.values_list("item_id", "category_id", "sort_index")),
         set(CategoryModel.objects.values_list("category_id", "name")),
     )
 
@@ -77,16 +77,16 @@ class TestTheMigrationFixesAStore:
             CategoryParentLink(category_id=jazz.category_id, parent_category_id=root_id, sort_index=3)
         )
         repository.delete_category_parent_link(stray.category_id, root_id)
-        repository.save_item_parent_link(ItemParentLink(item_id=song.item_id, category_id=root_id))
+        repository.save_item_category_link(ItemCategoryLink(item_id=song.item_id, category_id=root_id))
 
         _forward()
 
         assert _parents(jazz.category_id) == {music.category_id: 0}
         assert _parents(stray.category_id) == {root_id: 0}
         assert _parents(music.category_id) == {root_id: 0}
-        assert set(ItemParentLinkModel.objects.filter(item_id=song.item_id).values_list("category_id", flat=True)) == {
-            music.category_id
-        }
+        assert set(
+            ItemCategoryLinkModel.objects.filter(item_id=song.item_id).values_list("category_id", flat=True)
+        ) == {music.category_id}
 
     def test_a_store_that_holds_the_invariant_is_left_as_it_is(self) -> None:
         service = TaxomeshService(repository=DjangoRepository())

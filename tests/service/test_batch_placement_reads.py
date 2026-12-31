@@ -17,7 +17,7 @@ import pytest
 from taxomesh.adapters.repositories.json_repository import JsonRepository
 from taxomesh.adapters.repositories.yaml_repository import YamlRepository
 from taxomesh.application.service import TaxomeshService
-from taxomesh.domain.models import CategoryParentLink, ItemParentLink
+from taxomesh.domain.models import CategoryParentLink, ItemCategoryLink
 from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshItemNotFoundError
 
 # ---------------------------------------------------------------------------
@@ -72,7 +72,7 @@ class TestItemsListOrdering:
         service._cache.clear()
 
         links = sorted(
-            service.repository.list_item_parent_links(category_ids=[category.category_id]),
+            service.repository.list_item_category_links(category_ids=[category.category_id]),
             key=lambda link: link.sort_index,
         )
         result = service.items.list(category=category.category_id)
@@ -90,7 +90,7 @@ class TestItemsListOrdering:
         result = service.items.list(category=category.category_id)
 
         assert [item.name for item in result] == ["Default 0", "Default 1", "Default 2"]
-        links = service.repository.list_item_parent_links(category_ids=[category.category_id])
+        links = service.repository.list_item_category_links(category_ids=[category.category_id])
         assert [link.sort_index for link in links] == [0, 1, 2]
 
 
@@ -138,7 +138,7 @@ class TestDanglingPlacementEndpoint:
         service = TaxomeshService(repository=repository)
         category = service.categories.create("Holder")
         missing = uuid4()
-        repository.save_item_parent_link(ItemParentLink(item_id=missing, category_id=category.category_id))
+        repository.save_item_category_link(ItemCategoryLink(item_id=missing, category_id=category.category_id))
 
         with pytest.raises(TaxomeshItemNotFoundError, match=f"Item not found: {missing}"):
             service.items.list(category=category.category_id)
@@ -387,7 +387,7 @@ class TestCategoriesListItemIdFilter:
             service.items.place_in(item.item_id, category.category_id, sort_index=rank)
         service._cache.clear()
 
-        raw_links = service.repository.list_item_parent_links(item_ids=[item.item_id])
+        raw_links = service.repository.list_item_category_links(item_ids=[item.item_id])
         expected = [link.category_id for link in sorted(raw_links, key=lambda link: link.sort_index)]
         result = service.categories.list(item=item.item_id)
 
@@ -402,7 +402,7 @@ class TestCategoriesListItemIdFilter:
             service.items.place_in(item.item_id, category.category_id, sort_index=3)
         service._cache.clear()
 
-        raw_links = service.repository.list_item_parent_links(item_ids=[item.item_id])
+        raw_links = service.repository.list_item_category_links(item_ids=[item.item_id])
         result = service.categories.list(item=item.item_id)
 
         assert [category.category_id for category in result] == [link.category_id for link in raw_links]
@@ -446,7 +446,7 @@ class TestCategoriesListItemIdFilter:
         service = TaxomeshService(repository=repository)
         item = service.items.create(name="Orphaned")
         missing = uuid4()
-        repository.save_item_parent_link(ItemParentLink(item_id=item.item_id, category_id=missing))
+        repository.save_item_category_link(ItemCategoryLink(item_id=item.item_id, category_id=missing))
 
         with pytest.raises(TaxomeshCategoryNotFoundError, match=f"Category not found: {missing}"):
             service.categories.list(item=item.item_id)

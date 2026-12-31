@@ -147,11 +147,11 @@ INDEX_COLUMNS: dict[tuple[str, str], tuple[list[str], list[str]]] = {
 }
 
 
-def test_migration_0013_is_the_latest_migration() -> None:
+def test_migration_0014_is_the_latest_migration() -> None:
     migrations_dir = Path(__file__).resolve().parents[3] / "taxomesh" / "contrib" / "django" / "migrations"
     numbered = sorted(path.stem for path in migrations_dir.glob("[0-9][0-9][0-9][0-9]_*.py"))
 
-    assert numbered[-1] == INDEXES_END_IN_IDENTIFIER.rsplit(".", 1)[1]
+    assert numbered[-2:] == [INDEXES_END_IN_IDENTIFIER.rsplit(".", 1)[1], "0014_item_category_link"]
 
 
 def test_migration_0013_depends_on_0012() -> None:
@@ -184,15 +184,15 @@ def _stored_rows() -> list[tuple[object, ...]]:
     from taxomesh.contrib.django.models import (  # noqa: PLC0415
         CategoryModel,
         CategoryParentLinkModel,
+        ItemCategoryLinkModel,
         ItemModel,
-        ItemParentLinkModel,
     )
 
     return [
         *CategoryModel.objects.order_by("category_id").values_list(),
         *ItemModel.objects.order_by("item_id").values_list(),
         *CategoryParentLinkModel.objects.order_by("pk").values_list(),
-        *ItemParentLinkModel.objects.order_by("pk").values_list(),
+        *ItemCategoryLinkModel.objects.order_by("pk").values_list(),
     ]
 
 

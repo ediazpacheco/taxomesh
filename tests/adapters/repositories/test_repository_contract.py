@@ -23,7 +23,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -611,34 +611,36 @@ class TestCategoryParentLinks:
         ) == [(_uuid(11), _uuid(2))]
 
 
-class TestItemParentLinks:
-    """``save_item_parent_link``, ``delete_item_parent_link`` and ``list_item_parent_links``, with both filters."""
+class TestItemCategoryLinks:
+    """The three required members of an item's category links, with both filters of the listing."""
 
     def test_a_saved_link_is_listed(self, repo: TaxomeshRepositoryBase) -> None:
         _store_categories(repo, 1)
         _store_items(repo, 11)
-        repo.save_item_parent_link(ItemParentLink(item_id=_uuid(11), category_id=_uuid(1), sort_index=0))
-        links = repo.list_item_parent_links()
+        repo.save_item_category_link(ItemCategoryLink(item_id=_uuid(11), category_id=_uuid(1), sort_index=0))
+        links = repo.list_item_category_links()
         assert [(lnk.item_id, lnk.category_id) for lnk in links] == [(_uuid(11), _uuid(1))]
 
     def test_saving_the_pair_again_replaces_its_sort_index(self, repo: TaxomeshRepositoryBase) -> None:
         _store_categories(repo, 1)
         _store_items(repo, 11)
         for sort_index in (1, 99):
-            repo.save_item_parent_link(ItemParentLink(item_id=_uuid(11), category_id=_uuid(1), sort_index=sort_index))
-        assert [lnk.sort_index for lnk in repo.list_item_parent_links()] == [99]
+            repo.save_item_category_link(
+                ItemCategoryLink(item_id=_uuid(11), category_id=_uuid(1), sort_index=sort_index)
+            )
+        assert [lnk.sort_index for lnk in repo.list_item_category_links()] == [99]
 
     def test_an_empty_store_lists_none(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.list_item_parent_links() == []
+        assert repo.list_item_category_links() == []
 
     def test_delete_answers_true_once_and_the_link_is_gone(self, repo: TaxomeshRepositoryBase) -> None:
         _store_categories(repo, 1, 2)
         _store_items(repo, 11)
         for category in (1, 2):
-            repo.save_item_parent_link(ItemParentLink(item_id=_uuid(11), category_id=_uuid(category)))
-        assert repo.delete_item_parent_link(_uuid(11), _uuid(1)) is True
-        assert repo.delete_item_parent_link(_uuid(11), _uuid(1)) is False
-        assert [lnk.category_id for lnk in repo.list_item_parent_links()] == [_uuid(2)]
+            repo.save_item_category_link(ItemCategoryLink(item_id=_uuid(11), category_id=_uuid(category)))
+        assert repo.delete_item_category_link(_uuid(11), _uuid(1)) is True
+        assert repo.delete_item_category_link(_uuid(11), _uuid(1)) is False
+        assert [lnk.category_id for lnk in repo.list_item_category_links()] == [_uuid(2)]
 
     @pytest.fixture
     def placed(self, repo: TaxomeshRepositoryBase) -> TaxomeshRepositoryBase:
@@ -650,17 +652,17 @@ class TestItemParentLinks:
         _store_categories(repo, 1, 2)
         _store_items(repo, 11, 12, 13, 14)
         for item, category, sort_index in ((14, 2, 5), (12, 1, 0), (13, 1, 1), (11, 2, 0), (11, 1, 0)):
-            repo.save_item_parent_link(
-                ItemParentLink(item_id=_uuid(item), category_id=_uuid(category), sort_index=sort_index)
+            repo.save_item_category_link(
+                ItemCategoryLink(item_id=_uuid(item), category_id=_uuid(category), sort_index=sort_index)
             )
         return repo
 
     @staticmethod
-    def _triples(links: Sequence[ItemParentLink]) -> list[tuple[UUID, UUID, int]]:
+    def _triples(links: Sequence[ItemCategoryLink]) -> list[tuple[UUID, UUID, int]]:
         return [(lnk.item_id, lnk.category_id, lnk.sort_index) for lnk in links]
 
     def test_every_link_by_category_then_sort_index_then_item(self, placed: TaxomeshRepositoryBase) -> None:
-        assert self._triples(placed.list_item_parent_links()) == [
+        assert self._triples(placed.list_item_category_links()) == [
             (_uuid(11), _uuid(1), 0),
             (_uuid(12), _uuid(1), 0),
             (_uuid(13), _uuid(1), 1),
@@ -669,30 +671,30 @@ class TestItemParentLinks:
         ]
 
     def test_the_item_filter(self, placed: TaxomeshRepositoryBase) -> None:
-        assert self._triples(placed.list_item_parent_links(item_ids=[_uuid(11), _uuid(14)])) == [
+        assert self._triples(placed.list_item_category_links(item_ids=[_uuid(11), _uuid(14)])) == [
             (_uuid(11), _uuid(1), 0),
             (_uuid(11), _uuid(2), 0),
             (_uuid(14), _uuid(2), 5),
         ]
-        assert placed.list_item_parent_links(item_ids=[_uuid(99)]) == []
+        assert placed.list_item_category_links(item_ids=[_uuid(99)]) == []
 
     def test_the_category_filter_keeps_the_order(self, placed: TaxomeshRepositoryBase) -> None:
-        assert self._triples(placed.list_item_parent_links(category_ids=[_uuid(2)])) == [
+        assert self._triples(placed.list_item_category_links(category_ids=[_uuid(2)])) == [
             (_uuid(11), _uuid(2), 0),
             (_uuid(14), _uuid(2), 5),
         ]
-        assert placed.list_item_parent_links(category_ids={_uuid(1), _uuid(2)}) == placed.list_item_parent_links()
+        assert placed.list_item_category_links(category_ids={_uuid(1), _uuid(2)}) == placed.list_item_category_links()
 
     def test_an_empty_filter_matches_nothing(self, placed: TaxomeshRepositoryBase) -> None:
-        assert placed.list_item_parent_links(category_ids=[]) == []
-        assert placed.list_item_parent_links(category_ids=set()) == []
-        assert placed.list_item_parent_links(item_ids=[]) == []
+        assert placed.list_item_category_links(category_ids=[]) == []
+        assert placed.list_item_category_links(category_ids=set()) == []
+        assert placed.list_item_category_links(item_ids=[]) == []
 
     def test_both_filters_hold_together(self, placed: TaxomeshRepositoryBase) -> None:
-        assert self._triples(placed.list_item_parent_links(item_ids=[_uuid(11)], category_ids=[_uuid(2)])) == [
+        assert self._triples(placed.list_item_category_links(item_ids=[_uuid(11)], category_ids=[_uuid(2)])) == [
             (_uuid(11), _uuid(2), 0)
         ]
-        assert placed.list_item_parent_links(item_ids=[_uuid(14)], category_ids=[_uuid(1)]) == []
+        assert placed.list_item_category_links(item_ids=[_uuid(14)], category_ids=[_uuid(1)]) == []
 
 
 class TestItemRelationLinks:
@@ -914,7 +916,19 @@ def test_no_repository_has_a_member_that_left_the_port(repo: TaxomeshRepositoryB
 
 
 @pytest.mark.parametrize(
-    "name", ["find_category", "find_item", "find_tag", "list_placed_item_ids", "list_categories_named"]
+    "name",
+    [
+        "find_category",
+        "find_item",
+        "find_tag",
+        "list_placed_item_ids",
+        "list_categories_named",
+        "save_item_parent_link",
+        "delete_item_parent_link",
+        "list_item_parent_links",
+        "find_last_item_parent_link",
+        "save_item_parent_links",
+    ],
 )
 def test_no_repository_has_a_member_under_a_name_that_it_lost(repo: TaxomeshRepositoryBase, name: str) -> None:
     assert not hasattr(repo, name)
@@ -990,7 +1004,7 @@ def _pages(repo: TaxomeshRepositoryBase) -> _FullRepository:
     return repo
 
 
-def _sorted_ids[L: (ItemParentLink, CategoryParentLink)](links: Sequence[L], key: Callable[[L], UUID]) -> list[UUID]:
+def _sorted_ids[L: (ItemCategoryLink, CategoryParentLink)](links: Sequence[L], key: Callable[[L], UUID]) -> list[UUID]:
     """Return the identifiers that ``key`` takes from the links, ordered by ``(sort_index, identifier)``."""
     return [key(link) for link in sorted(links, key=lambda link: (link.sort_index, key(link)))]
 
@@ -1002,7 +1016,7 @@ def _items_reference(
     if category_id is None:
         rows = list(repo.list_items(enabled=enabled))
     else:
-        ids = _sorted_ids(repo.list_item_parent_links(category_ids=[category_id]), lambda link: link.item_id)
+        ids = _sorted_ids(repo.list_item_category_links(category_ids=[category_id]), lambda link: link.item_id)
         found = repo.map_items_by_id(set(ids), enabled=enabled)
         rows = [found[item_id] for item_id in ids if item_id in found]
     if tag_id is not None:
@@ -1026,7 +1040,7 @@ def _categories_reference(
         links = repo.list_category_parent_links(parent_category_ids=[parent_category_id])
         ids = _sorted_ids(links, lambda link: link.category_id)
     elif item_id is not None:
-        ids = _sorted_ids(repo.list_item_parent_links(item_ids=[item_id]), lambda link: link.category_id)
+        ids = _sorted_ids(repo.list_item_category_links(item_ids=[item_id]), lambda link: link.category_id)
     else:
         return [row for row in repo.list_categories(enabled=enabled) if not _is_implicit_root(repo, row)]
     found = repo.map_categories_by_id(set(ids), enabled=enabled)
@@ -1073,12 +1087,12 @@ class TestPagedListings:
             CategoryParentLink(category_id=cls.NAMESAKE, parent_category_id=cls.PARENT, sort_index=0)
         )
         for item, sort_index in ((101, 1), (102, 0), (103, 0), (104, 2), (105, 3)):
-            repo.save_item_parent_link(
-                ItemParentLink(item_id=_uuid(item), category_id=cls.CATEGORY, sort_index=sort_index)
+            repo.save_item_category_link(
+                ItemCategoryLink(item_id=_uuid(item), category_id=cls.CATEGORY, sort_index=sort_index)
             )
         for category, sort_index in ((3, 0), (5, 0), (4, 1), (900, 0), (901, 2)):
-            repo.save_item_parent_link(
-                ItemParentLink(item_id=cls.ITEM, category_id=_uuid(category), sort_index=sort_index)
+            repo.save_item_category_link(
+                ItemCategoryLink(item_id=cls.ITEM, category_id=_uuid(category), sort_index=sort_index)
             )
         repo.save_tag(Tag(tag_id=cls.TAG, name="hot"))
         for item in (101, 103, 104, 106):
@@ -1221,8 +1235,8 @@ class TestPlacedItemIds:
             (3, 106, 0),
             (3, 101, 1),
         ):
-            repo.save_item_parent_link(
-                ItemParentLink(item_id=_uuid(item), category_id=_uuid(category), sort_index=sort_index)
+            repo.save_item_category_link(
+                ItemCategoryLink(item_id=_uuid(item), category_id=_uuid(category), sort_index=sort_index)
             )
         assert _has(repo, "list_item_ids_in_categories")
         return repo
@@ -1261,13 +1275,13 @@ class TestPlacedItemIds:
 
 def test_the_backends_that_store_links_in_batches(repo: TaxomeshRepositoryBase) -> None:
     """The three shipped backends implement it, and the in-memory test double does not."""
-    assert _has(repo, "save_item_parent_links", "save_category_parent_links") is (
+    assert _has(repo, "save_item_category_links", "save_category_parent_links") is (
         type(repo).__name__ != "InMemoryRepository"
     )
 
 
 class TestBatchLinks:
-    """``save_item_parent_links`` and ``save_category_parent_links`` store what one save for each link stores."""
+    """``save_item_category_links`` and ``save_category_parent_links`` store what one save for each link stores."""
 
     @pytest.fixture(params=[param for param in BACKEND_PARAMS if param != "in_memory"])
     def stored(self, request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBase:
@@ -1275,7 +1289,7 @@ class TestBatchLinks:
         repo: TaxomeshRepositoryBase = _build_repository(request, tmp_path)
         _store_categories(repo, 1, 2, 3, 4)
         _store_items(repo, 1, 2, 3, 4)
-        repo.save_item_parent_link(ItemParentLink(item_id=_uuid(1), category_id=_uuid(2), sort_index=9))
+        repo.save_item_category_link(ItemCategoryLink(item_id=_uuid(1), category_id=_uuid(2), sort_index=9))
         repo.save_category_parent_link(
             CategoryParentLink(category_id=_uuid(3), parent_category_id=_uuid(2), sort_index=9)
         )
@@ -1284,13 +1298,13 @@ class TestBatchLinks:
     @staticmethod
     def _batch(repo: TaxomeshRepositoryBase) -> _FullRepository:
         """Return the repository typed with the optional members that it has."""
-        assert _has(repo, "save_item_parent_links", "save_category_parent_links")
+        assert _has(repo, "save_item_category_links", "save_category_parent_links")
         return repo
 
     @staticmethod
-    def _placements(*positions: tuple[int, int]) -> list[ItemParentLink]:
+    def _placements(*positions: tuple[int, int]) -> list[ItemCategoryLink]:
         """Return a placement in category 1 for each ``(item, sort_index)``."""
-        return [ItemParentLink(item_id=_uuid(n), category_id=_uuid(1), sort_index=index) for n, index in positions]
+        return [ItemCategoryLink(item_id=_uuid(n), category_id=_uuid(1), sort_index=index) for n, index in positions]
 
     @staticmethod
     def _parent_links(*positions: tuple[int, int]) -> list[CategoryParentLink]:
@@ -1301,9 +1315,9 @@ class TestBatchLinks:
         ]
 
     def test_placements_are_inserted_and_updated_in_one_batch(self, stored: TaxomeshRepositoryBase) -> None:
-        stored.save_item_parent_link(self._placements((1, 0))[0])
-        self._batch(stored).save_item_parent_links(self._placements((1, 2), (2, 1), (3, 0)))
-        assert stored.list_item_parent_links(category_ids=[_uuid(1)]) == self._placements((3, 0), (2, 1), (1, 2))
+        stored.save_item_category_link(self._placements((1, 0))[0])
+        self._batch(stored).save_item_category_links(self._placements((1, 2), (2, 1), (3, 0)))
+        assert stored.list_item_category_links(category_ids=[_uuid(1)]) == self._placements((3, 0), (2, 1), (1, 2))
 
     def test_parent_links_are_inserted_and_updated_in_one_batch(self, stored: TaxomeshRepositoryBase) -> None:
         stored.save_category_parent_link(self._parent_links((2, 0))[0])
@@ -1314,24 +1328,24 @@ class TestBatchLinks:
 
     def test_the_last_of_two_links_with_the_same_ends_is_stored(self, stored: TaxomeshRepositoryBase) -> None:
         batch = self._batch(stored)
-        batch.save_item_parent_links(self._placements((1, 0), (2, 1), (1, 2)))
+        batch.save_item_category_links(self._placements((1, 0), (2, 1), (1, 2)))
         batch.save_category_parent_links(self._parent_links((2, 0), (3, 1), (2, 2)))
-        assert stored.list_item_parent_links(category_ids=[_uuid(1)]) == self._placements((2, 1), (1, 2))
+        assert stored.list_item_category_links(category_ids=[_uuid(1)]) == self._placements((2, 1), (1, 2))
         assert stored.list_category_parent_links(parent_category_ids=[_uuid(1)]) == self._parent_links((3, 1), (2, 2))
 
     def test_the_other_links_stay(self, stored: TaxomeshRepositoryBase) -> None:
-        placements, parent_links = stored.list_item_parent_links(), stored.list_category_parent_links()
+        placements, parent_links = stored.list_item_category_links(), stored.list_category_parent_links()
         batch = self._batch(stored)
-        batch.save_item_parent_links(self._placements((1, 0)))
+        batch.save_item_category_links(self._placements((1, 0)))
         batch.save_category_parent_links(self._parent_links((3, 0)))
-        assert stored.list_item_parent_links(category_ids=[_uuid(2)]) == placements
+        assert stored.list_item_category_links(category_ids=[_uuid(2)]) == placements
         assert stored.list_category_parent_links(parent_category_ids=[_uuid(2)]) == parent_links
 
     def test_an_empty_batch_writes_nothing(self, stored: TaxomeshRepositoryBase) -> None:
-        placements, parent_links = stored.list_item_parent_links(), stored.list_category_parent_links()
-        self._batch(stored).save_item_parent_links([])
+        placements, parent_links = stored.list_item_category_links(), stored.list_category_parent_links()
+        self._batch(stored).save_item_category_links([])
         self._batch(stored).save_category_parent_links([])
-        assert stored.list_item_parent_links() == placements
+        assert stored.list_item_category_links() == placements
         assert stored.list_category_parent_links() == parent_links
 
 
@@ -1344,13 +1358,13 @@ LAST_LINK_BACKEND_PARAMS = (DJANGO_PARAM,)
 
 
 def test_the_backends_that_find_the_last_link(repo: TaxomeshRepositoryBase) -> None:
-    assert _has(repo, "find_last_item_parent_link", "find_last_category_parent_link") is (
+    assert _has(repo, "find_last_item_category_link", "find_last_category_parent_link") is (
         type(repo).__name__ == "DjangoRepository"
     )
 
 
 class TestLastPlacement:
-    """``find_last_item_parent_link`` returns the placement of one category with the largest sort index."""
+    """``find_last_item_category_link`` returns the placement of one category with the largest sort index."""
 
     CATEGORY = _uuid(1)
     OTHER = _uuid(2)
@@ -1365,15 +1379,15 @@ class TestLastPlacement:
             repo.save_item(_item(n))
         return repo
 
-    def _last(self, repo: TaxomeshRepositoryBase, category_id: UUID) -> ItemParentLink | None:
-        assert _has(repo, "find_last_item_parent_link", "find_last_category_parent_link")
-        return repo.find_last_item_parent_link(category_id)
+    def _last(self, repo: TaxomeshRepositoryBase, category_id: UUID) -> ItemCategoryLink | None:
+        assert _has(repo, "find_last_item_category_link", "find_last_category_parent_link")
+        return repo.find_last_item_category_link(category_id)
 
     def _place(self, repo: TaxomeshRepositoryBase, category_id: UUID, *sort_indexes: int) -> None:
         """Place items 101, 102, … in the category, each at the next of these positions."""
         for n, sort_index in enumerate(sort_indexes, start=101):
-            repo.save_item_parent_link(
-                ItemParentLink(item_id=_uuid(n), category_id=category_id, sort_index=sort_index)
+            repo.save_item_category_link(
+                ItemCategoryLink(item_id=_uuid(n), category_id=category_id, sort_index=sort_index)
             )
 
     def test_the_largest_sort_index_is_last(self, last_repo: TaxomeshRepositoryBase) -> None:
@@ -1381,7 +1395,7 @@ class TestLastPlacement:
 
         last = self._last(last_repo, self.CATEGORY)
 
-        assert last == ItemParentLink(item_id=_uuid(102), category_id=self.CATEGORY, sort_index=40)
+        assert last == ItemCategoryLink(item_id=_uuid(102), category_id=self.CATEGORY, sort_index=40)
 
     def test_of_a_tie_any_placement_is_last(self, last_repo: TaxomeshRepositoryBase) -> None:
         self._place(last_repo, self.CATEGORY, 5, 5, 0)
@@ -1398,7 +1412,7 @@ class TestLastPlacement:
 
         last = self._last(last_repo, self.CATEGORY)
 
-        assert last == ItemParentLink(item_id=_uuid(101), category_id=self.CATEGORY, sort_index=-7)
+        assert last == ItemCategoryLink(item_id=_uuid(101), category_id=self.CATEGORY, sort_index=-7)
 
     def test_with_no_placement_there_is_none(self, last_repo: TaxomeshRepositoryBase) -> None:
         self._place(last_repo, self.OTHER, 1)
@@ -1430,7 +1444,7 @@ class TestLastParentLink:
         return repo
 
     def _last(self, repo: TaxomeshRepositoryBase, parent_id: UUID) -> CategoryParentLink | None:
-        assert _has(repo, "find_last_item_parent_link", "find_last_category_parent_link")
+        assert _has(repo, "find_last_item_category_link", "find_last_category_parent_link")
         return repo.find_last_category_parent_link(parent_id)
 
     def _link(self, repo: TaxomeshRepositoryBase, parent_id: UUID, *sort_indexes: int) -> list[CategoryParentLink]:

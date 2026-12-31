@@ -458,7 +458,7 @@ def test_item_remove_from() -> None:
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["item", "remove-from", str(item.item_id), "--category-id", str(cat.category_id)])
     assert result.exit_code == 0
-    assert [lnk for lnk in repo.list_item_parent_links() if lnk.item_id == item.item_id] == []
+    assert [lnk for lnk in repo.list_item_category_links() if lnk.item_id == item.item_id] == []
 
 
 def test_item_remove_from_not_found() -> None:

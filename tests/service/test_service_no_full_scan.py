@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from taxomesh.application.service import TaxomeshService
-from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink, ItemRelationLink
+from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemCategoryLink, ItemRelationLink
 from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshItemNotFoundError
 from tests.service.conftest import InMemoryRepository
 
@@ -35,18 +35,18 @@ class RecordingRepository(InMemoryRepository):
         self.calls.append(("map_items_by_id", {"item_ids": set(item_ids), "enabled": enabled}))
         return super().map_items_by_id(item_ids, enabled=enabled)
 
-    def list_item_parent_links(
+    def list_item_category_links(
         self,
         *,
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
-    ) -> list[ItemParentLink]:
+    ) -> list[ItemCategoryLink]:
         recorded_items = set(item_ids) if item_ids is not None else None
         recorded_categories = set(category_ids) if category_ids is not None else None
         self.calls.append(
-            ("list_item_parent_links", {"item_ids": recorded_items, "category_ids": recorded_categories})
+            ("list_item_category_links", {"item_ids": recorded_items, "category_ids": recorded_categories})
         )
-        return super().list_item_parent_links(item_ids=item_ids, category_ids=category_ids)
+        return super().list_item_category_links(item_ids=item_ids, category_ids=category_ids)
 
     def map_categories_by_id(
         self,
@@ -287,7 +287,7 @@ def test_categories_by_item_uses_item_filter(spy: RecordingRepository, spy_servi
 
     result = spy_service.categories.list(item=item.item_id)
 
-    link_calls = spy.kwargs_of("list_item_parent_links")
+    link_calls = spy.kwargs_of("list_item_category_links")
     assert len(link_calls) == 1
     assert link_calls[0]["item_ids"] == {item.item_id}
     assert [c.category_id for c in result] == [cat_b.category_id, cat_a.category_id]  # sort_index order
@@ -300,7 +300,7 @@ def test_categories_by_item_unknown_item_raises_before_link_query(
     spy.calls.clear()
     with pytest.raises(TaxomeshItemNotFoundError):
         spy_service.categories.list(item=uuid4())
-    assert "list_item_parent_links" not in spy.names()
+    assert "list_item_category_links" not in spy.names()
 
 
 # ---------------------------------------------------------------------------
@@ -325,11 +325,11 @@ def _seed_tree(spy: RecordingRepository) -> TaxomeshService:
     for n in (11, 12, 13, 14):
         spy.save_item(Item(item_id=_uuid(n), name=f"item-{n}"))
     spy._category_parent_links.append(CategoryParentLink(category_id=_uuid(2), parent_category_id=_uuid(1)))
-    spy.save_item_parent_link(ItemParentLink(item_id=_uuid(11), category_id=_uuid(1), sort_index=0))
-    spy.save_item_parent_link(ItemParentLink(item_id=_uuid(12), category_id=_uuid(1), sort_index=1))
-    spy.save_item_parent_link(ItemParentLink(item_id=_uuid(12), category_id=_uuid(2), sort_index=0))
-    spy.save_item_parent_link(ItemParentLink(item_id=_uuid(13), category_id=_uuid(2), sort_index=1))
-    spy.save_item_parent_link(ItemParentLink(item_id=_uuid(14), category_id=_uuid(3), sort_index=0))
+    spy.save_item_category_link(ItemCategoryLink(item_id=_uuid(11), category_id=_uuid(1), sort_index=0))
+    spy.save_item_category_link(ItemCategoryLink(item_id=_uuid(12), category_id=_uuid(1), sort_index=1))
+    spy.save_item_category_link(ItemCategoryLink(item_id=_uuid(12), category_id=_uuid(2), sort_index=0))
+    spy.save_item_category_link(ItemCategoryLink(item_id=_uuid(13), category_id=_uuid(2), sort_index=1))
+    spy.save_item_category_link(ItemCategoryLink(item_id=_uuid(14), category_id=_uuid(3), sort_index=0))
     return TaxomeshService(repository=spy)
 
 
@@ -340,7 +340,7 @@ def test_recursive_candidates_no_full_scan(spy: RecordingRepository) -> None:
     items = svc.items._load_item_candidates(category_id=_uuid(1), recursive=True)
 
     assert "list_items" not in spy.names()
-    link_calls = spy.kwargs_of("list_item_parent_links")
+    link_calls = spy.kwargs_of("list_item_category_links")
     assert len(link_calls) == 1
     assert link_calls[0]["category_ids"] == {_uuid(1), _uuid(2)}
     bulk_calls = spy.kwargs_of("map_items_by_id")
@@ -352,7 +352,7 @@ def test_recursive_candidates_no_full_scan(spy: RecordingRepository) -> None:
 
 def test_recursive_candidates_dangling_item_silently_skipped(spy: RecordingRepository) -> None:
     svc = _seed_tree(spy)
-    spy.save_item_parent_link(ItemParentLink(item_id=_uuid(99), category_id=_uuid(2), sort_index=2))
+    spy.save_item_category_link(ItemCategoryLink(item_id=_uuid(99), category_id=_uuid(2), sort_index=2))
 
     items = svc.items._load_item_candidates(category_id=_uuid(1), recursive=True)
 
@@ -375,7 +375,7 @@ def test_recursive_candidates_unknown_category_raises(spy: RecordingRepository) 
     spy.calls.clear()
     with pytest.raises(TaxomeshCategoryNotFoundError):
         svc.items._load_item_candidates(category_id=uuid4(), recursive=True)
-    assert "list_item_parent_links" not in spy.names()
+    assert "list_item_category_links" not in spy.names()
 
 
 def test_items_search_recursive_public_path_no_full_scan(spy: RecordingRepository) -> None:
@@ -399,7 +399,7 @@ def test_items_list_in_category_uses_category_filter(spy: RecordingRepository) -
 
     items = svc.items.list(category=_uuid(1))
 
-    link_calls = spy.kwargs_of("list_item_parent_links")
+    link_calls = spy.kwargs_of("list_item_category_links")
     assert len(link_calls) == 1
     assert link_calls[0]["category_ids"] == {_uuid(1)}
     # sort_index order within the category; child-category items excluded.
@@ -409,7 +409,7 @@ def test_items_list_in_category_uses_category_filter(spy: RecordingRepository) -
 def test_items_list_in_category_dangling_link_raises(spy: RecordingRepository) -> None:
     """A placement naming an absent item makes the non-recursive listing raise the item's not-found."""
     svc = _seed_tree(spy)
-    spy.save_item_parent_link(ItemParentLink(item_id=_uuid(99), category_id=_uuid(1), sort_index=9))
+    spy.save_item_category_link(ItemCategoryLink(item_id=_uuid(99), category_id=_uuid(1), sort_index=9))
 
     with pytest.raises(TaxomeshItemNotFoundError):
         svc.items.list(category=_uuid(1))
@@ -420,7 +420,7 @@ def test_items_list_in_category_unknown_category_raises(spy: RecordingRepository
     spy.calls.clear()
     with pytest.raises(TaxomeshCategoryNotFoundError):
         svc.items.list(category=uuid4())
-    assert "list_item_parent_links" not in spy.names()
+    assert "list_item_category_links" not in spy.names()
 
 
 def test_items_list_in_category_enabled_filter_respected(spy: RecordingRepository) -> None:

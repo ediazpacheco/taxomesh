@@ -20,7 +20,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -75,7 +75,7 @@ __all__ = [
     "Item",
     "Tag",
     "CategoryParentLink",
-    "ItemParentLink",
+    "ItemCategoryLink",
     "ItemRelationLink",
     "ItemTagLink",
     # Read models

@@ -27,7 +27,7 @@ OPTIONAL: Final = OPTIONAL_MEMBERS
 
 # The optional members that the file backends have: the batch writes and the counts.
 FILE_MEMBERS: Final = frozenset(
-    {"save_item_parent_links", "save_category_parent_links", "count_items", "count_categories", "count_tags"}
+    {"save_item_category_links", "save_category_parent_links", "count_items", "count_categories", "count_tags"}
 )
 
 
@@ -127,9 +127,9 @@ SERVED: Final[dict[str, tuple[Callable[[TaxomeshService, Store], object], object
         lambda svc, store: _names(svc.items.list(category=store.parent, recursive=True, limit=2)),
         ["One", "Two"],
     ),
-    "save_item_parent_links": (_reorder_items, ["Three", "Two", "One"]),
+    "save_item_category_links": (_reorder_items, ["Three", "Two", "One"]),
     "save_category_parent_links": (_reorder_categories, ["Second", "First"]),
-    "find_last_item_parent_link": (_place_last, ["One", "Two", "Three", "Spare"]),
+    "find_last_item_category_link": (_place_last, ["One", "Two", "Three", "Spare"]),
     "find_last_category_parent_link": (_add_last, ["First", "Second", "Loose"]),
     "count_items": (lambda svc, _: svc.items.count(), 4),
     "count_categories": (lambda svc, _: svc.categories.count(), 4),

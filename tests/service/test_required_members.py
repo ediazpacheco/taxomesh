@@ -99,7 +99,7 @@ class TestThePortHasNoDuplicate:
         writes = {name for name in REQUIRED if name.endswith("_link") and not name.startswith("delete_")}
         assert writes == {
             "save_category_parent_link",
-            "save_item_parent_link",
+            "save_item_category_link",
             "save_item_relation_link",
             "save_item_tag_link",
         }
@@ -112,12 +112,17 @@ class TestThePortHasNoDuplicate:
         members["config_summary"] = "in memory"
         for entity in ("category", "item", "tag"):
             members[f"find_{entity}"] = members.pop(f"find_{entity}_by_id")
+        for name in ("save_item_parent_link", "delete_item_parent_link", "list_item_parent_links"):
+            members[name] = members.pop(name.replace("_parent_", "_category_"))
         old = type("OldRepository", (), members)
 
         with pytest.raises(TypeError) as caught:
             TaxomeshService(repository=old())
 
-        missing = "find_category_by_id, find_item_by_id, find_tag_by_id, save_item_tag_link"
+        missing = (
+            "delete_item_category_link, find_category_by_id, find_item_by_id, find_tag_by_id, "
+            "list_item_category_links, save_item_category_link, save_item_tag_link"
+        )
         assert str(caught.value) == f"repository must implement TaxomeshRepositoryBase: OldRepository lacks {missing}"
 
 

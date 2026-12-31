@@ -63,7 +63,7 @@ def test_service_delegates_place_in_to_backend() -> None:
     item = svc.items.create(name="x", external_id="x")
     cat = svc.categories.create(name="C")
     svc.items.place_in(item.item_id, cat.category_id)
-    assert len(repo._item_parent_links) == 1
+    assert len(repo._item_category_links) == 1
 
 
 def test_in_memory_repository_implements_only_the_1_0_port() -> None:
@@ -167,7 +167,8 @@ class ItemIdsOnlyRepository(InMemoryRepository):
             link.item_id
             for category_id in category_ids
             for link in sorted(
-                self.list_item_parent_links(category_ids=[category_id]), key=lambda lnk: (lnk.sort_index, lnk.item_id)
+                self.list_item_category_links(category_ids=[category_id]),
+                key=lambda lnk: (lnk.sort_index, lnk.item_id),
             )
         ]
         kept = self.map_items_by_id(set(placed), enabled=enabled)

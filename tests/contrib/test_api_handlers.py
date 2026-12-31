@@ -28,7 +28,7 @@ from taxomesh.contrib.api.schemas import (
     UpdateTagRequest,
 )
 from taxomesh.domain.graph import TaxomeshGraph
-from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink, ItemTagLink, Tag
+from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemCategoryLink, ItemTagLink, Tag
 from taxomesh.exceptions import (
     TaxomeshCategoryNotFoundError,
     TaxomeshDuplicateExternalIdError,
@@ -671,12 +671,12 @@ class TestItemsPlaceIn:
     """Tests for handlers.items_place_in."""
 
     def test_returns_link(self, service: TaxomeshService) -> None:
-        """Returns an ItemParentLink for the placement."""
+        """Returns an ItemCategoryLink for the placement."""
         cat = service.categories.create(name="Shelf")
         item = service.items.create(name="Book")
         body = PlaceItemRequest(category_id=cat.category_id, sort_index=2)
         result = handlers.items_place_in(service, item.item_id, body=body)
-        assert isinstance(result, ItemParentLink)
+        assert isinstance(result, ItemCategoryLink)
         assert result.category_id == cat.category_id
         assert result.sort_index == 2
 

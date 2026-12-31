@@ -22,7 +22,7 @@ from django.http import HttpRequest  # noqa: E402
 from taxomesh.contrib.django.admin import (  # noqa: E402
     CategoryModelAdmin,
     CategoryParentLinkForm,
-    ItemCategoryAssignmentMixin,
+    TaxomeshItemCategoriesMixin,
 )
 from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
@@ -39,7 +39,7 @@ else:
     _ItemAdminBase = ModelAdmin
 
 
-class _ConsumerItemAdmin(ItemCategoryAssignmentMixin, _ItemAdminBase):
+class _ConsumerItemAdmin(TaxomeshItemCategoriesMixin, _ItemAdminBase):
     """An item admin as a consumer writes it with the mixin."""
 
 
@@ -451,7 +451,7 @@ class TestTagModelAdminServiceRouting:
 
 
 # ---------------------------------------------------------------------------
-# ItemParentLinkInline tests
+# ItemCategoryLinkInline tests
 # ---------------------------------------------------------------------------
 
 
@@ -541,7 +541,7 @@ class TestCategoryParentLinkForm:
 
 
 # ---------------------------------------------------------------------------
-# ItemCategoryAssignmentMixin tests
+# TaxomeshItemCategoriesMixin tests
 # ---------------------------------------------------------------------------
 
 
@@ -577,11 +577,11 @@ class TestGetItemCategoryIdsHelper:
             mock_svc = MagicMock()
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
-            mock_svc.repository.list_item_parent_links.return_value = [_placement(item_id, category_id)]
+            mock_svc.repository.list_item_category_links.return_value = [_placement(item_id, category_id)]
 
             result = _get_item_category_ids(obj, "pk")
 
-        mock_svc.repository.list_item_parent_links.assert_called_once_with(item_ids=[item_id])
+        mock_svc.repository.list_item_category_links.assert_called_once_with(item_ids=[item_id])
         assert result == [category_id]
 
 
@@ -669,7 +669,7 @@ class TestReconcileCategoriesHelper:
             mock_svc = MagicMock()
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
-            mock_svc.repository.list_item_parent_links.return_value = []
+            mock_svc.repository.list_item_category_links.return_value = []
             _reconcile_categories(obj, form, "pk")
             mock_svc.items.place_in.assert_called_once_with(item_id, cat_id_new)
             mock_svc.items.remove_from.assert_not_called()
@@ -688,7 +688,7 @@ class TestReconcileCategoriesHelper:
             mock_svc = MagicMock()
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
-            mock_svc.repository.list_item_parent_links.return_value = [_placement(item_id, cat_id_old)]
+            mock_svc.repository.list_item_category_links.return_value = [_placement(item_id, cat_id_old)]
             _reconcile_categories(obj, form, "pk")
             mock_svc.items.remove_from.assert_called_once_with(item_id, cat_id_old)
             mock_svc.items.place_in.assert_not_called()
@@ -707,7 +707,7 @@ class TestReconcileCategoriesHelper:
             mock_svc = MagicMock()
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
-            mock_svc.repository.list_item_parent_links.return_value = [_placement(item_id, cat_id_disabled)]
+            mock_svc.repository.list_item_category_links.return_value = [_placement(item_id, cat_id_disabled)]
             _reconcile_categories(obj, form, "pk")
             mock_svc.items.remove_from.assert_not_called()
             mock_svc.items.place_in.assert_not_called()
@@ -728,21 +728,21 @@ class TestReconcileCategoriesHelper:
             mock_svc = MagicMock()
             MockSvc.return_value = mock_svc
             mock_svc.items.get_by_external_id.return_value = MagicMock(item_id=item_id)
-            mock_svc.repository.list_item_parent_links.return_value = [
+            mock_svc.repository.list_item_category_links.return_value = [
                 _placement(item_id, cat_id_keep),
                 _placement(item_id, cat_id_remove),
             ]
             _reconcile_categories(obj, form, "pk")
-            mock_svc.repository.list_item_parent_links.assert_called_once_with(item_ids=[item_id])
+            mock_svc.repository.list_item_category_links.assert_called_once_with(item_ids=[item_id])
             mock_svc.items.place_in.assert_called_once_with(item_id, cat_id_add)
             mock_svc.items.remove_from.assert_called_once_with(item_id, cat_id_remove)
 
 
-class TestItemCategoryAssignmentMixin:
-    """Tests for ItemCategoryAssignmentMixin.get_form and save_model."""
+class TestTaxomeshItemCategoriesMixin:
+    """Tests for TaxomeshItemCategoriesMixin.get_form and save_model."""
 
     def _make_concrete_admin(self) -> _ConsumerItemAdmin:
-        """Return a ModelAdmin that uses ItemCategoryAssignmentMixin backed by ItemModel."""
+        """Return a ModelAdmin that uses TaxomeshItemCategoriesMixin backed by ItemModel."""
         site = AdminSite()
         return _ConsumerItemAdmin(ItemModel, site)
 
@@ -789,9 +789,9 @@ class TestItemCategoryAssignmentMixin:
 
     def test_taxomesh_external_id_attr_default_is_pk(self) -> None:
         """Default taxomesh_external_id_attr is 'pk'."""
-        from taxomesh.contrib.django.admin import ItemCategoryAssignmentMixin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import TaxomeshItemCategoriesMixin  # noqa: PLC0415
 
-        assert ItemCategoryAssignmentMixin.taxomesh_external_id_attr == "pk"
+        assert TaxomeshItemCategoriesMixin.taxomesh_external_id_attr == "pk"
 
 
 # ---------------------------------------------------------------------------
