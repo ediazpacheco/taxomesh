@@ -111,7 +111,9 @@ These rules apply to the name of a member:
 - The first word of a name tells what the member returns. `list` returns a sequence. `get`, and the
   port's `find`, return one row or `None`. `get_many`, and the port's `map`, return a mapping.
   `count` returns an `int`. A sequence of rows comes from a `list` member alone, or from `search`:
-  the root categories are `categories.list_roots()`.
+  the root categories are `categories.list_roots()`. The one exception is outside the port:
+  `DjangoRepository.get_enabled_categories_queryset()` returns a `QuerySet`, as Django's
+  `get_queryset()` does.
 
 - A method starts with a verb, and what a noun names is a property. `node.ancestors`, `graph.roots`
   and `svc.info` are properties. `svc.load_graph()`, `related.list_items_of_type()` and

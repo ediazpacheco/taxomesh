@@ -62,7 +62,7 @@ def _item_page(rows: _Rows) -> str:
 
 
 def _graph_branch(rows: _Rows) -> str:
-    return f"{reverse('admin:taxomesh_contrib_django_graph_children')}?parent_uuid={rows.category_id}&depth=1"
+    return f"{reverse('admin:taxomesh_contrib_django_graph_children')}?parent_id={rows.category_id}&depth=1"
 
 
 class TestACategoryLinksToTheModelOfItsSetting:

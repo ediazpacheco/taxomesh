@@ -30,7 +30,7 @@ from django.urls import reverse  # noqa: E402
 
 from taxomesh import TaxomeshService  # noqa: E402
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
-from taxomesh.contrib.django.admin import CategoryModelAdmin, ItemModelAdmin, TagModelAdmin  # noqa: E402
+from taxomesh.contrib.django.admin import CategoryAdmin, ItemAdmin, TagAdmin  # noqa: E402
 from taxomesh.contrib.django.models import CategoryModel, CategoryParentLinkModel, ItemModel, TagModel  # noqa: E402
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 
@@ -40,7 +40,7 @@ CATEGORY_ADD_URL_NAME = "admin:taxomesh_contrib_django_categorymodel_add"
 CATEGORY_CHANGE_URL_NAME = "admin:taxomesh_contrib_django_categorymodel_change"
 TAG_ADD_URL_NAME = "admin:taxomesh_contrib_django_tagmodel_add"
 TAG_CHANGE_URL_NAME = "admin:taxomesh_contrib_django_tagmodel_change"
-TOP_LEVEL_BOX = "at_top_level"  # the read-only flag; a box of that name is ignored
+TOP_LEVEL_BOX = "is_root_category"  # the read-only flag; a box of that name is ignored
 
 
 def _request() -> HttpRequest:
@@ -160,7 +160,7 @@ class TestAnEditReachesStorage:
     """A changed field is stored, for each of the three fields a save could drop."""
 
     def test_an_items_external_id(self) -> None:
-        item_admin = ItemModelAdmin(ItemModel, admin.site)
+        item_admin = ItemAdmin(ItemModel, admin.site)
         obj = ItemModel(name="Kind of Blue", external_id="old", slug="", metadata={})
         item_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -171,7 +171,7 @@ class TestAnEditReachesStorage:
         assert ItemModel.objects.get(pk=obj.item_id).external_id == "new"
 
     def test_a_categorys_enabled_state(self) -> None:
-        category_admin = CategoryModelAdmin(CategoryModel, admin.site)
+        category_admin = CategoryAdmin(CategoryModel, admin.site)
         obj = CategoryModel(name="Jazz", description="", slug="", metadata={}, external_id=None)
         category_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -183,7 +183,7 @@ class TestAnEditReachesStorage:
 
     def test_a_tags_metadata_on_create(self) -> None:
         """Stored, and under the identifier the service assigned, which ``obj`` now carries."""
-        tag_admin = TagModelAdmin(TagModel, admin.site)
+        tag_admin = TagAdmin(TagModel, admin.site)
         obj = TagModel(tag_id=uuid4(), name="classic", metadata={"k": "v"})
         tag_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -191,7 +191,7 @@ class TestAnEditReachesStorage:
 
     def test_a_tags_metadata_on_change(self) -> None:
         """Seeded through the ORM so this test depends on the change path alone."""
-        tag_admin = TagModelAdmin(TagModel, admin.site)
+        tag_admin = TagAdmin(TagModel, admin.site)
         row = TagModel.objects.create(tag_id=uuid4(), name="classic", metadata={})
 
         row.metadata = {"x": 1}
@@ -210,7 +210,7 @@ class TestACreateKeepsItsEnabledState:
 
     @pytest.mark.parametrize("enabled", [True, False])
     def test_a_category(self, enabled: bool) -> None:
-        category_admin = CategoryModelAdmin(CategoryModel, admin.site)
+        category_admin = CategoryAdmin(CategoryModel, admin.site)
         obj = CategoryModel(name="Jazz", description="", slug="", metadata={}, external_id=None, enabled=enabled)
         category_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -218,7 +218,7 @@ class TestACreateKeepsItsEnabledState:
 
     @pytest.mark.parametrize("enabled", [True, False])
     def test_an_item(self, enabled: bool) -> None:
-        item_admin = ItemModelAdmin(ItemModel, admin.site)
+        item_admin = ItemAdmin(ItemModel, admin.site)
         obj = ItemModel(name="Kind of Blue", external_id=None, slug="", metadata={}, enabled=enabled)
         item_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -235,7 +235,7 @@ class TestTheFormRefusesTheReservedName:
     """
 
     def test_on_the_add_form(self) -> None:
-        form_class = CategoryModelAdmin(CategoryModel, admin.site).get_form(_request())
+        form_class = CategoryAdmin(CategoryModel, admin.site).get_form(_request())
         form = form_class(data=_category_form_data(ROOT_CATEGORY_NAME))
 
         assert not form.is_valid()
@@ -243,14 +243,14 @@ class TestTheFormRefusesTheReservedName:
 
     def test_on_the_change_form(self) -> None:
         row = CategoryModel.objects.create(name="Renamable", description="", slug="", metadata={})
-        form_class = CategoryModelAdmin(CategoryModel, admin.site).get_form(_request(), row)
+        form_class = CategoryAdmin(CategoryModel, admin.site).get_form(_request(), row)
         form = form_class(data=_category_form_data(ROOT_CATEGORY_NAME), instance=row)
 
         assert not form.is_valid()
         assert "name" in form.errors
 
     def test_an_ordinary_name_is_accepted(self) -> None:
-        form_class = CategoryModelAdmin(CategoryModel, admin.site).get_form(_request())
+        form_class = CategoryAdmin(CategoryModel, admin.site).get_form(_request())
 
         assert form_class(data=_category_form_data("Jazz")).is_valid()
 
@@ -277,7 +277,7 @@ class TestTheReservedNameIsReported:
     """
 
     def test_on_create(self) -> None:
-        category_admin = CategoryModelAdmin(CategoryModel, admin.site)
+        category_admin = CategoryAdmin(CategoryModel, admin.site)
         obj = CategoryModel(name=ROOT_CATEGORY_NAME, description="", slug="", metadata={}, external_id=None)
 
         with patch.object(category_admin, "message_user") as message_user:
@@ -287,7 +287,7 @@ class TestTheReservedNameIsReported:
         assert message_user.call_args.kwargs["level"] == messages.ERROR
 
     def test_on_rename(self) -> None:
-        category_admin = CategoryModelAdmin(CategoryModel, admin.site)
+        category_admin = CategoryAdmin(CategoryModel, admin.site)
         obj = CategoryModel(name="Renamable", description="", slug="", metadata={}, external_id=None)
         category_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -359,8 +359,8 @@ class TestTheTopLevel:
     @staticmethod
     def _top_level_flag(page: str) -> str:
         """The part of the page that renders the read-only flag."""
-        start = page.index("field-at_top_level")
-        return page[start : page.index("field-", start + len("field-at_top_level"))]
+        start = page.index("field-is_root_category")
+        return page[start : page.index("field-", start + len("field-is_root_category"))]
 
     def test_the_flag_is_shown_read_only(self, admin_client: Client) -> None:
         svc = _service()

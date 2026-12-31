@@ -3,8 +3,8 @@
   <div
     class="taxomesh-entry"
     data-kind="{{ entry.kind }}"
-    data-uuid="{{ entry.uuid }}"
-    data-parent-uuid="{{ entry.parent_uuid }}"
+    data-id="{{ entry.id }}"
+    data-parent-id="{{ entry.parent_id }}"
     data-sort-index="{{ entry.sort_index }}"
     data-depth="{{ entry.depth }}"
     draggable="true"
@@ -16,42 +16,42 @@
       <span style="color: #dc3545;" title="disabled">&#10007;</span>
     {% endif %}
 
-    {% if entry.has_descendants %}
+    {% if entry.has_children %}
       <button class="taxomesh-toggle">[+]</button>
     {% endif %}
 
     {% if entry.kind == "category" %}
       <span class="taxomesh-drag-handle" title="Drag to reorder or move">⠿</span>
       <span class="taxomesh-label">
-        <a href="{% url 'admin:taxomesh_contrib_django_categorymodel_change' entry.uuid %}">{{ entry.name }}</a>
+        <a href="{% url 'admin:taxomesh_contrib_django_categorymodel_change' entry.id %}">{{ entry.name }}</a>
       </span>
     {% else %}
       <span class="taxomesh-drag-handle" title="Drag to reorder or move">⠿</span>
-      {% with entry_rels=item_relations|get_item:entry.uuid %}
+      {% with entry_rels=item_relations|get_value:entry.id %}
         {% if entry_rels %}
-          <button class="taxomesh-toggle taxomesh-rel-toggle" data-item-uuid="{{ entry.uuid }}">[+]</button>
+          <button class="taxomesh-toggle taxomesh-rel-toggle" data-item-id="{{ entry.id }}">[+]</button>
         {% endif %}
       {% endwith %}
       <span class="taxomesh-label">
-        <a href="{% url 'admin:taxomesh_contrib_django_itemmodel_change' entry.uuid %}">{{ entry.name }}</a>
+        <a href="{% url 'admin:taxomesh_contrib_django_itemmodel_change' entry.id %}">{{ entry.name }}</a>
       </span>
     {% endif %}
 
-    {% if entry.linked_url %}
-      <a href="{{ entry.linked_url }}" title="View in admin" style="text-decoration:none; font-size:0.85em;">&#8599;</a>
+    {% if entry.linked_record_url %}
+      <a href="{{ entry.linked_record_url }}" title="View in admin" style="text-decoration:none; font-size:0.85em;">&#8599;</a>
     {% endif %}
   </div>
 
   {% if entry.kind == "item" %}
-    {% with entry_rels=item_relations|get_item:entry.uuid %}
+    {% with entry_rels=item_relations|get_value:entry.id %}
       {% if entry_rels %}
         <div
           class="taxomesh-relations"
-          data-item-uuid="{{ entry.uuid }}"
+          data-item-id="{{ entry.id }}"
           style="--item-depth: {{ entry.depth }};"
         >
           {% for rel in entry_rels %}
-            <div>[{{ rel.relation_type }}] &#8594; {{ rel.target_name }}</div>
+            <div>[{{ rel.relation_type }}] &#8594; {{ rel.target_item_name }}</div>
           {% endfor %}
         </div>
       {% endif %}

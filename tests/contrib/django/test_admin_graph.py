@@ -144,7 +144,7 @@ class TestRelationsToggle:
         svc.items.add_relation(item_a.item_id, item_b.item_id, "covers")
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
         content = response.content.decode()
         assert "covers" in content, "Expected relation type 'covers' to appear in children HTML fragment"
         assert "Beta" in content, "Expected target item name 'Beta' to appear in relation row"
@@ -176,7 +176,7 @@ class TestRelationsToggle:
         svc.items.add_relation(item_a.item_id, item_b.item_id, "covers")
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
         assert b"taxomesh-rel-toggle" in response.content, (
             "Expected a taxomesh-rel-toggle button for an item with outgoing relations in children fragment"
         )
@@ -220,7 +220,7 @@ class TestLinkedModel:
         cat = cats[0]
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
         assert "&#8599;" in response.content.decode(), (
             "Expected ↗ icon-link (&#8599;) for item with matching external_id in children fragment"
         )
@@ -369,7 +369,7 @@ class TestDepthAndRelations:
         svc.items.add_relation(item_a.item_id, item_b.item_id, "related_to")
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
         assert b"taxomesh-rel-toggle" in response.content, "Items with relations must have a rel-toggle button"
 
     def test_admin_graph_relation_rows_hidden_by_default(self, admin_client: Client) -> None:
@@ -539,7 +539,7 @@ class TestReorderView:
     """Tests for the graph reorder endpoint POST graph/reorder/ (drag-and-drop ordering)."""
 
     def test_reorder_items_returns_200(self, admin_client: Client) -> None:
-        """Valid POST with kind=item, existing parent_uuid, and ordered_uuids returns 200 {ok: true}."""
+        """Valid POST with kind=item, existing parent_id, and ordered_ids returns 200 {ok: true}."""
         import json  # noqa: PLC0415
 
         from django.urls import reverse  # noqa: PLC0415
@@ -560,8 +560,8 @@ class TestReorderView:
         url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         payload = {
             "kind": "item",
-            "parent_uuid": str(cat.category_id),
-            "ordered_uuids": [str(item_c.item_id), str(item_a.item_id), str(item_b.item_id)],
+            "parent_id": str(cat.category_id),
+            "ordered_ids": [str(item_c.item_id), str(item_a.item_id), str(item_b.item_id)],
         }
         response = admin_client.post(
             url,
@@ -589,8 +589,8 @@ class TestReorderView:
 
         url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         payload = {
-            "parent_uuid": str(cat.category_id),
-            "ordered_uuids": [str(item_a.item_id)],
+            "parent_id": str(cat.category_id),
+            "ordered_ids": [str(item_a.item_id)],
         }
         response = admin_client.post(
             url,
@@ -602,7 +602,7 @@ class TestReorderView:
         assert "error" in data
 
     def test_reorder_missing_parent_uuid_returns_400(self, admin_client: Client) -> None:
-        """POST without 'parent_uuid' field returns 400 with an error key."""
+        """POST without 'parent_id' field returns 400 with an error key."""
         import json  # noqa: PLC0415
 
         from django.urls import reverse  # noqa: PLC0415
@@ -617,7 +617,7 @@ class TestReorderView:
         url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         payload = {
             "kind": "item",
-            "ordered_uuids": [str(item_a.item_id)],
+            "ordered_ids": [str(item_a.item_id)],
         }
         response = admin_client.post(
             url,
@@ -629,7 +629,7 @@ class TestReorderView:
         assert "error" in data
 
     def test_reorder_unknown_parent_uuid_returns_400(self, admin_client: Client) -> None:
-        """POST with a well-formed but non-existent parent_uuid returns 400."""
+        """POST with a well-formed but non-existent parent_id returns 400."""
         import json  # noqa: PLC0415
         import uuid  # noqa: PLC0415
 
@@ -638,8 +638,8 @@ class TestReorderView:
         url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         payload = {
             "kind": "item",
-            "parent_uuid": str(uuid.uuid4()),
-            "ordered_uuids": [str(uuid.uuid4())],
+            "parent_id": str(uuid.uuid4()),
+            "ordered_ids": [str(uuid.uuid4())],
         }
         response = admin_client.post(
             url,
@@ -661,7 +661,7 @@ class TestReorderViewCategory:
     """Tests for the graph reorder endpoint with kind="category" (drag-and-drop category ordering)."""
 
     def test_reorder_categories_returns_200(self, admin_client: Client) -> None:
-        """Valid POST with kind=category, existing parent_uuid, and ordered_uuids returns 200 {ok: true}."""
+        """Valid POST with kind=category, existing parent_id, and ordered_ids returns 200 {ok: true}."""
         import json  # noqa: PLC0415
 
         from django.urls import reverse  # noqa: PLC0415
@@ -682,8 +682,8 @@ class TestReorderViewCategory:
         url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         payload = {
             "kind": "category",
-            "parent_uuid": str(parent.category_id),
-            "ordered_uuids": [
+            "parent_id": str(parent.category_id),
+            "ordered_ids": [
                 str(child_c.category_id),
                 str(child_a.category_id),
                 str(child_b.category_id),
@@ -699,7 +699,7 @@ class TestReorderViewCategory:
         assert data == {"ok": True}
 
     def test_reorder_categories_unknown_parent_returns_400(self, admin_client: Client) -> None:
-        """POST with kind=category and a well-formed but non-existent parent_uuid returns 400."""
+        """POST with kind=category and a well-formed but non-existent parent_id returns 400."""
         import json  # noqa: PLC0415
         import uuid  # noqa: PLC0415
 
@@ -708,8 +708,8 @@ class TestReorderViewCategory:
         url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         payload = {
             "kind": "category",
-            "parent_uuid": str(uuid.uuid4()),
-            "ordered_uuids": [str(uuid.uuid4()), str(uuid.uuid4())],
+            "parent_id": str(uuid.uuid4()),
+            "ordered_ids": [str(uuid.uuid4()), str(uuid.uuid4())],
         }
         response = admin_client.post(
             url,
@@ -728,8 +728,8 @@ class TestReorderViewCategory:
         url = reverse("admin:taxomesh_contrib_django_graph_reorder")
         payload = {
             "kind": "widget",
-            "parent_uuid": str(uuid.uuid4()),
-            "ordered_uuids": [],
+            "parent_id": str(uuid.uuid4()),
+            "ordered_ids": [],
         }
         response = admin_client.post(
             url,
@@ -741,10 +741,10 @@ class TestReorderViewCategory:
         assert "error" in data
 
 
-class TestReparentView:
-    """Tests for the graph reparent endpoint POST graph/reparent/ (drag-and-drop reparenting)."""
+class TestGraphMoveView:
+    """Tests for the graph move endpoint POST graph/move/ (drag-and-drop between parents)."""
 
-    def test_reparent_item_returns_200(self, admin_client: Client) -> None:
+    def test_move_item_returns_200(self, admin_client: Client) -> None:
         """Valid POST with kind=item, existing node/parent UUIDs returns 200 {ok: true}."""
         import json  # noqa: PLC0415
 
@@ -760,13 +760,13 @@ class TestReparentView:
         item_x = svc.items.create(name="X")
         svc.items.add_to_category(item_x.item_id, cat_a.category_id)
 
-        url = reverse("admin:taxomesh_contrib_django_graph_reparent")
+        url = reverse("admin:taxomesh_contrib_django_graph_move")
         payload = {
             "kind": "item",
-            "node_uuid": str(item_x.item_id),
-            "old_parent_uuid": str(cat_a.category_id),
-            "new_parent_uuid": str(cat_b.category_id),
-            "insert_before_uuid": None,
+            "id": str(item_x.item_id),
+            "from_parent_id": str(cat_a.category_id),
+            "to_parent_id": str(cat_b.category_id),
+            "before_id": None,
         }
         response = admin_client.post(
             url,
@@ -777,8 +777,8 @@ class TestReparentView:
         data = json.loads(response.content)
         assert data == {"ok": True}
 
-    def test_reparent_missing_field_returns_400(self, admin_client: Client) -> None:
-        """POST missing the node_uuid field returns 400 with an error key."""
+    def test_move_missing_field_returns_400(self, admin_client: Client) -> None:
+        """POST missing the id field returns 400 with an error key."""
         import json  # noqa: PLC0415
 
         from django.urls import reverse  # noqa: PLC0415
@@ -791,13 +791,13 @@ class TestReparentView:
         cat_a = svc.categories.create(name="MissingFieldA")
         cat_b = svc.categories.create(name="MissingFieldB")
 
-        url = reverse("admin:taxomesh_contrib_django_graph_reparent")
-        # Deliberately omit node_uuid
+        url = reverse("admin:taxomesh_contrib_django_graph_move")
+        # Deliberately omit id
         payload = {
             "kind": "item",
-            "old_parent_uuid": str(cat_a.category_id),
-            "new_parent_uuid": str(cat_b.category_id),
-            "insert_before_uuid": None,
+            "from_parent_id": str(cat_a.category_id),
+            "to_parent_id": str(cat_b.category_id),
+            "before_id": None,
         }
         response = admin_client.post(
             url,
@@ -808,20 +808,20 @@ class TestReparentView:
         data = json.loads(response.content)
         assert "error" in data
 
-    def test_reparent_invalid_kind_returns_400(self, admin_client: Client) -> None:
+    def test_move_invalid_kind_returns_400(self, admin_client: Client) -> None:
         """POST with an unrecognised kind value returns 400."""
         import json  # noqa: PLC0415
         import uuid  # noqa: PLC0415
 
         from django.urls import reverse  # noqa: PLC0415
 
-        url = reverse("admin:taxomesh_contrib_django_graph_reparent")
+        url = reverse("admin:taxomesh_contrib_django_graph_move")
         payload = {
             "kind": "unknown",
-            "node_uuid": str(uuid.uuid4()),
-            "old_parent_uuid": str(uuid.uuid4()),
-            "new_parent_uuid": str(uuid.uuid4()),
-            "insert_before_uuid": None,
+            "id": str(uuid.uuid4()),
+            "from_parent_id": str(uuid.uuid4()),
+            "to_parent_id": str(uuid.uuid4()),
+            "before_id": None,
         }
         response = admin_client.post(
             url,
@@ -832,16 +832,16 @@ class TestReparentView:
         data = json.loads(response.content)
         assert "error" in data
 
-    def test_reparent_get_returns_405(self, admin_client: Client) -> None:
-        """GET to the reparent endpoint returns 405 Method Not Allowed."""
+    def test_move_get_returns_405(self, admin_client: Client) -> None:
+        """GET to the move endpoint returns 405 Method Not Allowed."""
         from django.urls import reverse  # noqa: PLC0415
 
-        url = reverse("admin:taxomesh_contrib_django_graph_reparent")
+        url = reverse("admin:taxomesh_contrib_django_graph_move")
         response = admin_client.get(url)
         assert response.status_code == 405
 
-    def test_reparent_same_parent_is_idempotent_or_allowed(self, admin_client: Client) -> None:
-        """POST with old_parent_uuid == new_parent_uuid returns 200 (backend allows same-parent reparent)."""
+    def test_move_same_parent_is_idempotent_or_allowed(self, admin_client: Client) -> None:
+        """POST with from_parent_id == to_parent_id returns 200 (backend allows a move within one parent)."""
         import json  # noqa: PLC0415
 
         from django.urls import reverse  # noqa: PLC0415
@@ -855,13 +855,13 @@ class TestReparentView:
         item_x = svc.items.create(name="SameParentX")
         svc.items.add_to_category(item_x.item_id, cat_a.category_id)
 
-        url = reverse("admin:taxomesh_contrib_django_graph_reparent")
+        url = reverse("admin:taxomesh_contrib_django_graph_move")
         payload = {
             "kind": "item",
-            "node_uuid": str(item_x.item_id),
-            "old_parent_uuid": str(cat_a.category_id),
-            "new_parent_uuid": str(cat_a.category_id),
-            "insert_before_uuid": None,
+            "id": str(item_x.item_id),
+            "from_parent_id": str(cat_a.category_id),
+            "to_parent_id": str(cat_a.category_id),
+            "before_id": None,
         }
         response = admin_client.post(
             url,
@@ -873,10 +873,10 @@ class TestReparentView:
         assert data == {"ok": True}
 
 
-class TestReparentViewCategory:
-    """Tests for reparent_view POST graph/reparent/ with kind="category"."""
+class TestGraphMoveViewCategory:
+    """Tests for graph_move_view POST graph/move/ with kind="category"."""
 
-    def test_reparent_category_returns_200(self, admin_client: Client) -> None:
+    def test_move_category_returns_200(self, admin_client: Client) -> None:
         """Valid POST with kind=category, existing UUIDs returns 200 {ok: true}."""
         import json  # noqa: PLC0415
 
@@ -892,13 +892,13 @@ class TestReparentViewCategory:
         child = svc.categories.create(name="RVCChild")
         svc.categories.add_parent(child.category_id, old_parent.category_id, sort_index=0)
 
-        url = reverse("admin:taxomesh_contrib_django_graph_reparent")
+        url = reverse("admin:taxomesh_contrib_django_graph_move")
         payload = {
             "kind": "category",
-            "node_uuid": str(child.category_id),
-            "old_parent_uuid": str(old_parent.category_id),
-            "new_parent_uuid": str(new_parent.category_id),
-            "insert_before_uuid": None,
+            "id": str(child.category_id),
+            "from_parent_id": str(old_parent.category_id),
+            "to_parent_id": str(new_parent.category_id),
+            "before_id": None,
         }
         response = admin_client.post(
             url,
@@ -909,8 +909,8 @@ class TestReparentViewCategory:
         data = json.loads(response.content)
         assert data == {"ok": True}
 
-    def test_reparent_root_category_returns_400(self, admin_client: Client) -> None:
-        """POST with the implicit root's identifier as node_uuid returns 400: the implicit root cannot be moved."""
+    def test_move_root_category_returns_400(self, admin_client: Client) -> None:
+        """POST with the implicit root's identifier as id returns 400: the implicit root cannot be moved."""
         import json  # noqa: PLC0415
 
         from django.urls import reverse  # noqa: PLC0415
@@ -920,13 +920,13 @@ class TestReparentViewCategory:
 
         root_uuid = TaxomeshService(repository=DjangoRepository())._root_id
 
-        url = reverse("admin:taxomesh_contrib_django_graph_reparent")
+        url = reverse("admin:taxomesh_contrib_django_graph_move")
         payload = {
             "kind": "category",
-            "node_uuid": str(root_uuid),
-            "old_parent_uuid": str(root_uuid),
-            "new_parent_uuid": str(root_uuid),
-            "insert_before_uuid": None,
+            "id": str(root_uuid),
+            "from_parent_id": str(root_uuid),
+            "to_parent_id": str(root_uuid),
+            "before_id": None,
         }
         response = admin_client.post(
             url,
@@ -937,7 +937,7 @@ class TestReparentViewCategory:
         data = json.loads(response.content)
         assert data["error"] == "The implicit root cannot be moved"
 
-    def test_reparent_category_cycle_returns_400(self, admin_client: Client) -> None:
+    def test_move_category_cycle_returns_400(self, admin_client: Client) -> None:
         """POST that would create a DAG cycle returns 400 with a cycle error message."""
         import json  # noqa: PLC0415
 
@@ -954,13 +954,13 @@ class TestReparentViewCategory:
         svc.categories.add_parent(ancestor.category_id, ancestor_parent.category_id, sort_index=0)
         svc.categories.add_parent(descendant.category_id, ancestor.category_id, sort_index=0)
 
-        url = reverse("admin:taxomesh_contrib_django_graph_reparent")
+        url = reverse("admin:taxomesh_contrib_django_graph_move")
         payload = {
             "kind": "category",
-            "node_uuid": str(ancestor.category_id),
-            "old_parent_uuid": str(ancestor_parent.category_id),
-            "new_parent_uuid": str(descendant.category_id),
-            "insert_before_uuid": None,
+            "id": str(ancestor.category_id),
+            "from_parent_id": str(ancestor_parent.category_id),
+            "to_parent_id": str(descendant.category_id),
+            "before_id": None,
         }
         response = admin_client.post(
             url,
@@ -978,20 +978,20 @@ class TestReparentViewCategory:
         assert prefix is not None
         assert (prefix.group(1) + data["error"]).count("Cycle detected") == 1
 
-    def test_reparent_category_not_found_returns_400(self, admin_client: Client) -> None:
+    def test_move_category_not_found_returns_400(self, admin_client: Client) -> None:
         """POST with a non-existent category UUID returns 400."""
         import json  # noqa: PLC0415
         import uuid  # noqa: PLC0415
 
         from django.urls import reverse  # noqa: PLC0415
 
-        url = reverse("admin:taxomesh_contrib_django_graph_reparent")
+        url = reverse("admin:taxomesh_contrib_django_graph_move")
         payload = {
             "kind": "category",
-            "node_uuid": str(uuid.uuid4()),
-            "old_parent_uuid": str(uuid.uuid4()),
-            "new_parent_uuid": str(uuid.uuid4()),
-            "insert_before_uuid": None,
+            "id": str(uuid.uuid4()),
+            "from_parent_id": str(uuid.uuid4()),
+            "to_parent_id": str(uuid.uuid4()),
+            "before_id": None,
         }
         response = admin_client.post(
             url,
@@ -1004,7 +1004,7 @@ class TestReparentViewCategory:
 
 
 class TestExpandCollapseAfterDnd:
-    """Regression: expand/collapse toggles remain functional after reorder and reparent."""
+    """Regression: expand/collapse toggles remain functional after reorder and move."""
 
     def test_toggle_buttons_present_after_item_reorder(self, admin_client: Client) -> None:
         """After reordering items in a category, the graph view still renders toggle buttons."""
@@ -1029,8 +1029,8 @@ class TestExpandCollapseAfterDnd:
             data=json.dumps(
                 {
                     "kind": "item",
-                    "parent_uuid": str(cat.category_id),
-                    "ordered_uuids": [str(item_b.item_id), str(item_a.item_id)],
+                    "parent_id": str(cat.category_id),
+                    "ordered_ids": [str(item_b.item_id), str(item_a.item_id)],
                 }
             ),
             content_type="application/json",
@@ -1043,8 +1043,8 @@ class TestExpandCollapseAfterDnd:
             "Toggle buttons must still be present after item reorder"
         )
 
-    def test_toggle_buttons_present_after_item_reparent(self, admin_client: Client) -> None:
-        """After reparenting an item, graph view still renders toggle buttons for non-empty categories."""
+    def test_toggle_buttons_present_after_item_move(self, admin_client: Client) -> None:
+        """After moving an item, graph view still renders toggle buttons for non-empty categories."""
         import json  # noqa: PLC0415
 
         from django.urls import reverse  # noqa: PLC0415
@@ -1061,16 +1061,16 @@ class TestExpandCollapseAfterDnd:
         svc.items.add_to_category(item_x.item_id, cat_a.category_id, sort_index=0)
         svc.items.add_to_category(item_y.item_id, cat_b.category_id, sort_index=0)
 
-        reparent_url = reverse("admin:taxomesh_contrib_django_graph_reparent")
+        move_url = reverse("admin:taxomesh_contrib_django_graph_move")
         admin_client.post(
-            reparent_url,
+            move_url,
             data=json.dumps(
                 {
                     "kind": "item",
-                    "node_uuid": str(item_x.item_id),
-                    "old_parent_uuid": str(cat_a.category_id),
-                    "new_parent_uuid": str(cat_b.category_id),
-                    "insert_before_uuid": None,
+                    "id": str(item_x.item_id),
+                    "from_parent_id": str(cat_a.category_id),
+                    "to_parent_id": str(cat_b.category_id),
+                    "before_id": None,
                 }
             ),
             content_type="application/json",
@@ -1081,11 +1081,11 @@ class TestExpandCollapseAfterDnd:
         assert response.status_code == 200
         # cat_b now has 2 items → must show a toggle button in initial graph page
         assert b'class="taxomesh-toggle"' in response.content, (
-            "Toggle buttons must still be present after item reparent (cat_b now has items)"
+            "Toggle buttons must still be present after item move (cat_b now has items)"
         )
         # Items themselves are lazy-loaded; verify via children endpoint
         children_url = reverse("admin:taxomesh_contrib_django_graph_children")
-        children_resp = admin_client.get(children_url, {"parent_uuid": str(cat_b.category_id), "depth": "1"})
+        children_resp = admin_client.get(children_url, {"parent_id": str(cat_b.category_id), "depth": "1"})
         content = children_resp.content.decode()
         assert "ECRX" in content
         assert "ECRY" in content
@@ -1124,7 +1124,7 @@ class TestGraphChildrenView:
     """Tests for the lazy-load children endpoint GET graph/children/."""
 
     def test_returns_items_for_category(self, admin_client: Client) -> None:
-        """GET graph/children/?parent_uuid=<uuid>&depth=1 returns items in that category."""
+        """GET graph/children/?parent_id=<uuid>&depth=1 returns items in that category."""
         from django.urls import reverse  # noqa: PLC0415
 
         from taxomesh import TaxomeshService  # noqa: PLC0415
@@ -1139,7 +1139,7 @@ class TestGraphChildrenView:
         svc.items.add_to_category(item_b.item_id, cat.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
         assert response.status_code == 200
         content = response.content.decode()
         assert "ChildItemA" in content
@@ -1159,7 +1159,7 @@ class TestGraphChildrenView:
         svc.categories.add_parent(child.category_id, parent.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(parent.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(parent.category_id), "depth": "1"})
         assert response.status_code == 200
         assert b"SubChildCat" in response.content
 
@@ -1177,7 +1177,7 @@ class TestGraphChildrenView:
         svc.items.add_to_category(item.item_id, cat.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "2"})
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "2"})
         assert response.status_code == 200
         assert b'data-depth="2"' in response.content, "Returned entries must carry data-depth=2"
 
@@ -1197,14 +1197,14 @@ class TestGraphChildrenView:
         svc.categories.add_parent(grandchild.category_id, child.category_id)
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(root.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(root.category_id), "depth": "1"})
         assert response.status_code == 200
         assert b'class="taxomesh-toggle"' in response.content, (
             "Subcategory with grandchildren must have a toggle button"
         )
 
     def test_missing_parent_uuid_returns_400(self, admin_client: Client) -> None:
-        """GET without parent_uuid returns 400."""
+        """GET without parent_id returns 400."""
         from django.urls import reverse  # noqa: PLC0415
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
@@ -1212,11 +1212,11 @@ class TestGraphChildrenView:
         assert response.status_code == 400
 
     def test_invalid_parent_uuid_returns_400(self, admin_client: Client) -> None:
-        """GET with a malformed parent_uuid returns 400."""
+        """GET with a malformed parent_id returns 400."""
         from django.urls import reverse  # noqa: PLC0415
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": "not-a-uuid"})
+        response = admin_client.get(url, {"parent_id": "not-a-uuid"})
         assert response.status_code == 400
 
     def test_item_relations_appear_in_fragment(self, admin_client: Client) -> None:
@@ -1236,14 +1236,14 @@ class TestGraphChildrenView:
         svc.items.add_relation(src.item_id, tgt.item_id, "uses")
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
         content = response.content.decode()
         assert response.status_code == 200
         assert "uses" in content, "Relation type must appear in fragment"
         assert "RelTgt" in content, "Target item name must appear in fragment"
         assert "taxomesh-rel-toggle" in content, "Rel-toggle button must appear for item with relations"
 
-    def test_linked_url_appears_in_fragment(self, admin_client: Client, settings: SettingsWrapper) -> None:
+    def test_linked_record_url_appears_in_fragment(self, admin_client: Client, settings: SettingsWrapper) -> None:
         """Items with a matching external_id get a ↗ icon in the children fragment."""
         from django.contrib.auth.models import User  # noqa: PLC0415
         from django.urls import reverse  # noqa: PLC0415
@@ -1261,7 +1261,7 @@ class TestGraphChildrenView:
         settings.TAXOMESH_LINKED_MODEL = "auth.User"
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
         assert "&#8599;" in response.content.decode(), (
             "Expected ↗ icon-link in children fragment for item with matching external_id"
         )
@@ -1289,7 +1289,7 @@ class TestGraphChildrenView:
         svc.items.update(gone.item_id, enabled=False)
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_uuid": str(cat.category_id), "depth": "1"})
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
         content = response.content.decode()
         assert "RelTargetLive" in content, "a relation to an enabled item must still render"
         assert "RelTargetDisabled" not in content, (

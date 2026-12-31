@@ -108,7 +108,7 @@ class JsonEditorWidget(forms.Widget):
         return mark_safe(str(textarea_html) + str(div_html) + script)
 
 
-class JsonEditorFormField(forms.JSONField):
+class JsonObjectFormField(forms.JSONField):
     """The form field of ``metadata``: an empty submission is ``{}``, and the field accepts only a JSON object."""
 
     def clean(self, value: object) -> object:
@@ -125,7 +125,7 @@ class JsonEditorFormField(forms.JSONField):
         return cleaned
 
 
-class TaxomeshLinkedFKWidget(AutocompleteSelect):
+class TaxomeshForeignKeyWidget(AutocompleteSelect):
     """An ``AutocompleteSelect`` that adds a '↗' link to the admin page of the selected object.
 
     Its HTML is the Select2 autocomplete of a foreign key, and a link to the admin change page of
@@ -138,18 +138,18 @@ class TaxomeshLinkedFKWidget(AutocompleteSelect):
 
     Usage (per-field widget override)::
 
-        from taxomesh.contrib.django.widgets import TaxomeshLinkedFKWidget
+        from taxomesh.contrib.django.widgets import TaxomeshForeignKeyWidget
 
         class MyForm(forms.ModelForm):
             def __init__(self, *args, **kwargs):
                 super().__init__(*args, **kwargs)
-                self.fields["item"].widget = TaxomeshLinkedFKWidget(
+                self.fields["item"].widget = TaxomeshForeignKeyWidget(
                     field=MyModel._meta.get_field("item"),
                     admin_site=admin.site,
                 )
 
     To use it on every taxomesh foreign key of an admin, with no code for each field, use
-    ``taxomesh.contrib.django.admin.TaxomeshLinkedFKMixin``.
+    ``taxomesh.contrib.django.admin.TaxomeshForeignKeyMixin``.
     """
 
     # Any: an override takes what django-stubs' Widget.render takes, whose attrs are dict[str, Any].

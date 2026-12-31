@@ -8,25 +8,32 @@ from typing import TypedDict
 
 
 class GraphEntry(TypedDict):
-    """One entry of the graph page, as the template shows it: a category or an item."""
+    """One entry of the graph page, as the template shows it: a category or an item.
+
+    ``parent_id`` is the identifier of the entry above this one in the drawn tree. For a category it
+    is a parent category, or ``""`` for a root category. For an item it is the category that the
+    entry is drawn in: the page draws an item once for each category that it is in. An item has no
+    parent in the graph of categories, so "parent" here is only the place of the entry in the tree.
+    ``has_children`` tells whether the page draws entries below this one: child categories or items.
+    """
 
     depth: int
     kind: str
     name: str
-    uuid: str
+    id: str
     enabled: bool
     external_id: str | None
-    linked_url: str | None
-    has_descendants: bool
+    linked_record_url: str | None
+    has_children: bool
     depth_limited: bool
     initially_collapsed: bool
     sort_index: int
-    parent_uuid: str
+    parent_id: str
 
 
 class RelationEntry(TypedDict):
     """One outgoing relation of an item, as the template shows it."""
 
     relation_type: str
-    target_name: str
-    target_uuid: str
+    target_item_name: str
+    target_item_id: str

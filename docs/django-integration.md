@@ -55,11 +55,11 @@ a strict Content Security Policy, those pages cannot edit `metadata`. The admin 
   parent, or moves them to another parent. Children load when you open a branch.
 - **A debug page** of taxomesh's diagnostic information.
 - **Two mixins for your own `ModelAdmin`s**, in `taxomesh.contrib.django.admin`:
-  - `TaxomeshLinkedFKMixin` shows every foreign key to `ItemModel` or `CategoryModel` as an
+  - `TaxomeshForeignKeyMixin` shows every foreign key to `ItemModel` or `CategoryModel` as an
     autocomplete, with a link to its taxomesh page.
   - `TaxomeshItemCategoriesMixin` adds a *categories* field, which offers the enabled categories, to
-    a model whose primary key is the external id of an item. To use another attribute than the
-    primary key, set `taxomesh_external_id_attr`. With `fields` or `fieldsets`, the page shows the
+    a model whose primary key is the external id of an item. To use another field than the
+    primary key, set `taxomesh_external_id_field`. With `fields` or `fieldsets`, the page shows the
     field only where they name it. Without them, it shows the field last. A save changes category links
     only when the page shows the field. It changes no category link in a category that the field does
     not offer: a category link in a disabled category stays.
@@ -79,10 +79,10 @@ no setting applies to its rows.
 
 ### Add a sort mode to the graph view
 
-1. Subclass `CategoryModelAdmin`, and extend its `sort_modes`, a list of `(key, label, function)`.
+1. Subclass `CategoryAdmin`, and extend its `graph_sort_modes`, a list of `(key, label, function)`.
    The function takes a list of `GraphEntry` (`taxomesh.contrib.django.graph_types`), and returns it
    in the order to show.
-2. taxomesh registers `CategoryModelAdmin`, which serves the graph view. Unregister it with
+2. taxomesh registers `CategoryAdmin`, which serves the graph view. Unregister it with
    `admin.site.unregister(CategoryModel)`.
 3. Register yours with `admin.site.register(CategoryModel, YourAdmin)`.
 

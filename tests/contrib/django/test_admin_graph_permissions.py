@@ -26,7 +26,7 @@ from taxomesh.domain.models import Category, Item  # noqa: E402
 pytestmark = pytest.mark.django_db
 
 REORDER: Final[str] = "admin:taxomesh_contrib_django_graph_reorder"
-REPARENT: Final[str] = "admin:taxomesh_contrib_django_graph_reparent"
+MOVE: Final[str] = "admin:taxomesh_contrib_django_graph_move"
 GRAPH: Final[str] = "admin:taxomesh_contrib_django_graph"
 CHILDREN: Final[str] = "admin:taxomesh_contrib_django_graph_children"
 
@@ -80,33 +80,33 @@ def _post(client: Client, url: str, payload: Mapping[str, object]) -> int:
 def _move_category(client: Client, scene: Scene) -> int:
     payload = {
         "kind": "category",
-        "node_uuid": str(scene.b.category_id),
-        "old_parent_uuid": "",
-        "new_parent_uuid": str(scene.a.category_id),
-        "insert_before_uuid": None,
+        "id": str(scene.b.category_id),
+        "from_parent_id": "",
+        "to_parent_id": str(scene.a.category_id),
+        "before_id": None,
     }
-    return _post(client, REPARENT, payload)
+    return _post(client, MOVE, payload)
 
 
 def _reorder_categories(client: Client, scene: Scene) -> int:
     order = [str(category.category_id) for category in (scene.c, scene.b, scene.a)]
-    return _post(client, REORDER, {"kind": "category", "parent_uuid": "", "ordered_uuids": order})
+    return _post(client, REORDER, {"kind": "category", "parent_id": "", "ordered_ids": order})
 
 
 def _move_item(client: Client, scene: Scene) -> int:
     payload = {
         "kind": "item",
-        "node_uuid": str(scene.i.item_id),
-        "old_parent_uuid": str(scene.a.category_id),
-        "new_parent_uuid": str(scene.b.category_id),
-        "insert_before_uuid": None,
+        "id": str(scene.i.item_id),
+        "from_parent_id": str(scene.a.category_id),
+        "to_parent_id": str(scene.b.category_id),
+        "before_id": None,
     }
-    return _post(client, REPARENT, payload)
+    return _post(client, MOVE, payload)
 
 
 def _reorder_items(client: Client, scene: Scene) -> int:
     order = [str(scene.j.item_id), str(scene.i.item_id)]
-    return _post(client, REORDER, {"kind": "item", "parent_uuid": str(scene.a.category_id), "ordered_uuids": order})
+    return _post(client, REORDER, {"kind": "item", "parent_id": str(scene.a.category_id), "ordered_ids": order})
 
 
 UNCHANGED: Final[dict[str, list[str]]] = {"top": ["A", "B", "C"], "under A": [], "in A": ["I", "J"], "in B": []}
@@ -163,7 +163,7 @@ def test_the_graph_and_a_categorys_children_answer_every_staff_user(scene: Scene
     client = _client(*codenames)
 
     page = client.get(reverse(GRAPH))
-    children = client.get(reverse(CHILDREN), {"parent_uuid": str(scene.a.category_id)})
+    children = client.get(reverse(CHILDREN), {"parent_id": str(scene.a.category_id)})
 
     assert (page.status_code, children.status_code) == (200, 200)
     assert "I" in children.content.decode()
@@ -173,8 +173,8 @@ def test_an_anonymous_user_is_sent_to_the_login_page(scene: Scene) -> None:
     client = Client()
     answers = [
         client.get(reverse(GRAPH)),
-        client.get(reverse(CHILDREN), {"parent_uuid": str(scene.a.category_id)}),
-        client.post(reverse(REPARENT), data="{}", content_type="application/json"),
+        client.get(reverse(CHILDREN), {"parent_id": str(scene.a.category_id)}),
+        client.post(reverse(MOVE), data="{}", content_type="application/json"),
         client.post(reverse(REORDER), data="{}", content_type="application/json"),
     ]
 

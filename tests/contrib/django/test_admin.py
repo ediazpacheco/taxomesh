@@ -19,7 +19,7 @@ from pytest_django.fixtures import SettingsWrapper  # noqa: E402
 
 from taxomesh import TaxomeshService  # noqa: E402
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
-from taxomesh.contrib.django.admin import CategoryModelAdmin, ItemModelAdmin  # noqa: E402
+from taxomesh.contrib.django.admin import CategoryAdmin, ItemAdmin  # noqa: E402
 from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
     CategoryParentLinkModel,
@@ -163,8 +163,8 @@ class TestTheEditorReadsNoModelClassName:
         """A row's label names both ends of its link: the inline reads them in the query of its links."""
         request = RequestFactory().get("/")
         request.user = admin_user
-        category_admin = CategoryModelAdmin(CategoryModel, admin.site)
-        item_admin = ItemModelAdmin(ItemModel, admin.site)
+        category_admin = CategoryAdmin(CategoryModel, admin.site)
+        item_admin = ItemAdmin(ItemModel, admin.site)
         inlines = [*category_admin.get_inline_instances(request), *item_admin.get_inline_instances(request)]
 
         for inline in inlines:
@@ -274,12 +274,12 @@ class TestFlattenGraph:
         from taxomesh.contrib.django.admin import _category_entry, _item_entry  # noqa: PLC0415
         from taxomesh.domain.models import Category, Item  # noqa: PLC0415
 
-        parent_uuid = str(uuid4())
+        parent_id = str(uuid4())
         cat = Category(name="TestCat", slug="test-cat", external_id="ext-1")
         item = Item(name="TestItem", slug="test-item", external_id="EXT-1")
         entries = [
-            _item_entry(item, depth=1, parent_uuid=parent_uuid, sort_index=0),
-            _category_entry(cat, depth=1, parent_uuid=parent_uuid, has_descendants=False, sort_index=0),
+            _item_entry(item, depth=1, parent_id=parent_id, sort_index=0),
+            _category_entry(cat, depth=1, parent_id=parent_id, has_children=False, sort_index=0),
         ]
         forbidden_keys = {"slug", "indent_em"}
         for entry in entries:
@@ -292,11 +292,11 @@ class TestFlattenGraph:
         from taxomesh.contrib.django.admin import _category_entry, _item_entry  # noqa: PLC0415
         from taxomesh.domain.models import Category, Item  # noqa: PLC0415
 
-        parent_uuid = str(uuid4())
+        parent_id = str(uuid4())
         cat = Category(name="Rock", slug="rock", external_id="genre-rock")
         item = Item(name="Song", external_id="EXT-2")
-        cat_entry = _category_entry(cat, depth=1, parent_uuid=parent_uuid, has_descendants=False, sort_index=0)
-        item_entry = _item_entry(item, depth=1, parent_uuid=parent_uuid, sort_index=0)
+        cat_entry = _category_entry(cat, depth=1, parent_id=parent_id, has_children=False, sort_index=0)
+        item_entry = _item_entry(item, depth=1, parent_id=parent_id, sort_index=0)
         assert cat_entry["kind"] == "category"
         assert item_entry["kind"] == "item"
         assert cat_entry["name"] == str(cat)
@@ -337,14 +337,14 @@ class TestGraphProxyAdminIndex:
 
 
 class TestRootCategoryHidden:
-    """Root category must not appear in CategoryModelAdmin list view or FK dropdowns."""
+    """Root category must not appear in CategoryAdmin list view or FK dropdowns."""
 
     def test_get_queryset_excludes_root(self) -> None:
-        """CategoryModelAdmin.get_queryset() must not return the root category."""
+        """CategoryAdmin.get_queryset() must not return the root category."""
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: PLC0415
         from taxomesh.contrib.django.models import CategoryModel  # noqa: PLC0415
         from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: PLC0415
 
@@ -352,7 +352,7 @@ class TestRootCategoryHidden:
         CategoryModel.objects.create(name="Electronics")
 
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = MagicMock(spec=HttpRequest)
         qs = admin_obj.get_queryset(request)
 
@@ -361,11 +361,11 @@ class TestRootCategoryHidden:
         assert "Electronics" in names
 
     def test_parent_category_dropdown_excludes_root(self) -> None:
-        """CategoryParentLinkInline FK dropdown for parent_category must exclude root."""
+        """CategoryParentsInline FK dropdown for parent_category must exclude root."""
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryParentLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryParentsInline  # noqa: PLC0415
         from taxomesh.contrib.django.models import CategoryModel, CategoryParentLinkModel  # noqa: PLC0415
         from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: PLC0415
 
@@ -373,7 +373,7 @@ class TestRootCategoryHidden:
         CategoryModel.objects.create(name="Electronics")
 
         site = AdminSite()
-        inline = CategoryParentLinkInline(CategoryModel, site)
+        inline = CategoryParentsInline(CategoryModel, site)
         request = MagicMock(spec=HttpRequest)
 
         db_field = CategoryParentLinkModel._meta.get_field("parent_category")
@@ -397,25 +397,25 @@ class TestSlugAdminConfig:
     def test_category_admin_fields_includes_slug(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: PLC0415
 
-        admin_obj = CategoryModelAdmin(CategoryModel, AdminSite())
+        admin_obj = CategoryAdmin(CategoryModel, AdminSite())
         assert "slug" in admin_obj.fields
 
     def test_category_admin_search_fields_includes_slug(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: PLC0415
 
-        admin_obj = CategoryModelAdmin(CategoryModel, AdminSite())
+        admin_obj = CategoryAdmin(CategoryModel, AdminSite())
         assert "slug" in admin_obj.search_fields
 
     def test_the_record_that_a_row_links_to_is_a_linked_record(self) -> None:
         """The glossary says "record" for a row of the application, and the two admin names follow it."""
         from taxomesh.contrib.django import admin as taxomesh_admin  # noqa: PLC0415
 
-        assert hasattr(taxomesh_admin.TaxomeshAdminMixin, "linked_record_url")
-        assert not hasattr(taxomesh_admin.TaxomeshAdminMixin, "linked_object_url")
+        assert hasattr(taxomesh_admin.TaxomeshLinkedRecordMixin, "linked_record_url")
+        assert not hasattr(taxomesh_admin.TaxomeshLinkedRecordMixin, "linked_object_url")
         assert hasattr(taxomesh_admin, "HasLinkedRecordListFilter")
         assert not hasattr(taxomesh_admin, "HasLinkedObjectListFilter")
         assert taxomesh_admin.HasLinkedRecordListFilter.parameter_name == "has_linked_record"
@@ -423,33 +423,33 @@ class TestSlugAdminConfig:
     def test_category_admin_list_filter_includes_has_slug_filter(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin, HasSlugListFilter  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin, HasSlugListFilter  # noqa: PLC0415
 
-        admin_obj = CategoryModelAdmin(CategoryModel, AdminSite())
+        admin_obj = CategoryAdmin(CategoryModel, AdminSite())
         assert HasSlugListFilter in admin_obj.list_filter
 
     def test_item_admin_fields_includes_slug(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
-        admin_obj = ItemModelAdmin(ItemModel, AdminSite())
+        admin_obj = ItemAdmin(ItemModel, AdminSite())
         assert "slug" in admin_obj.fields
 
     def test_item_admin_search_fields_includes_slug(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
-        admin_obj = ItemModelAdmin(ItemModel, AdminSite())
+        admin_obj = ItemAdmin(ItemModel, AdminSite())
         assert "slug" in admin_obj.search_fields
 
     def test_item_admin_list_filter_includes_has_slug_filter(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import HasSlugListFilter, ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import HasSlugListFilter, ItemAdmin  # noqa: PLC0415
 
-        admin_obj = ItemModelAdmin(ItemModel, AdminSite())
+        admin_obj = ItemAdmin(ItemModel, AdminSite())
         assert HasSlugListFilter in admin_obj.list_filter
 
     @pytest.mark.django_db
@@ -458,7 +458,7 @@ class TestSlugAdminConfig:
 
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin, HasSlugListFilter  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin, HasSlugListFilter  # noqa: PLC0415
 
         CategoryModel.objects.create(name="With Slug", slug="w")
         CategoryModel.objects.create(name="No Slug", slug="")
@@ -467,7 +467,7 @@ class TestSlugAdminConfig:
             MagicMock(spec=HttpRequest),
             {"has_slug": ["yes"]},
             CategoryModel,
-            CategoryModelAdmin(CategoryModel, admin.site),
+            CategoryAdmin(CategoryModel, admin.site),
         )
         qs = f.queryset(MagicMock(spec=HttpRequest), CategoryModel.objects.all())
         names = list(qs.values_list("name", flat=True))
@@ -480,7 +480,7 @@ class TestSlugAdminConfig:
 
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin, HasSlugListFilter  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin, HasSlugListFilter  # noqa: PLC0415
 
         CategoryModel.objects.create(name="With Slug", slug="w")
         CategoryModel.objects.create(name="No Slug", slug="")
@@ -489,7 +489,7 @@ class TestSlugAdminConfig:
             MagicMock(spec=HttpRequest),
             {"has_slug": ["no"]},
             CategoryModel,
-            CategoryModelAdmin(CategoryModel, admin.site),
+            CategoryAdmin(CategoryModel, admin.site),
         )
         qs = f.queryset(MagicMock(spec=HttpRequest), CategoryModel.objects.all())
         names = list(qs.values_list("name", flat=True))
@@ -508,9 +508,9 @@ class TestCategoryMetadataAdminConfig:
     def test_category_admin_fields_includes_metadata(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: PLC0415
 
-        admin_obj = CategoryModelAdmin(CategoryModel, AdminSite())
+        admin_obj = CategoryAdmin(CategoryModel, AdminSite())
         assert "metadata" in admin_obj.fields
 
     def test_category_admin_save_model_passes_metadata_on_update(self) -> None:
@@ -519,10 +519,10 @@ class TestCategoryMetadataAdminConfig:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = MagicMock(spec=HttpRequest)
 
         mock_obj = MagicMock(spec=CategoryModel)
@@ -545,10 +545,10 @@ class TestCategoryMetadataAdminConfig:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = MagicMock(spec=HttpRequest)
 
         mock_obj = MagicMock(spec=CategoryModel)
@@ -578,9 +578,9 @@ class TestItemMetadataAdminConfig:
     def test_item_admin_fields_includes_metadata(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
-        admin_obj = ItemModelAdmin(ItemModel, AdminSite())
+        admin_obj = ItemAdmin(ItemModel, AdminSite())
         assert "metadata" in admin_obj.fields
 
     def test_item_admin_save_model_passes_metadata_on_update(self) -> None:
@@ -589,10 +589,10 @@ class TestItemMetadataAdminConfig:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = MagicMock(spec=HttpRequest)
 
         mock_obj = MagicMock(spec=ItemModel)
@@ -616,10 +616,10 @@ class TestItemMetadataAdminConfig:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = MagicMock(spec=HttpRequest)
 
         mock_obj = MagicMock(spec=ItemModel)
@@ -661,15 +661,15 @@ class TestItemExternalIdOptional:
 
 
 class TestCategoryLinkedRecordUrl:
-    """Tests for CategoryModelAdmin.linked_record_url using the category-specific setting."""
+    """Tests for CategoryAdmin.linked_record_url using the category-specific setting."""
 
     def test_category_linked_record_url_empty_external_id(self) -> None:
         """With empty external_id, linked_record_url returns empty string regardless of settings."""
         from django.contrib import admin as dj_admin  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: PLC0415
 
-        cat_admin = CategoryModelAdmin(CategoryModel, dj_admin.site)
+        cat_admin = CategoryAdmin(CategoryModel, dj_admin.site)
         mock_obj = MagicMock()
         mock_obj.external_id = ""
         result = cat_admin.linked_record_url(mock_obj)
@@ -683,9 +683,9 @@ class TestCategoryLinkedRecordUrl:
             delattr(django.conf.settings, "TAXOMESH_CATEGORY_LINKED_MODEL")
         from django.contrib import admin as dj_admin  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: PLC0415
 
-        cat_admin = CategoryModelAdmin(CategoryModel, dj_admin.site)
+        cat_admin = CategoryAdmin(CategoryModel, dj_admin.site)
         mock_obj = MagicMock()
         mock_obj.external_id = "some-ext-id"
         result = cat_admin.linked_record_url(mock_obj)
@@ -797,33 +797,33 @@ class TestAdminFilters:
 class TestAutocompleteInlines:
     """Inline FK fields must use autocomplete_fields for scalability."""
 
-    def test_category_parent_link_inline_uses_autocomplete(self) -> None:
-        from taxomesh.contrib.django.admin import CategoryParentLinkInline  # noqa: PLC0415
+    def test_category_parents_inline_uses_autocomplete(self) -> None:
+        from taxomesh.contrib.django.admin import CategoryParentsInline  # noqa: PLC0415
 
-        assert CategoryParentLinkInline.autocomplete_fields == ["parent_category"]
+        assert CategoryParentsInline.autocomplete_fields == ["parent_category"]
 
     def test_item_category_link_inline_uses_autocomplete(self) -> None:
-        from taxomesh.contrib.django.admin import ItemCategoryLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemCategoriesInline  # noqa: PLC0415
 
-        assert ItemCategoryLinkInline.autocomplete_fields == ["category"]
+        assert ItemCategoriesInline.autocomplete_fields == ["category"]
 
     def test_item_tag_link_inline_uses_autocomplete(self) -> None:
-        from taxomesh.contrib.django.admin import ItemTagLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemTagsInline  # noqa: PLC0415
 
-        assert ItemTagLinkInline.autocomplete_fields == ["tag"]
+        assert ItemTagsInline.autocomplete_fields == ["tag"]
 
     def test_outgoing_relation_inline_uses_autocomplete(self) -> None:
-        from taxomesh.contrib.django.admin import OutgoingRelationLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemOutgoingRelationsInline  # noqa: PLC0415
 
-        assert OutgoingRelationLinkInline.autocomplete_fields == ["target_item"]
+        assert ItemOutgoingRelationsInline.autocomplete_fields == ["target_item"]
 
     @pytest.mark.django_db
     def test_root_exclusion_still_applied(self) -> None:
-        """formfield_for_foreignkey on CategoryParentLinkInline still excludes ROOT after autocomplete."""
+        """formfield_for_foreignkey on CategoryParentsInline still excludes ROOT after autocomplete."""
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryParentLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryParentsInline  # noqa: PLC0415
         from taxomesh.contrib.django.models import CategoryModel, CategoryParentLinkModel  # noqa: PLC0415
         from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: PLC0415
 
@@ -831,7 +831,7 @@ class TestAutocompleteInlines:
         CategoryModel.objects.create(name="Visible")
 
         site = AdminSite()
-        inline = CategoryParentLinkInline(CategoryModel, site)
+        inline = CategoryParentsInline(CategoryModel, site)
         request = MagicMock(spec=HttpRequest)
         db_field = CategoryParentLinkModel._meta.get_field("parent_category")
         form_field = inline.formfield_for_foreignkey(db_field, request)
@@ -992,10 +992,10 @@ class TestJsonEditorWidgetValidation:
         assert 'textarea.value="{}"' in output or "textarea.value='{}'" in output
 
     def test_clean_empty_string_returns_empty_dict(self) -> None:
-        from taxomesh.contrib.django.widgets import JsonEditorFormField  # noqa: PLC0415
+        from taxomesh.contrib.django.widgets import JsonObjectFormField  # noqa: PLC0415
 
         # metadata is blank=True in the model, so required=False in the form
-        field = JsonEditorFormField(required=False)
+        field = JsonObjectFormField(required=False)
         result = field.clean("")
         assert result == {}
 
@@ -1004,39 +1004,39 @@ class TestJsonEditorWidgetValidation:
         """Metadata is a JSON object: anything else is a form error, before the service sees it."""
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
-        from taxomesh.contrib.django.widgets import JsonEditorFormField  # noqa: PLC0415
+        from taxomesh.contrib.django.widgets import JsonObjectFormField  # noqa: PLC0415
 
-        field = JsonEditorFormField(required=False)
+        field = JsonObjectFormField(required=False)
         with pytest.raises(ValidationError, match="object"):
             field.clean(raw)
 
 
-class TestCategoryChildLinkInline:
-    def test_category_child_link_inline_registered_on_category_admin(self) -> None:
+class TestCategoryChildrenInline:
+    def test_category_children_inline_registered_on_category_admin(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline, CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin, CategoryChildrenInline  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         inline_classes = [type(inline) for inline in admin_obj.get_inline_instances(MagicMock())]
-        assert CategoryChildLinkInline in inline_classes
+        assert CategoryChildrenInline in inline_classes
 
-    def test_category_child_link_inline_shows_category_field(self) -> None:
+    def test_category_children_inline_shows_category_field(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryChildrenInline  # noqa: PLC0415
 
         site = AdminSite()
-        inline = CategoryChildLinkInline(CategoryModel, site)
+        inline = CategoryChildrenInline(CategoryModel, site)
         # No custom fields override — Django renders all fields including the
         # 'category' FK, which displays CategoryModel.__str__ (the child's name).
         assert not hasattr(inline, "fields") or inline.fields is None
 
-    def test_category_child_link_inline_queryset_reflects_parent_links(self) -> None:
+    def test_category_children_inline_queryset_reflects_parent_links(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryChildrenInline  # noqa: PLC0415
         from taxomesh.contrib.django.models import CategoryParentLinkModel  # noqa: PLC0415
 
         parent = CategoryModel.objects.create(name="Parent")
@@ -1044,7 +1044,7 @@ class TestCategoryChildLinkInline:
         CategoryParentLinkModel.objects.create(category=child, parent_category=parent, sort_index=0)
 
         site = AdminSite()
-        inline = CategoryChildLinkInline(CategoryModel, site)
+        inline = CategoryChildrenInline(CategoryModel, site)
         request = MagicMock()
         qs = inline.get_queryset(request).filter(parent_category=parent)
 
@@ -1053,39 +1053,39 @@ class TestCategoryChildLinkInline:
 
 
 # ---------------------------------------------------------------------------
-# TestCategoryChildLinkForm — DAG integrity validation via clean()
+# TestCategoryParentLinkForm — DAG integrity validation via clean()
 # ---------------------------------------------------------------------------
 
 
-class TestCategoryChildLinkForm:
-    def test_valid_child_link_form_is_valid(self) -> None:
-        from taxomesh.contrib.django.admin import CategoryChildLinkForm  # noqa: PLC0415
+class TestCategoryParentLinkForm:
+    def test_valid_link_form_is_valid(self) -> None:
+        from taxomesh.contrib.django.admin import CategoryParentLinkForm  # noqa: PLC0415
 
         cat_a = CategoryModel.objects.create(name="Cat A")
         cat_b = CategoryModel.objects.create(name="Cat B")
-        form = CategoryChildLinkForm(
+        form = CategoryParentLinkForm(
             data={"category": str(cat_b.pk), "parent_category": str(cat_a.pk), "sort_index": "0"}
         )
         assert form.is_valid()
 
     def test_self_link_raises_validation_error(self) -> None:
-        from taxomesh.contrib.django.admin import CategoryChildLinkForm  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryParentLinkForm  # noqa: PLC0415
 
         cat_a = CategoryModel.objects.create(name="Cat A")
-        form = CategoryChildLinkForm(
+        form = CategoryParentLinkForm(
             data={"category": str(cat_a.pk), "parent_category": str(cat_a.pk), "sort_index": "0"}
         )
         assert not form.is_valid()
 
     def test_cycle_raises_validation_error(self) -> None:
-        from taxomesh.contrib.django.admin import CategoryChildLinkForm  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryParentLinkForm  # noqa: PLC0415
         from taxomesh.contrib.django.models import CategoryParentLinkModel  # noqa: PLC0415
 
         cat_a = CategoryModel.objects.create(name="Cat A")
         cat_b = CategoryModel.objects.create(name="Cat B")
         CategoryParentLinkModel.objects.create(category=cat_b, parent_category=cat_a, sort_index=0)
         # Making A a child of B would create a cycle
-        form = CategoryChildLinkForm(
+        form = CategoryParentLinkForm(
             data={"category": str(cat_a.pk), "parent_category": str(cat_b.pk), "sort_index": "0"}
         )
         assert not form.is_valid()
@@ -1093,31 +1093,31 @@ class TestCategoryChildLinkForm:
         assert "cycle" in errors.lower() or "cyclic" in errors.lower()
 
     def test_duplicate_raises_validation_error(self) -> None:
-        from taxomesh.contrib.django.admin import CategoryChildLinkForm  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryParentLinkForm  # noqa: PLC0415
         from taxomesh.contrib.django.models import CategoryParentLinkModel  # noqa: PLC0415
 
         cat_a = CategoryModel.objects.create(name="Cat A")
         cat_b = CategoryModel.objects.create(name="Cat B")
         CategoryParentLinkModel.objects.create(category=cat_b, parent_category=cat_a, sort_index=0)
-        form = CategoryChildLinkForm(
+        form = CategoryParentLinkForm(
             data={"category": str(cat_b.pk), "parent_category": str(cat_a.pk), "sort_index": "0"}
         )
         assert not form.is_valid()
 
 
 # ---------------------------------------------------------------------------
-# TestCategoryChildLinkInlineEditable — permissions, autocomplete, service calls
+# TestCategoryChildrenInlineEditable — permissions, autocomplete, service calls
 # ---------------------------------------------------------------------------
 
 
-class TestCategoryChildLinkInlineEditable:
+class TestCategoryChildrenInlineEditable:
     def test_has_add_permission_returns_true(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryChildrenInline  # noqa: PLC0415
 
         site = AdminSite()
-        inline = CategoryChildLinkInline(CategoryModel, site)
+        inline = CategoryChildrenInline(CategoryModel, site)
         request = MagicMock()
         request.user.has_perm.return_value = True
         assert inline.has_add_permission(request, obj=None)
@@ -1125,30 +1125,30 @@ class TestCategoryChildLinkInlineEditable:
     def test_has_change_permission_returns_true(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryChildrenInline  # noqa: PLC0415
 
         site = AdminSite()
-        inline = CategoryChildLinkInline(CategoryModel, site)
+        inline = CategoryChildrenInline(CategoryModel, site)
         request = MagicMock()
         request.user.has_perm.return_value = True
         assert inline.has_change_permission(request, obj=None)
 
     def test_fk_name_is_parent_category(self) -> None:
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryChildrenInline  # noqa: PLC0415
 
-        assert CategoryChildLinkInline.fk_name == "parent_category"
+        assert CategoryChildrenInline.fk_name == "parent_category"
 
     def test_autocomplete_fields_includes_category(self) -> None:
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryChildrenInline  # noqa: PLC0415
 
-        assert "category" in CategoryChildLinkInline.autocomplete_fields
+        assert "category" in CategoryChildrenInline.autocomplete_fields
 
     @pytest.mark.django_db
     def test_root_category_excluded_from_child_selector(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
         from django.http import HttpRequest  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryChildrenInline  # noqa: PLC0415
         from taxomesh.contrib.django.models import CategoryParentLinkModel  # noqa: PLC0415
         from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: PLC0415
 
@@ -1156,7 +1156,7 @@ class TestCategoryChildLinkInlineEditable:
         CategoryModel.objects.create(name="Visible")
 
         site = AdminSite()
-        inline = CategoryChildLinkInline(CategoryModel, site)
+        inline = CategoryChildrenInline(CategoryModel, site)
         request = MagicMock(spec=HttpRequest)
         db_field = CategoryParentLinkModel._meta.get_field("category")
         form_field = inline.formfield_for_foreignkey(db_field, request)
@@ -1168,16 +1168,16 @@ class TestCategoryChildLinkInlineEditable:
         assert "Visible" in names
 
     def test_sort_index_field_is_editable(self) -> None:
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryChildrenInline  # noqa: PLC0415
 
-        assert "sort_index" not in (getattr(CategoryChildLinkInline, "readonly_fields", None) or [])
+        assert "sort_index" not in (getattr(CategoryChildrenInline, "readonly_fields", None) or [])
 
     def test_sort_index_field_accessible_in_form(self) -> None:
-        from taxomesh.contrib.django.admin import CategoryChildLinkForm  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryParentLinkForm  # noqa: PLC0415
 
         cat_a = CategoryModel.objects.create(name="Cat A")
         cat_b = CategoryModel.objects.create(name="Cat B")
-        form = CategoryChildLinkForm(
+        form = CategoryParentLinkForm(
             data={"category": str(cat_b.pk), "parent_category": str(cat_a.pk), "sort_index": "0"}
         )
         assert form.is_valid()
@@ -1186,38 +1186,38 @@ class TestCategoryChildLinkInlineEditable:
     def test_has_delete_permission_returns_true(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryChildLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryChildrenInline  # noqa: PLC0415
 
         site = AdminSite()
-        inline = CategoryChildLinkInline(CategoryModel, site)
+        inline = CategoryChildrenInline(CategoryModel, site)
         request = MagicMock()
         request.user.has_perm.return_value = True
         assert inline.has_delete_permission(request, obj=None)
 
 
 # ---------------------------------------------------------------------------
-# TestCategoryItemLinkInline — items inline on the Category admin change page
+# TestCategoryItemsInline — items inline on the Category admin change page
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
-class TestCategoryItemLinkInline:
+class TestCategoryItemsInline:
     def test_inline_registered_on_category_admin(self) -> None:
-        """CategoryItemLinkInline must appear in CategoryModelAdmin.inlines."""
+        """CategoryItemsInline must appear in CategoryAdmin.inlines."""
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryItemLinkInline, CategoryModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin, CategoryItemsInline  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         inline_classes = [type(inline) for inline in admin_obj.get_inline_instances(MagicMock())]
-        assert CategoryItemLinkInline in inline_classes
+        assert CategoryItemsInline in inline_classes
 
     def test_queryset_returns_items_for_category(self) -> None:
         """get_queryset filtered by category returns only items linked to that category."""
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryItemLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryItemsInline  # noqa: PLC0415
 
         cat_a = CategoryModel.objects.create(name="Cat A")
         cat_b = CategoryModel.objects.create(name="Cat B")
@@ -1227,7 +1227,7 @@ class TestCategoryItemLinkInline:
         ItemCategoryLinkModel.objects.create(item=item_b, category=cat_b)
 
         site = AdminSite()
-        inline = CategoryItemLinkInline(CategoryModel, site)
+        inline = CategoryItemsInline(CategoryModel, site)
         qs = inline.get_queryset(MagicMock()).filter(category=cat_a)
 
         assert qs.count() == 1
@@ -1237,10 +1237,10 @@ class TestCategoryItemLinkInline:
         """Inline uses autocomplete for item FK and does not hide sort_index."""
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import CategoryItemLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryItemsInline  # noqa: PLC0415
 
         site = AdminSite()
-        inline = CategoryItemLinkInline(CategoryModel, site)
+        inline = CategoryItemsInline(CategoryModel, site)
         assert "item" in inline.autocomplete_fields
         # sort_index must not be excluded — no fields/exclude override that hides it
         assert not hasattr(inline, "fields") or inline.fields is None

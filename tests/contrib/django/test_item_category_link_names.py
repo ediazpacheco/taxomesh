@@ -10,10 +10,10 @@ from taxomesh.contrib.django import admin, models
     [
         (models, "ItemCategoryLinkModel", "ItemParentLinkModel"),
         (models, "ITEM_CATEGORY_LINK_TABLE", "ITEM_PARENT_LINK_TABLE"),
-        (admin, "ItemCategoryLinkInline", "ItemParentLinkInline"),
+        (admin, "ItemCategoriesInline", "ItemParentLinkInline"),
         (admin, "TaxomeshItemCategoriesMixin", "ItemCategoryAssignmentMixin"),
-        (admin, "OutgoingRelationLinkInline", "OutgoingRelationInline"),
-        (admin, "IncomingRelationLinkInline", "IncomingRelationInline"),
+        (admin, "ItemOutgoingRelationsInline", "OutgoingRelationInline"),
+        (admin, "ItemIncomingRelationsInline", "IncomingRelationInline"),
         (admin, "HasSlugListFilter", "HasSlugFilter"),
     ],
 )

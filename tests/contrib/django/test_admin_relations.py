@@ -13,7 +13,7 @@ from django.test import Client  # noqa: E402
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
 from taxomesh.application.service import TaxomeshService  # noqa: E402
-from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: E402
+from taxomesh.contrib.django.admin import ItemAdmin  # noqa: E402
 from taxomesh.contrib.django.models import ItemModel, ItemRelationLinkModel  # noqa: E402
 from taxomesh.domain.models import ItemRelationLink  # noqa: E402
 from taxomesh.exceptions import TaxomeshInvalidRelationError  # noqa: E402
@@ -40,22 +40,22 @@ def _relate_as_stored(
     )
 
 
-class TestOutgoingRelationLinkInline:
+class TestItemOutgoingRelationsInline:
     def test_outgoing_inline_registered_on_item_admin(self) -> None:
-        from taxomesh.contrib.django.admin import OutgoingRelationLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemOutgoingRelationsInline  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         inline_classes = [type(inline) for inline in admin_obj.get_inline_instances(MagicMock())]
-        assert OutgoingRelationLinkInline in inline_classes
+        assert ItemOutgoingRelationsInline in inline_classes
 
     def test_incoming_inline_registered_on_item_admin(self) -> None:
-        from taxomesh.contrib.django.admin import IncomingRelationLinkInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemIncomingRelationsInline  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         inline_classes = [type(inline) for inline in admin_obj.get_inline_instances(MagicMock())]
-        assert IncomingRelationLinkInline in inline_classes
+        assert ItemIncomingRelationsInline in inline_classes
 
 
 class TestSaveFormsetRelationEdit:
@@ -85,7 +85,7 @@ class TestSaveFormsetRelationEdit:
         modified.pk = existing.pk
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([modified], [], "source_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
@@ -112,7 +112,7 @@ class TestSaveFormsetRelationEdit:
         modified.pk = existing.pk
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([modified], [], "source_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
@@ -141,7 +141,7 @@ class TestSaveFormsetRelationEdit:
         modified.pk = existing.pk
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([modified], [], "source_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
@@ -166,7 +166,7 @@ class TestSaveFormsetRelationEdit:
         # pk is None for a new (unsaved) instance
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([new_obj], [], "source_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
@@ -193,7 +193,7 @@ class TestSaveFormsetRelationEdit:
         modified.pk = existing.pk
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([modified], [], "target_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
@@ -232,7 +232,7 @@ class TestSaveFormsetRelationOrder:
             mock_svc = MagicMock()
             mock_svc.items.add_relation.side_effect = _relate_as_stored if refusal is None else refusal
             MockSvc.return_value = mock_svc
-            ItemModelAdmin(ItemModel, AdminSite()).save_formset(MagicMock(), MagicMock(), formset, True)
+            ItemAdmin(ItemModel, AdminSite()).save_formset(MagicMock(), MagicMock(), formset, True)
         return mock_svc
 
     @staticmethod
@@ -291,7 +291,7 @@ class TestSaveFormsetRelationKeepsItsKey:
         formset.fk.name = fk_name
         formset.save.return_value = [edited]
         formset.deleted_objects = []
-        ItemModelAdmin(ItemModel, AdminSite()).save_formset(MagicMock(), MagicMock(), formset, True)
+        ItemAdmin(ItemModel, AdminSite()).save_formset(MagicMock(), MagicMock(), formset, True)
 
     @staticmethod
     def _edited(stored: ItemRelationLinkModel, *, target: UUID, relation_type: str) -> ItemRelationLinkModel:

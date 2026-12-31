@@ -166,8 +166,8 @@
       if (btn.dataset.relBound) return;
       btn.dataset.relBound = "1";
       btn.addEventListener("click", function () {
-        var itemUuid = btn.dataset.itemUuid;
-        var relBlock = graph.querySelector(".taxomesh-relations[data-item-uuid=\"" + itemUuid + "\"]");
+        var itemId = btn.dataset.itemId;
+        var relBlock = graph.querySelector(".taxomesh-relations[data-item-id=\"" + itemId + "\"]");
         if (!relBlock) return;
         var isHidden = relBlock.style.display === "none" || relBlock.style.display === "";
         relBlock.style.display = isHidden ? "block" : "none";
@@ -183,7 +183,7 @@
     var entry = toggle.closest(".taxomesh-entry");
     if (!entry) return;
 
-    var uuid = entry.dataset.uuid;
+    var entryId = entry.dataset.id;
     var depth = parseInt(entry.dataset.depth, 10);
 
     if (toggle.dataset.loaded === "true") {
@@ -193,7 +193,7 @@
       toggle.textContent = "\u2026";
       toggle.disabled = true;
       var sortBy = graph.dataset.sortBy || "";
-      fetch(CHILDREN_URL + "?parent_uuid=" + encodeURIComponent(uuid) + "&depth=" + (depth + 1)
+      fetch(CHILDREN_URL + "?parent_id=" + encodeURIComponent(entryId) + "&depth=" + (depth + 1)
             + (sortBy ? "&sort_by=" + encodeURIComponent(sortBy) : ""))
         .then(function (r) {
           if (r.ok) return r.text();
@@ -221,12 +221,12 @@
   initRelToggles();
 }());
 
-// ---- Item drag-and-drop reorder + reparent ----
+// ---- Drag-and-drop: reorder and move ----
 (function () {
   "use strict";
 
   var REORDER_URL = "{% url 'admin:taxomesh_contrib_django_graph_reorder' %}";
-  var REPARENT_URL = "{% url 'admin:taxomesh_contrib_django_graph_reparent' %}";
+  var MOVE_URL = "{% url 'admin:taxomesh_contrib_django_graph_move' %}";
   var graph = document.getElementById("taxomesh-graph");
   if (!graph) return;
 
@@ -243,9 +243,9 @@
     return parts.length === 2 ? parts.pop().split(";")[0] : "";
   }
 
-  function getSiblings(parentUuid, kind) {
+  function getSiblings(parentId, kind) {
     return Array.from(graph.querySelectorAll(
-      ".taxomesh-entry[data-kind='" + kind + "'][data-parent-uuid='" + CSS.escape(parentUuid) + "']"
+      ".taxomesh-entry[data-kind='" + kind + "'][data-parent-id='" + CSS.escape(parentId) + "']"
     ));
   }
 
@@ -271,8 +271,8 @@
     }
   }
 
-  function revertReparent(el, origParentUuid, origNextSibling) {
-    el.dataset.parentUuid = origParentUuid;
+  function revertMove(el, origParentId, origNextSibling) {
+    el.dataset.parentId = origParentId;
     if (origNextSibling) {
       el.parentNode.insertBefore(el, origNextSibling);
     } else {
@@ -280,29 +280,29 @@
     }
   }
 
-  function doReparent(nodeUuid, oldParentUuid, newParentUuid, insertBeforeUuid, el, origNextSibling) {
+  function doMove(nodeId, fromParentId, toParentId, beforeId, el, origNextSibling) {
     inFlight = true;
     setHandlesEnabled(false);
-    fetch(REPARENT_URL, {
+    fetch(MOVE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
       body: JSON.stringify({
         kind: "item",
-        node_uuid: nodeUuid,
-        old_parent_uuid: oldParentUuid,
-        new_parent_uuid: newParentUuid,
-        insert_before_uuid: insertBeforeUuid,
+        id: nodeId,
+        from_parent_id: fromParentId,
+        to_parent_id: toParentId,
+        before_id: beforeId,
       }),
     }).then(function (resp) {
       return resp.json().then(function (data) { return { ok: resp.ok, data: data }; });
     }).then(function (result) {
       if (!result.ok) {
-        revertReparent(el, oldParentUuid, origNextSibling);
+        revertMove(el, fromParentId, origNextSibling);
         errorEl.textContent = "Move failed: " + (result.data.error || "Server error");
         errorEl.style.display = "";
       }
     }).catch(function (err) {
-      revertReparent(el, oldParentUuid, origNextSibling);
+      revertMove(el, fromParentId, origNextSibling);
       errorEl.textContent = "Move failed: " + (err.message || "Network error");
       errorEl.style.display = "";
     }).finally(function () {
@@ -315,7 +315,7 @@
   function initHandles() {
     var scope = {};
     graph.querySelectorAll(".taxomesh-entry").forEach(function (entry) {
-      var key = (entry.dataset.parentUuid || "") + ":" + (entry.dataset.kind || "");
+      var key = (entry.dataset.parentId || "") + ":" + (entry.dataset.kind || "");
       if (!scope[key]) scope[key] = [];
       scope[key].push(entry);
     });
@@ -351,12 +351,12 @@
     var entry = e.target.closest(".taxomesh-entry");
     if (!entry) { e.preventDefault(); return; }
     if (inFlight || !mouseOnHandle) { e.preventDefault(); return; }
-    var siblings = getSiblings(entry.dataset.parentUuid, entry.dataset.kind);
+    var siblings = getSiblings(entry.dataset.parentId, entry.dataset.kind);
     if (siblings.length < 2) { e.preventDefault(); return; }
 
     errorEl.style.display = "none";
     dragged = entry;
-    savedOrder = getSiblings(entry.dataset.parentUuid, entry.dataset.kind).slice();
+    savedOrder = getSiblings(entry.dataset.parentId, entry.dataset.kind).slice();
     savedNextSiblingOfDragged = entry.nextSibling;
 
     if (entry.dataset.kind === "category") {
@@ -387,7 +387,7 @@
     var entryKind = entry.dataset.kind;
 
     // Same-parent same-kind reorder
-    if (entry.dataset.parentUuid === dragged.dataset.parentUuid && entryKind === draggedKind) {
+    if (entry.dataset.parentId === dragged.dataset.parentId && entryKind === draggedKind) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
       var rect = entry.getBoundingClientRect();
@@ -401,9 +401,9 @@
       return;
     }
 
-    // Cross-parent item reparent: item dragged over a category
+    // Cross-parent item move: item dragged over a category
     if (draggedKind === "item" && entryKind === "category" && !inFlight) {
-      if (entry.dataset.uuid === dragged.dataset.parentUuid) return;
+      if (entry.dataset.id === dragged.dataset.parentId) return;
       e.preventDefault();
       if (overEntry !== entry || overPos !== "below") {
         clearIndicator();
@@ -414,9 +414,9 @@
       return;
     }
 
-    // Cross-parent item reparent: item dragged over item in different category
+    // Cross-parent item move: item dragged over item in different category
     if (draggedKind === "item" && entryKind === "item" && !inFlight) {
-      if (entry.dataset.parentUuid === dragged.dataset.parentUuid) return;
+      if (entry.dataset.parentId === dragged.dataset.parentId) return;
       e.preventDefault();
       var rect2 = entry.getBoundingClientRect();
       var pos2 = e.clientY < rect2.top + rect2.height / 2 ? "above" : "below";
@@ -429,9 +429,9 @@
       return;
     }
 
-    // Cross-parent category reparent
+    // Cross-parent category move
     if (draggedKind === "category" && entryKind === "category" && !inFlight) {
-      if (entry.dataset.parentUuid === dragged.dataset.parentUuid) return;
+      if (entry.dataset.parentId === dragged.dataset.parentId) return;
       if (catDraggedSubtree && catDraggedSubtree.indexOf(entry) !== -1) return;
       e.preventDefault();
       var rect3 = entry.getBoundingClientRect();
@@ -458,11 +458,11 @@
     var entryKind = entry.dataset.kind;
 
     // Same-parent same-kind reorder
-    if (entry.dataset.parentUuid === dragged.dataset.parentUuid && entryKind === draggedKind) {
+    if (entry.dataset.parentId === dragged.dataset.parentId && entryKind === draggedKind) {
       e.preventDefault();
       clearIndicator();
 
-      var parentUuid = dragged.dataset.parentUuid;
+      var parentId = dragged.dataset.parentId;
       var kind = dragged.dataset.kind;
       var saved = savedOrder.slice();
       var rect = entry.getBoundingClientRect();
@@ -473,9 +473,9 @@
         entry.parentNode.insertBefore(dragged, entry.nextSibling);
       }
 
-      var newUuids = getSiblings(parentUuid, kind).map(function (s) { return s.dataset.uuid; });
-      var origUuids = saved.map(function (s) { return s.dataset.uuid; });
-      if (JSON.stringify(newUuids) === JSON.stringify(origUuids)) return;
+      var newIds = getSiblings(parentId, kind).map(function (s) { return s.dataset.id; });
+      var origIds = saved.map(function (s) { return s.dataset.id; });
+      if (JSON.stringify(newIds) === JSON.stringify(origIds)) return;
 
       inFlight = true;
       setHandlesEnabled(false);
@@ -483,7 +483,7 @@
       fetch(REORDER_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
-        body: JSON.stringify({ kind: kind, parent_uuid: parentUuid, ordered_uuids: newUuids }),
+        body: JSON.stringify({ kind: kind, parent_id: parentId, ordered_ids: newIds }),
       }).then(function (resp) {
         return resp.json().then(function (data) { return { ok: resp.ok, data: data }; });
       }).then(function (result) {
@@ -503,79 +503,79 @@
       return;
     }
 
-    // Cross-parent item → category reparent
+    // Cross-parent item → category move
     if (draggedKind === "item" && entryKind === "category" && !inFlight) {
-      if (entry.dataset.uuid === dragged.dataset.parentUuid) return;
+      if (entry.dataset.id === dragged.dataset.parentId) return;
       e.preventDefault();
       clearIndicator();
-      var nodeUuid = dragged.dataset.uuid;
-      var oldParentUuid = dragged.dataset.parentUuid;
-      var newParentUuid = entry.dataset.uuid;
+      var nodeId = dragged.dataset.id;
+      var fromParentId = dragged.dataset.parentId;
+      var toParentId = entry.dataset.id;
       var origNext = savedNextSiblingOfDragged;
       entry.parentNode.insertBefore(dragged, entry.nextSibling);
-      dragged.dataset.parentUuid = newParentUuid;
-      doReparent(nodeUuid, oldParentUuid, newParentUuid, null, dragged, origNext);
+      dragged.dataset.parentId = toParentId;
+      doMove(nodeId, fromParentId, toParentId, null, dragged, origNext);
       return;
     }
 
-    // Cross-parent item → item reparent
+    // Cross-parent item → item move
     if (draggedKind === "item" && entryKind === "item" && !inFlight) {
-      if (entry.dataset.parentUuid === dragged.dataset.parentUuid) return;
+      if (entry.dataset.parentId === dragged.dataset.parentId) return;
       e.preventDefault();
       clearIndicator();
-      var nodeUuid2 = dragged.dataset.uuid;
-      var oldParentUuid2 = dragged.dataset.parentUuid;
-      var newParentUuid2 = entry.dataset.parentUuid;
+      var nodeId2 = dragged.dataset.id;
+      var fromParentId2 = dragged.dataset.parentId;
+      var toParentId2 = entry.dataset.parentId;
       var origNext2 = savedNextSiblingOfDragged;
       var rect4 = entry.getBoundingClientRect();
-      var insertBeforeUuid;
-      var newSiblings = getSiblings(newParentUuid2, "item");
+      var beforeId;
+      var newSiblings = getSiblings(toParentId2, "item");
       var entryIdx = newSiblings.findIndex(function (s) { return s === entry; });
       if (e.clientY < rect4.top + rect4.height / 2) {
-        insertBeforeUuid = entry.dataset.uuid;
+        beforeId = entry.dataset.id;
         entry.parentNode.insertBefore(dragged, entry);
       } else {
-        insertBeforeUuid = entryIdx + 1 < newSiblings.length ? newSiblings[entryIdx + 1].dataset.uuid : null;
+        beforeId = entryIdx + 1 < newSiblings.length ? newSiblings[entryIdx + 1].dataset.id : null;
         entry.parentNode.insertBefore(dragged, entry.nextSibling);
       }
-      dragged.dataset.parentUuid = newParentUuid2;
-      doReparent(nodeUuid2, oldParentUuid2, newParentUuid2, insertBeforeUuid, dragged, origNext2);
+      dragged.dataset.parentId = toParentId2;
+      doMove(nodeId2, fromParentId2, toParentId2, beforeId, dragged, origNext2);
       return;
     }
 
-    // Cross-parent category reparent
+    // Cross-parent category move
     if (draggedKind === "category" && entryKind === "category" && !inFlight) {
-      if (entry.dataset.parentUuid === dragged.dataset.parentUuid) return;
+      if (entry.dataset.parentId === dragged.dataset.parentId) return;
       if (catDraggedSubtree && catDraggedSubtree.indexOf(entry) !== -1) return;
       e.preventDefault();
       clearIndicator();
 
-      var nodeUuid3 = dragged.dataset.uuid;
-      var oldParentUuid3 = dragged.dataset.parentUuid;
-      var newParentUuid3 = entry.dataset.parentUuid;
+      var nodeId3 = dragged.dataset.id;
+      var fromParentId3 = dragged.dataset.parentId;
+      var toParentId3 = entry.dataset.parentId;
       var origNextNode = savedCatOrigNextSibling;
       var rect5 = entry.getBoundingClientRect();
-      var insertBeforeUuid3;
+      var beforeId3;
 
-      var newSiblings3 = getSiblings(newParentUuid3, "category").filter(function (s) {
+      var newSiblings3 = getSiblings(toParentId3, "category").filter(function (s) {
         return !catDraggedSubtree || catDraggedSubtree.indexOf(s) === -1;
       });
       var entryIdx3 = newSiblings3.indexOf(entry);
 
       if (e.clientY < rect5.top + rect5.height / 2) {
-        insertBeforeUuid3 = entry.dataset.uuid;
+        beforeId3 = entry.dataset.id;
         insertSubtreeBefore(catDraggedSubtree, entry);
       } else {
-        insertBeforeUuid3 = (entryIdx3 + 1 < newSiblings3.length) ? newSiblings3[entryIdx3 + 1].dataset.uuid : null;
+        beforeId3 = (entryIdx3 + 1 < newSiblings3.length) ? newSiblings3[entryIdx3 + 1].dataset.id : null;
         insertSubtreeBefore(catDraggedSubtree, getFirstNodeAfterSubtree(entry));
       }
 
-      dragged.dataset.parentUuid = newParentUuid3;
-      doReparentCategory(nodeUuid3, oldParentUuid3, newParentUuid3, insertBeforeUuid3, catDraggedSubtree, origNextNode);
+      dragged.dataset.parentId = toParentId3;
+      doMoveCategory(nodeId3, fromParentId3, toParentId3, beforeId3, catDraggedSubtree, origNextNode);
     }
   });
 
-  // ---- Cross-parent category reparent helpers ----
+  // ---- Cross-parent category move helpers ----
   var catDraggedSubtree = null;
   var savedCatOrigNextSibling = null;
 
@@ -613,32 +613,32 @@
     return null;
   }
 
-  function doReparentCategory(nodeUuid, oldParentUuid, newParentUuid, insertBeforeUuid, subtree, origNextNode) {
+  function doMoveCategory(nodeId, fromParentId, toParentId, beforeId, subtree, origNextNode) {
     inFlight = true;
     setHandlesEnabled(false);
-    fetch(REPARENT_URL, {
+    fetch(MOVE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
       body: JSON.stringify({
         kind: "category",
-        node_uuid: nodeUuid,
-        old_parent_uuid: oldParentUuid,
-        new_parent_uuid: newParentUuid,
-        insert_before_uuid: insertBeforeUuid,
+        id: nodeId,
+        from_parent_id: fromParentId,
+        to_parent_id: toParentId,
+        before_id: beforeId,
       }),
     }).then(function (resp) {
       return resp.json().then(function (data) { return { ok: resp.ok, data: data }; });
     }).then(function (result) {
       if (!result.ok) {
         insertSubtreeBefore(subtree, origNextNode);
-        if (subtree && subtree[0]) subtree[0].dataset.parentUuid = oldParentUuid;
+        if (subtree && subtree[0]) subtree[0].dataset.parentId = fromParentId;
         var msg = result.data.error || "Server error";
         errorEl.textContent = (msg.indexOf("ycle") !== -1 ? "" : "Move failed: ") + msg;
         errorEl.style.display = "";
       }
     }).catch(function (err) {
       insertSubtreeBefore(subtree, origNextNode);
-      if (subtree && subtree[0]) subtree[0].dataset.parentUuid = oldParentUuid;
+      if (subtree && subtree[0]) subtree[0].dataset.parentId = fromParentId;
       errorEl.textContent = "Move failed: " + (err.message || "Network error");
       errorEl.style.display = "";
     }).finally(function () {

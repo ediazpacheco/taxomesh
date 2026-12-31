@@ -1564,7 +1564,7 @@ class DjangoRepository:
     # Members for Django only, outside the port
     # ------------------------------------------------------------------
 
-    def assignable_categories_qs(self) -> "QuerySet[CategoryModel]":
+    def get_enabled_categories_queryset(self) -> "QuerySet[CategoryModel]":
         """Return a queryset of the enabled categories, without the implicit root, for the admin.
 
         The port does not have this member: it is for the Django ORM only, so a caller that needs

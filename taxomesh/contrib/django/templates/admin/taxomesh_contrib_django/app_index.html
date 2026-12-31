@@ -2,7 +2,7 @@
 {% load i18n taxomesh_tags %}
 
 {% block content %}
-{% taxomesh_version_info as tm_info %}
+{% get_taxomesh_version_info as tm_info %}
 {{ block.super }}
 <div class="module">
   <table>

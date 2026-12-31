@@ -35,7 +35,7 @@ from django.test.utils import CaptureQueriesContext  # noqa: E402
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
 from taxomesh.application.service import TaxomeshService  # noqa: E402
-from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: E402
+from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: E402
 from taxomesh.contrib.django.models import CategoryModel  # noqa: E402
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -106,10 +106,10 @@ def admin_user() -> User:
     return User.objects.create_superuser("graph-queries", "graph-queries@example.com", "x")
 
 
-def _model_admin() -> CategoryModelAdmin:
+def _model_admin() -> CategoryAdmin:
     """Return the registered admin carrying the graph views."""
     model_admin = dj_admin.site.get_model_admin(CategoryModel)
-    assert isinstance(model_admin, CategoryModelAdmin)
+    assert isinstance(model_admin, CategoryAdmin)
     return model_admin
 
 
@@ -124,7 +124,7 @@ def render_graph(admin_user: User) -> str:
 
 def render_children(admin_user: User, parent_id: UUID) -> str:
     """Call ``graph_children_view`` for one parent and return its HTML fragment."""
-    request = RequestFactory().get("/graph/children/", {"parent_uuid": str(parent_id), "depth": "1"})
+    request = RequestFactory().get("/graph/children/", {"parent_id": str(parent_id), "depth": "1"})
     request.user = admin_user
     response: HttpResponse = _model_admin().graph_children_view(request)
     return response.content.decode()

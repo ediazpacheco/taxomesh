@@ -31,7 +31,7 @@ SECRET = "no such table: taxomesh_secret_table"
 
 
 def _reorder(client: Client) -> tuple[int, dict[str, str]]:
-    payload = {"kind": "category", "parent_uuid": "", "ordered_uuids": [str(uuid4())]}
+    payload = {"kind": "category", "parent_id": "", "ordered_ids": [str(uuid4())]}
     response = client.post(
         reverse("admin:taxomesh_contrib_django_graph_reorder"),
         data=json.dumps(payload),
@@ -40,16 +40,16 @@ def _reorder(client: Client) -> tuple[int, dict[str, str]]:
     return response.status_code, json.loads(response.content)
 
 
-def _reparent(client: Client) -> tuple[int, dict[str, str]]:
+def _move_request(client: Client) -> tuple[int, dict[str, str]]:
     payload = {
         "kind": "category",
-        "node_uuid": str(uuid4()),
-        "old_parent_uuid": "",
-        "new_parent_uuid": "",
-        "insert_before_uuid": None,
+        "id": str(uuid4()),
+        "from_parent_id": "",
+        "to_parent_id": "",
+        "before_id": None,
     }
     response = client.post(
-        reverse("admin:taxomesh_contrib_django_graph_reparent"),
+        reverse("admin:taxomesh_contrib_django_graph_move"),
         data=json.dumps(payload),
         content_type="application/json",
     )
@@ -58,7 +58,7 @@ def _reparent(client: Client) -> tuple[int, dict[str, str]]:
 
 def _children(client: Client, parent: str | None = None) -> tuple[int, dict[str, str]]:
     response = client.get(
-        reverse("admin:taxomesh_contrib_django_graph_children"), {"parent_uuid": parent or str(uuid4())}
+        reverse("admin:taxomesh_contrib_django_graph_children"), {"parent_id": parent or str(uuid4())}
     )
     return response.status_code, json.loads(response.content)
 
@@ -73,13 +73,13 @@ def _service_that_raises(error: Exception) -> MagicMock:
 
 VIEWS: dict[str, Callable[[Client], tuple[int, dict[str, str]]]] = {
     "reorder": _reorder,
-    "reparent": _reparent,
+    "move": _move_request,
     "children": _children,
 }
 
 
 def test_the_children_view_answers_a_bad_parameter_with_400_in_the_same_shape(admin_client: Client) -> None:
-    assert _children(admin_client, parent="not a uuid") == (400, {"error": "Missing or invalid parent_uuid or depth"})
+    assert _children(admin_client, parent="not a uuid") == (400, {"error": "Missing or invalid parent_id or depth"})
 
 
 @pytest.mark.parametrize("view", VIEWS)
@@ -124,7 +124,7 @@ class TestAnErrorInAGraphView:
 
 
 @pytest.mark.parametrize(
-    "url", ["admin:taxomesh_contrib_django_graph_reorder", "admin:taxomesh_contrib_django_graph_reparent"]
+    "url", ["admin:taxomesh_contrib_django_graph_reorder", "admin:taxomesh_contrib_django_graph_move"]
 )
 def test_a_move_whose_body_is_not_a_json_object_answers_400(admin_client: Client, url: str) -> None:
     response = admin_client.post(reverse(url), data="5", content_type="application/json")
@@ -133,7 +133,7 @@ def test_a_move_whose_body_is_not_a_json_object_answers_400(admin_client: Client
 
 
 REORDER = "admin:taxomesh_contrib_django_graph_reorder"
-REPARENT = "admin:taxomesh_contrib_django_graph_reparent"
+MOVE = "admin:taxomesh_contrib_django_graph_move"
 
 
 def _post(client: Client, url: str, payload: dict[str, object]) -> tuple[int, dict[str, str]]:
@@ -151,25 +151,25 @@ def stored() -> tuple[TaxomeshService, Category, Category]:
 def _move(url: str, a: Category, b: Category) -> dict[str, object]:
     """A valid body: B before A among the root categories, or B moved under A."""
     if url == REORDER:
-        return {"kind": "category", "parent_uuid": "", "ordered_uuids": [str(b.category_id), str(a.category_id)]}
+        return {"kind": "category", "parent_id": "", "ordered_ids": [str(b.category_id), str(a.category_id)]}
     return {
         "kind": "category",
-        "node_uuid": str(b.category_id),
-        "old_parent_uuid": "",
-        "new_parent_uuid": str(a.category_id),
-        "insert_before_uuid": None,
+        "id": str(b.category_id),
+        "from_parent_id": "",
+        "to_parent_id": str(a.category_id),
+        "before_id": None,
     }
 
 
 @pytest.mark.parametrize(
     ("url", "field"),
     [
-        (REORDER, "parent_uuid"),
-        (REORDER, "ordered_uuids"),
-        (REPARENT, "node_uuid"),
-        (REPARENT, "old_parent_uuid"),
-        (REPARENT, "new_parent_uuid"),
-        (REPARENT, "insert_before_uuid"),
+        (REORDER, "parent_id"),
+        (REORDER, "ordered_ids"),
+        (MOVE, "id"),
+        (MOVE, "from_parent_id"),
+        (MOVE, "to_parent_id"),
+        (MOVE, "before_id"),
     ],
 )
 def test_an_identifier_given_as_a_number_answers_400_and_moves_nothing(
@@ -177,13 +177,13 @@ def test_an_identifier_given_as_a_number_answers_400_and_moves_nothing(
 ) -> None:
     svc, a, b = stored
     payload = _move(url, a, b)
-    payload[field] = [123] if field == "ordered_uuids" else 123
+    payload[field] = [123] if field == "ordered_ids" else 123
 
     assert _post(admin_client, url, payload) == (400, {"error": "Invalid UUID format"})
     assert [c.name for c in svc.categories.list_roots()] == ["A", "B"]
 
 
-@pytest.mark.parametrize("url", [REORDER, REPARENT])
+@pytest.mark.parametrize("url", [REORDER, MOVE])
 def test_a_storage_failure_as_the_view_builds_its_service_answers_500_in_json(
     admin_client: Client,
     stored: tuple[TaxomeshService, Category, Category],
@@ -210,7 +210,7 @@ def test_a_storage_failure_as_the_move_reads_the_category_answers_500_in_json(
         caplog.at_level(logging.ERROR, logger="taxomesh"),
         patch.object(DjangoRepository, "find_category_by_id", side_effect=TaxomeshRepositoryError(SECRET)),
     ):
-        answer = _post(admin_client, REPARENT, _move(REPARENT, a, b))
+        answer = _post(admin_client, MOVE, _move(MOVE, a, b))
 
     assert answer == (500, {"error": GENERIC_SERVER_ERROR_DETAIL})
     assert [record.levelno for record in caplog.records if record.name.startswith("taxomesh")] == [logging.ERROR]

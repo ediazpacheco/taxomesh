@@ -20,7 +20,7 @@ from django.contrib.admin.sites import AdminSite  # noqa: E402
 from django.http import HttpRequest  # noqa: E402
 
 from taxomesh.contrib.django.admin import (  # noqa: E402
-    CategoryModelAdmin,
+    CategoryAdmin,
     CategoryParentLinkForm,
     TaxomeshItemCategoriesMixin,
 )
@@ -63,35 +63,35 @@ def _rows(*rows: MagicMock) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# CategoryParentLinkInline tests
+# CategoryParentsInline tests
 # ---------------------------------------------------------------------------
 
 
-class TestCategoryParentLinkInline:
-    """Tests for CategoryParentLinkInline service routing."""
+class TestCategoryParentsInline:
+    """Tests for CategoryParentsInline service routing."""
 
     def test_inline_registered_on_category_admin(self) -> None:
-        """CategoryParentLinkInline must appear in CategoryModelAdmin.inlines."""
-        from taxomesh.contrib.django.admin import CategoryParentLinkInline  # noqa: PLC0415
+        """CategoryParentsInline must appear in CategoryAdmin.inlines."""
+        from taxomesh.contrib.django.admin import CategoryParentsInline  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         inline_classes = [type(inline) for inline in admin_obj.get_inline_instances(MagicMock())]
-        assert CategoryParentLinkInline in inline_classes
+        assert CategoryParentsInline in inline_classes
 
 
 # ---------------------------------------------------------------------------
-# CategoryModelAdmin service routing
+# CategoryAdmin service routing
 # ---------------------------------------------------------------------------
 
 
-class TestCategoryModelAdminServiceRouting:
-    """Tests for CategoryModelAdmin CRUD routing through TaxomeshService."""
+class TestCategoryAdminServiceRouting:
+    """Tests for CategoryAdmin CRUD routing through TaxomeshService."""
 
     def test_save_model_create_calls_service(self) -> None:
         """save_model with change=False calls service.categories.create."""
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=CategoryModel)
@@ -110,7 +110,7 @@ class TestCategoryModelAdminServiceRouting:
     def test_save_model_update_calls_service(self) -> None:
         """save_model with change=True calls service.categories.update."""
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=CategoryModel)
@@ -129,7 +129,7 @@ class TestCategoryModelAdminServiceRouting:
     def test_delete_model_calls_service(self) -> None:
         """delete_model calls service.categories.delete(category_id)."""
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=CategoryModel)
@@ -144,7 +144,7 @@ class TestCategoryModelAdminServiceRouting:
     def test_delete_queryset_calls_service_per_object(self) -> None:
         """delete_queryset calls service.categories.delete once per object."""
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = _make_mock_request()
 
         obj1 = MagicMock(spec=CategoryModel)
@@ -163,7 +163,7 @@ class TestCategoryModelAdminServiceRouting:
         from taxomesh.exceptions import TaxomeshValidationError  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=CategoryModel)
@@ -185,7 +185,7 @@ class TestCategoryModelAdminServiceRouting:
         from taxomesh.exceptions import TaxomeshError  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=CategoryModel)
@@ -205,7 +205,7 @@ class TestCategoryModelAdminServiceRouting:
         from taxomesh.domain.models.category import Category  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = _make_mock_request()
 
         obj = CategoryModel(name="New Cat")  # real instance; _state.adding=True initially
@@ -224,19 +224,19 @@ class TestCategoryModelAdminServiceRouting:
 
 
 # ---------------------------------------------------------------------------
-# ItemModelAdmin service routing
+# ItemAdmin service routing
 # ---------------------------------------------------------------------------
 
 
-class TestItemModelAdminServiceRouting:
-    """Tests for ItemModelAdmin CRUD routing through TaxomeshService."""
+class TestItemAdminServiceRouting:
+    """Tests for ItemAdmin CRUD routing through TaxomeshService."""
 
     def test_save_model_create_calls_service(self) -> None:
         """save_model with change=False calls service.items.create."""
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=ItemModel)
@@ -252,10 +252,10 @@ class TestItemModelAdminServiceRouting:
 
     def test_save_model_update_calls_service(self) -> None:
         """save_model with change=True calls service.items.update."""
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=ItemModel)
@@ -270,10 +270,10 @@ class TestItemModelAdminServiceRouting:
 
     def test_delete_model_calls_service(self) -> None:
         """delete_model calls service.items.delete(item_id)."""
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=ItemModel)
@@ -287,10 +287,10 @@ class TestItemModelAdminServiceRouting:
 
     def test_delete_queryset_calls_service_per_object(self) -> None:
         """delete_queryset calls service.items.delete once per object."""
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = _make_mock_request()
 
         obj1 = MagicMock(spec=ItemModel)
@@ -306,11 +306,11 @@ class TestItemModelAdminServiceRouting:
 
     def test_error_in_save_model_surfaced_via_message(self) -> None:
         """TaxomeshError in save_model surfaces via message_user(ERROR)."""
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
         from taxomesh.exceptions import TaxomeshValidationError  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=ItemModel)
@@ -328,11 +328,11 @@ class TestItemModelAdminServiceRouting:
     def test_save_model_create_syncs_obj_state(self) -> None:
         """After save_model(change=False), obj.item_id matches the service result and
         obj._state.adding is False so Django can use obj as a FK target for inline saves."""
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
         from taxomesh.domain.models.item import Item  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = _make_mock_request()
 
         obj = ItemModel(external_id="ext-1")  # real instance; _state.adding=True initially
@@ -351,19 +351,19 @@ class TestItemModelAdminServiceRouting:
 
 
 # ---------------------------------------------------------------------------
-# TagModelAdmin service routing
+# TagAdmin service routing
 # ---------------------------------------------------------------------------
 
 
-class TestTagModelAdminServiceRouting:
-    """Tests for TagModelAdmin CRUD routing through TaxomeshService."""
+class TestTagAdminServiceRouting:
+    """Tests for TagAdmin CRUD routing through TaxomeshService."""
 
     def test_save_model_create_calls_service(self) -> None:
         """save_model with change=False calls service.tags.create."""
-        from taxomesh.contrib.django.admin import TagModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import TagAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = TagModelAdmin(TagModel, site)
+        admin_obj = TagAdmin(TagModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=TagModel)
@@ -377,10 +377,10 @@ class TestTagModelAdminServiceRouting:
 
     def test_save_model_update_calls_service(self) -> None:
         """save_model with change=True calls service.tags.update."""
-        from taxomesh.contrib.django.admin import TagModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import TagAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = TagModelAdmin(TagModel, site)
+        admin_obj = TagAdmin(TagModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=TagModel)
@@ -395,10 +395,10 @@ class TestTagModelAdminServiceRouting:
 
     def test_delete_model_calls_service(self) -> None:
         """delete_model calls service.tags.delete(tag_id)."""
-        from taxomesh.contrib.django.admin import TagModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import TagAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = TagModelAdmin(TagModel, site)
+        admin_obj = TagAdmin(TagModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=TagModel)
@@ -412,10 +412,10 @@ class TestTagModelAdminServiceRouting:
 
     def test_delete_queryset_calls_service_per_object(self) -> None:
         """delete_queryset calls service.tags.delete once per object."""
-        from taxomesh.contrib.django.admin import TagModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import TagAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = TagModelAdmin(TagModel, site)
+        admin_obj = TagAdmin(TagModel, site)
         request = _make_mock_request()
 
         obj1 = MagicMock(spec=TagModel)
@@ -431,11 +431,11 @@ class TestTagModelAdminServiceRouting:
 
     def test_error_in_delete_model_surfaced_via_message(self) -> None:
         """TaxomeshError in delete_model surfaces via message_user(ERROR)."""
-        from taxomesh.contrib.django.admin import TagModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import TagAdmin  # noqa: PLC0415
         from taxomesh.exceptions import TaxomeshError  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = TagModelAdmin(TagModel, site)
+        admin_obj = TagAdmin(TagModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=TagModel)
@@ -451,12 +451,12 @@ class TestTagModelAdminServiceRouting:
 
 
 # ---------------------------------------------------------------------------
-# ItemCategoryLinkInline tests
+# ItemCategoriesInline tests
 # ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------
-# ItemTagLinkInline tests
+# ItemTagsInline tests
 # ---------------------------------------------------------------------------
 
 
@@ -487,14 +487,14 @@ class TestCategoryParentLinkForm:
     """Tests for CategoryParentLinkForm.clean() — self-reference and cycle detection."""
 
     def test_inline_uses_category_parent_link_form(self) -> None:
-        """CategoryParentLinkInline.form must be CategoryParentLinkForm."""
+        """CategoryParentsInline.form must be CategoryParentLinkForm."""
         from taxomesh.contrib.django.admin import (  # noqa: PLC0415
             CategoryParentLinkForm,
-            CategoryParentLinkInline,
+            CategoryParentsInline,
         )
 
         site = AdminSite()
-        inline = CategoryParentLinkInline(CategoryModel, site)
+        inline = CategoryParentsInline(CategoryModel, site)
         assert inline.form is CategoryParentLinkForm
 
     def test_clean_self_reference_raises_validation_error(self) -> None:
@@ -752,7 +752,7 @@ class TestTaxomeshItemCategoriesMixin:
         request = _make_mock_request()
 
         with patch(_PATCH_REPO) as MockRepo:
-            MockRepo.return_value.assignable_categories_qs.return_value = CategoryModel.objects.none()
+            MockRepo.return_value.get_enabled_categories_queryset.return_value = CategoryModel.objects.none()
             form_class = admin_obj.get_form(request, obj=None)
 
         assert "categories" in form_class.base_fields
@@ -763,7 +763,7 @@ class TestTaxomeshItemCategoriesMixin:
         request = _make_mock_request()
 
         with patch(_PATCH_REPO) as MockRepo:
-            MockRepo.return_value.assignable_categories_qs.return_value = CategoryModel.objects.none()
+            MockRepo.return_value.get_enabled_categories_queryset.return_value = CategoryModel.objects.none()
             form_class = admin_obj.get_form(request, obj=None)
 
         assert form_class.base_fields["categories"].required is False
@@ -788,10 +788,10 @@ class TestTaxomeshItemCategoriesMixin:
             mock_svc.items.get_by_external_id.assert_called_once()
 
     def test_taxomesh_external_id_attr_default_is_pk(self) -> None:
-        """Default taxomesh_external_id_attr is 'pk'."""
+        """Default taxomesh_external_id_field is 'pk'."""
         from taxomesh.contrib.django.admin import TaxomeshItemCategoriesMixin  # noqa: PLC0415
 
-        assert TaxomeshItemCategoriesMixin.taxomesh_external_id_attr == "pk"
+        assert TaxomeshItemCategoriesMixin.taxomesh_external_id_field == "pk"
 
 
 # ---------------------------------------------------------------------------
@@ -800,18 +800,18 @@ class TestTaxomeshItemCategoriesMixin:
 
 
 class TestCategoryAdminSlug:
-    """Slug column in CategoryModelAdmin list_display and save_model routing."""
+    """Slug column in CategoryAdmin list_display and save_model routing."""
 
     def test_slug_in_category_list_display(self) -> None:
-        """'slug' must appear in CategoryModelAdmin.list_display."""
+        """'slug' must appear in CategoryAdmin.list_display."""
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         assert "slug" in admin_obj.list_display
 
     def test_save_model_create_passes_slug_to_service(self) -> None:
         """save_model create calls service.categories.create with slug=obj.slug."""
         site = AdminSite()
-        admin_obj = CategoryModelAdmin(CategoryModel, site)
+        admin_obj = CategoryAdmin(CategoryModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=CategoryModel)
@@ -831,7 +831,7 @@ class TestCategoryAdminSlug:
 
     def test_save_model_update_passes_slug_to_service(self) -> None:
         """save_model update calls service.categories.update with slug=obj.slug."""
-        from taxomesh.contrib.django.admin import CategoryModelAdmin as _CatAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import CategoryAdmin as _CatAdmin  # noqa: PLC0415
 
         site = AdminSite()
         admin_obj = _CatAdmin(CategoryModel, site)
@@ -854,22 +854,22 @@ class TestCategoryAdminSlug:
 
 
 class TestItemAdminSlug:
-    """Slug column in ItemModelAdmin list_display and save_model routing."""
+    """Slug column in ItemAdmin list_display and save_model routing."""
 
     def test_slug_in_item_list_display(self) -> None:
-        """'slug' must appear in ItemModelAdmin.list_display."""
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        """'slug' must appear in ItemAdmin.list_display."""
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         assert "slug" in admin_obj.list_display
 
     def test_save_model_create_passes_slug_to_service(self) -> None:
         """save_model create calls service.items.create with slug=obj.slug."""
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=ItemModel)
@@ -887,10 +887,10 @@ class TestItemAdminSlug:
 
     def test_save_model_update_passes_slug_to_service(self) -> None:
         """save_model update calls service.items.update with slug=obj.slug."""
-        from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemAdmin  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         request = _make_mock_request()
 
         mock_obj = MagicMock(spec=ItemModel)
