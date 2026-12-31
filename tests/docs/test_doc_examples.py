@@ -92,7 +92,7 @@ def test_cli_examples_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     commands = [
         ["category", "create", "--name", "Music"],
         ["category", "list"],
-        ["category", "roots"],
+        ["category", "list-roots"],
         ["item", "create", "--name", "Kind of Blue", "--external-id", "catalog:42"],
         ["tag", "create", "--name", "classic"],
         ["tag", "list"],
@@ -162,7 +162,7 @@ def test_every_cli_command_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     run(["category", "remove-parent", child_id, "--parent-id", category_id])
     run(["item", "delete", item_id])
     run(["category", "delete", child_id])
-    run(["category", "roots"])
+    run(["category", "list-roots"])
     run(["tag", "update", tag_id, "--name", "classics"])
     run(["tag", "delete", tag_id])
     run(["graph"])

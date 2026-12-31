@@ -460,7 +460,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         Args:
             parent: When given, this parent's children, ordered by sort index. The category or
                 its identifier. ``None`` (the default) is no filter, not the top level, which
-                :meth:`roots` lists.
+                :meth:`list_roots` lists.
             item: When given, the categories this item is placed in, ordered by the sort index
                 of each placement. The item or its identifier.
             external_ids: When given, the categories of these external ids, in this order: a
@@ -513,7 +513,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         Note:
             The method never returns the implicit root, with any filter. Every member treats its
             identifier as that of a category that is not stored (:meth:`_is_root`), so the root
-            never takes a position in a page. :meth:`roots` lists the top level.
+            never takes a position in a page. :meth:`list_roots` lists the top level.
         """
         _require_enabled(enabled)
         _require_page(limit, offset)
@@ -696,7 +696,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     def _child_ids(self, parent_id: UUID, /) -> builtins.list[UUID]:
         """Return the identifiers of a parent's children, ordered by sort index.
 
-        It does not check the parent: :meth:`list` checks it first, and :meth:`roots` passes the
+        It does not check the parent: :meth:`list` checks it first, and :meth:`list_roots` passes the
         implicit root, which the check refuses.
         """
         children = sorted(
@@ -755,7 +755,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             found.update(fetched)
         return found
 
-    def roots(self, *, enabled: bool | None = True) -> Sequence[Category]:
+    def list_roots(self, *, enabled: bool | None = True) -> Sequence[Category]:
         """Return the top level: the categories that have no parent.
 
         The same categories, in the same order, as ``service.graph(enabled=enabled).roots``. The
@@ -781,7 +781,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
     @memoize
     def _roots(self, enabled: bool | None, /) -> Sequence[Category]:
-        """The cached read behind :meth:`roots`, called after the filter is checked."""
+        """The cached read behind :meth:`list_roots`, called after the filter is checked."""
         top_level = self._child_ids(self._root_id)
         return _in_order(top_level, self._resolve_categories(top_level), enabled, self._missing)
 

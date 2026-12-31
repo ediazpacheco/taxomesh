@@ -145,7 +145,7 @@ class TestALinkWriteNamingADeletedRow:
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.categories.move(category, from_parent=None, to_parent=parent)
         assert not service.repository.list_category_parent_links(parent_category_ids=[parent.category_id])
-        assert [row.name for row in other.categories.roots()] == ["Tango"]
+        assert [row.name for row in other.categories.list_roots()] == ["Tango"]
 
     def test_categories_move_a_deleted_category(self, service: TaxomeshService, other: TaxomeshService) -> None:
         category = service.categories.create("Tango")

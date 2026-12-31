@@ -134,7 +134,7 @@ SERVED: Final[dict[str, tuple[Callable[[TaxomeshService, Store], object], object
     "count_items": (lambda svc, _: svc.items.count(), 4),
     "count_categories": (lambda svc, _: svc.categories.count(), 4),
     "count_tags": (lambda svc, _: len(svc.tags), 1),
-    "list_categories_by_name": (lambda svc, _: sorted(_names(svc.categories.roots())), ["Loose", "Parent"]),
+    "list_categories_by_name": (lambda svc, _: sorted(_names(svc.categories.list_roots())), ["Loose", "Parent"]),
 }
 
 
@@ -241,5 +241,5 @@ def test_an_optional_member_under_its_old_name_is_not_called(full: TaxomeshRepos
     svc = TaxomeshService(repository=repository)
 
     assert _names(svc.items.list(category=store.parent, recursive=True, limit=2)) == ["One", "Two"]
-    assert sorted(_names(svc.categories.roots())) == ["Loose", "Parent"]
+    assert sorted(_names(svc.categories.list_roots())) == ["Loose", "Parent"]
     assert repository.calls == []

@@ -204,7 +204,7 @@ del svc.items[keyed]
 ## The enabled filter
 
 `enabled` is `True` (enabled rows only), `False` (disabled only) or `None` (all). A member that
-finds rows defaults to `True`: `list`, `count`, `roots`, `search`, `list_related`,
+finds rows defaults to `True`: `list`, `count`, `list_roots`, `search`, `list_related`,
 `get_many_related` and `svc.graph()`. A member that you give the keys to defaults to `None`: `get_many` and
 `get_many_by_external_id`. Subscript, `get`, `in`, `len`, `get_by_slug` and `get_by_external_id` do
 not filter. `update(enabled=…)` sets the field and is not a filter. `Tag` has no `enabled` field, so
@@ -220,14 +220,14 @@ assert svc.categories[retired].name == "Retired"
 
 ## The top level
 
-A category is at the top level exactly when it has no parent. `roots()` lists the top level, in
+A category is at the top level exactly when it has no parent. `list_roots()` lists the top level, in
 the same order as `svc.graph().roots`, and `None` stands for it in `move` and `reorder`. `create`
 puts a category there, `add_parent` takes it off, and losing its last parent puts it back. Storage
 holds the top level as links to the implicit root, which no signature names. Every member treats the
 identifier of the implicit root as that of a category that is not stored.
 
 ```python
-assert [c.name for c in svc.categories.roots()] == ["Music"]
+assert [c.name for c in svc.categories.list_roots()] == ["Music"]
 assert [n.category.name for n in svc.graph().roots] == ["Music"]
 ```
 
@@ -323,7 +323,7 @@ else:
 | `get_many_by_external_id(external_ids, /, *, enabled=None, strict=False)` | `Mapping[str, Category]` | The same, keyed by stored external id |
 | `list(*, parent=None, item=None, external_ids=None, enabled=True, strict=False, limit=None, offset=0)` | `Sequence[Category]` | Every enabled category, at every level; or a parent's children; or an item's categories; or those of `external_ids`, in that order |
 | `count(*, parent=None, item=None, external_ids=None, enabled=True, strict=False)` | `int` | `len(list(...))` for the same arguments |
-| `roots(*, enabled=True)` | `Sequence[Category]` | The top level |
+| `list_roots(*, enabled=True)` | `Sequence[Category]` | The top level |
 | `search(query, *, limit=20, parent=None, enabled=True, fuzzy=True)` | `Sequence[Category]` | Ranked matches: see [Search](#search) |
 | `add_parent(category, parent, *, sort_index=None)` | `CategoryParentLink` | Adds a parent, keeping the others |
 | `remove_parent(category, parent)` | `None` | Removes one parent |
@@ -395,7 +395,7 @@ assert [c.name for c in svc.categories.list(item=kob)] == ["Jazz"]  # the placem
 `list(parent=…)` orders the children by their sort index under that parent. `list(item=…)` orders
 the categories of the item by the sort index of each placement. With no filter, `list()` returns
 every category that `enabled` keeps, at every level, by name, then by identifier. `parent=None` is no
-filter: `roots()` lists the top level, by sort index, then by identifier. On Django, the collation of
+filter: `list_roots()` lists the top level, by sort index, then by identifier. On Django, the collation of
 the database orders the names.
 
 Passing both filters raises `TaxomeshValidationError`, since they reach different reads. A filter
@@ -450,7 +450,7 @@ svc.categories.remove_parent(blues, jazz)
 svc.categories.remove_parent(blues, jazz)  # no such link: a no-op
 
 svc.categories.move(blues, from_parent=music, to_parent=None)
-assert {c.name for c in svc.categories.roots()} == {"Music", "Blues"}
+assert {c.name for c in svc.categories.list_roots()} == {"Music", "Blues"}
 svc.categories.move(blues, from_parent=None, to_parent=music)
 assert [c.name for c in svc.categories.list(parent=music)] == ["Jazz", "Blues"]
 

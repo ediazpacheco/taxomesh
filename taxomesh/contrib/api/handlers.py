@@ -80,7 +80,7 @@ def categories_list(  # noqa: PLR0913
 
     Returns:
         The matching categories, or one page of them. With neither filter, every category,
-        wherever it is. :func:`categories_roots` lists the top level.
+        wherever it is. :func:`categories_list_roots` lists the top level.
 
     Raises:
         TaxomeshValidationError: If both ``parent_id`` and ``item_id`` are given, if ``limit`` is
@@ -93,7 +93,7 @@ def categories_list(  # noqa: PLR0913
     return service.categories.list(parent=parent_id, item=item_id, enabled=enabled, limit=limit, offset=offset)
 
 
-def categories_roots(service: TaxomeshService, *, enabled: bool | None = True) -> Sequence[Category]:
+def categories_list_roots(service: TaxomeshService, *, enabled: bool | None = True) -> Sequence[Category]:
     """List the top level: the categories that have no parent.
 
     Args:
@@ -104,7 +104,7 @@ def categories_roots(service: TaxomeshService, *, enabled: bool | None = True) -
     Returns:
         The top-level categories, in their stored order.
     """
-    return service.categories.roots(enabled=enabled)
+    return service.categories.list_roots(enabled=enabled)
 
 
 def categories_get(service: TaxomeshService, category_id: UUID) -> Category | None:

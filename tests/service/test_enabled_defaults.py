@@ -6,8 +6,8 @@ they mean:
 ====================================  =================  ==========================
 member kind                           default            meaning
 ====================================  =================  ==========================
-``list``, ``roots``, ``search``,      ``enabled=True``   enabled rows only
-``list_related``,
+``list``, ``list_roots``,             ``enabled=True``   enabled rows only
+``search``, ``list_related``,
 ``get_many_related``, ``graph()``
 ``get_many``, ``get_many_by_*``       ``enabled=None``   unfiltered — agrees with ``get``
 ``get``, ``get_by_*``, ``[...]``,     *no parameter*     unfiltered, always
@@ -41,7 +41,7 @@ type Member = tuple[str, Callable[..., object]]
 FILTERING: list[Member] = [
     ("CategoryCollection.list", CategoryCollection.list),
     ("CategoryCollection.count", CategoryCollection.count),
-    ("CategoryCollection.roots", CategoryCollection.roots),
+    ("CategoryCollection.list_roots", CategoryCollection.list_roots),
     ("CategoryCollection.search", CategoryCollection.search),
     ("ItemCollection.list", ItemCollection.list),
     ("ItemCollection.count", ItemCollection.count),
@@ -118,7 +118,7 @@ def _ids(members: list[Member]) -> list[str]:
 
 @pytest.mark.parametrize(("label", "member"), FILTERING, ids=_ids(FILTERING))
 def test_filtering_members_default_to_enabled_only(label: str, member: Callable[..., object]) -> None:
-    """``list``, ``roots``, ``search``, the two related reads and ``graph()`` keep enabled rows by default."""
+    """``list``, ``list_roots``, ``search``, the two related reads and ``graph()`` keep enabled rows by default."""
     parameter = _enabled(member)
 
     assert parameter is not None, f"{label} must accept an enabled filter"

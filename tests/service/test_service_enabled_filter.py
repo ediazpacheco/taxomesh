@@ -1,11 +1,11 @@
-"""Tests for service-level enabled filter on categories.roots, items.list,
+"""Tests for service-level enabled filter on categories.list_roots, items.list,
 categories.list(item=…), items.search, and categories.search.
 """
 
 from taxomesh.application.service import TaxomeshService
 
 # ---------------------------------------------------------------------------
-# categories.roots enabled filter
+# categories.list_roots enabled filter
 # ---------------------------------------------------------------------------
 
 
@@ -15,7 +15,7 @@ class TestCategoriesListEnabledFilter:
         cat_off = service.categories.create(name="DisabledCat")
         service.categories.update(cat_off.category_id, enabled=False)
 
-        result = service.categories.roots(enabled=True)
+        result = service.categories.list_roots(enabled=True)
         names = {c.name for c in result}
         assert "EnabledCat" in names
         assert "DisabledCat" not in names
@@ -25,7 +25,7 @@ class TestCategoriesListEnabledFilter:
         cat_off = service.categories.create(name="InactiveCat")
         service.categories.update(cat_off.category_id, enabled=False)
 
-        result = service.categories.roots(enabled=False)
+        result = service.categories.list_roots(enabled=False)
         names = {c.name for c in result}
         assert "InactiveCat" in names
         assert "ActiveCat" not in names
@@ -35,7 +35,7 @@ class TestCategoriesListEnabledFilter:
         cat_off = service.categories.create(name="CatB")
         service.categories.update(cat_off.category_id, enabled=False)
 
-        result = service.categories.roots(enabled=None)
+        result = service.categories.list_roots(enabled=None)
         names = {c.name for c in result}
         assert "CatA" in names
         assert "CatB" in names
@@ -45,7 +45,7 @@ class TestCategoriesListEnabledFilter:
         cat_off = service.categories.create(name="DefaultOff")
         service.categories.update(cat_off.category_id, enabled=False)
 
-        result = service.categories.roots()
+        result = service.categories.list_roots()
         names = {c.name for c in result}
         assert "DefaultOn" in names
         assert "DefaultOff" not in names

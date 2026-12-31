@@ -3,7 +3,8 @@
 import dataclasses
 
 import taxomesh
-from taxomesh.adapters.cli.main import item_app
+from taxomesh.adapters.cli.main import category_app, item_app
+from taxomesh.application.collections.categories import CategoryCollection
 from taxomesh.application.collections.items import ItemCollection
 from taxomesh.contrib.api import errors
 from taxomesh.domain.info import TaxomeshInfo
@@ -26,6 +27,20 @@ class TestTheListingOfRelationLinks:
 
         assert "list-relation-links" in commands
         assert "list-relations" not in commands
+
+
+class TestTheListingOfTheTopLevel:
+    """A member that returns a list says ``list``, so the top level is ``list_roots``."""
+
+    def test_the_collection_says_list(self) -> None:
+        assert hasattr(CategoryCollection, "list_roots")
+        assert not hasattr(CategoryCollection, "roots")
+
+    def test_the_command_has_the_name_of_the_member(self) -> None:
+        commands = {command.name for command in category_app.registered_commands}
+
+        assert "list-roots" in commands
+        assert "roots" not in commands
 
 
 class TestOneKindOfErrorOneWord:

@@ -99,7 +99,7 @@ class TestCategoryListing:
             service.categories.list(parent=category.category_id, item=item.item_id)
 
     def test_roots_lists_the_categories_with_no_parent(self, service: TaxomeshService) -> None:
-        """``roots()`` lists the top level, which a category given a parent leaves.
+        """``list_roots()`` lists the top level, which a category given a parent leaves.
 
         ``list()`` with no filter lists every category, the child included.
         """
@@ -107,7 +107,7 @@ class TestCategoryListing:
         child = service.categories.create("Child")
         service.categories.add_parent(child.category_id, top.category_id)
 
-        assert [category.category_id for category in service.categories.roots()] == [top.category_id]
+        assert [category.category_id for category in service.categories.list_roots()] == [top.category_id]
         assert {top.category_id, child.category_id} <= {c.category_id for c in service.categories.list()}
 
     def test_search_ranks_by_name(self, service: TaxomeshService) -> None:

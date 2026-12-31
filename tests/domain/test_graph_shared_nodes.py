@@ -252,7 +252,7 @@ class TestEnabledFilterMembership:
 
         Parent links are filtered on **both** endpoints, so disabling ``Shared`` drops its link
         to ``Leaf`` as well. ``Leaf`` still has that parent, so it holds no link to the root and is
-        not a root, as ``categories.roots()`` does not list it. The snapshot holds it, and
+        not a root, as ``categories.list_roots()`` does not list it. The snapshot holds it, and
         ``walk()`` yields it, so ``len()`` and the walk still agree.
         """
         service = TaxomeshService(repository=InMemoryRepository())

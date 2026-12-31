@@ -180,7 +180,7 @@ def test_an_identifier_given_as_a_number_answers_400_and_moves_nothing(
     payload[field] = [123] if field == "ordered_uuids" else 123
 
     assert _post(admin_client, url, payload) == (400, {"error": "Invalid UUID format"})
-    assert [c.name for c in svc.categories.roots()] == ["A", "B"]
+    assert [c.name for c in svc.categories.list_roots()] == ["A", "B"]
 
 
 @pytest.mark.parametrize("url", [REORDER, REPARENT])
@@ -199,7 +199,7 @@ def test_a_storage_failure_as_the_view_builds_its_service_answers_500_in_json(
 
     assert answer == (500, {"error": GENERIC_SERVER_ERROR_DETAIL})
     assert [record.levelno for record in caplog.records if record.name.startswith("taxomesh")] == [logging.ERROR]
-    assert [c.name for c in svc.categories.roots()] == ["A", "B"]
+    assert [c.name for c in svc.categories.list_roots()] == ["A", "B"]
 
 
 def test_a_storage_failure_as_the_move_reads_the_category_answers_500_in_json(
@@ -214,4 +214,4 @@ def test_a_storage_failure_as_the_move_reads_the_category_answers_500_in_json(
 
     assert answer == (500, {"error": GENERIC_SERVER_ERROR_DETAIL})
     assert [record.levelno for record in caplog.records if record.name.startswith("taxomesh")] == [logging.ERROR]
-    assert [c.name for c in svc.categories.roots()] == ["A", "B"]
+    assert [c.name for c in svc.categories.list_roots()] == ["A", "B"]

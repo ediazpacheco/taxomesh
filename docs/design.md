@@ -109,8 +109,12 @@ Two more rules apply to a member's name:
   `_by_id`, `_by_slug` or `_by_external_id`. A field that several rows can share, the name, is
   for a listing alone: the port's `list_categories_by_name`. `_by_` never names a filter over a
   relation: the categories an item is placed in are `categories.list(item=…)`.
+- The first word of a name tells what the member returns. `list` returns a sequence. `get`, and the
+  port's `find`, return one row or `None`. `get_many`, and the port's `map`, return a mapping.
+  `count` returns an `int`. A sequence of rows comes from a `list` member alone, or from `search`:
+  the top level is `categories.list_roots()`.
 
-`tests/surface/test_api_law.py` asserts both rules.
+`tests/surface/test_api_law.py` asserts the three rules.
 
 <a id="the-law-subscript-raises-get-never-does"></a>
 
@@ -263,20 +267,20 @@ implicit root:
 
 ```python
 jazz = svc.categories.create("Jazz")
-assert {c.name for c in svc.categories.roots()} == {"Recorded music", "Jazz"}
+assert {c.name for c in svc.categories.list_roots()} == {"Recorded music", "Jazz"}
 
 svc.categories.add_parent(jazz, renamed)
-assert [c.name for c in svc.categories.roots()] == ["Recorded music"]
+assert [c.name for c in svc.categories.list_roots()] == ["Recorded music"]
 assert [node.category.name for node in svc.graph().roots] == ["Recorded music"]
 
 svc.categories.remove_parent(jazz, renamed)
-assert {c.name for c in svc.categories.roots()} == {"Recorded music", "Jazz"}
+assert {c.name for c in svc.categories.list_roots()} == {"Recorded music", "Jazz"}
 ```
 
 - `add_parent` deletes the link to the implicit root inside the same `atomic()` block, which on
   Django is one transaction. When a category loses its last parent, through `remove_parent`, `move`
   or the deletion of the parent, the link to the implicit root is stored again.
-- `roots()` and `graph().roots` read the same links. So, on a store that keeps the port contract,
+- `list_roots()` and `graph().roots` read the same links. So, on a store that keeps the port contract,
   they list the same categories for the same `enabled`.
 - No signature names the implicit root: `None` stands for the top level in `move` and `reorder`.
   Every member treats the identifier of the implicit root as that of a category that is not

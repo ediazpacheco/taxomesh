@@ -215,7 +215,7 @@ class TestLinkedModel:
         # Items are loaded lazily via the children endpoint, not the initial graph page
         repo = DjangoRepository()
         svc = TaxomeshService(repository=repo)
-        cats = svc.categories.roots()
+        cats = svc.categories.list_roots()
         assert cats, "Expected at least one top-level category"
         cat = cats[0]
 

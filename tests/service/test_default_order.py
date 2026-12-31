@@ -20,7 +20,7 @@ def test_the_top_level_lists_the_categories_in_the_order_they_were_created(servi
     for name in NAMES:
         service.categories.create(name)
 
-    assert [category.name for category in service.categories.roots()] == NAMES
+    assert [category.name for category in service.categories.list_roots()] == NAMES
     assert [node.category.name for node in service.graph().roots] == NAMES
 
 
@@ -119,7 +119,7 @@ def test_a_category_that_comes_back_to_the_top_level_goes_last(service: Taxomesh
 
     service.categories.remove_parent(a, b)
 
-    assert [category.name for category in service.categories.roots()] == ["B", "C", "A"]
+    assert [category.name for category in service.categories.list_roots()] == ["B", "C", "A"]
 
 
 def test_the_children_of_a_deleted_category_come_back_last_in_their_order(service: TaxomeshService) -> None:
@@ -130,7 +130,7 @@ def test_the_children_of_a_deleted_category_come_back_last_in_their_order(servic
 
     service.categories.delete(doomed)
 
-    assert [category.name for category in service.categories.roots()] == ["Kept", "x", "y"]
+    assert [category.name for category in service.categories.list_roots()] == ["Kept", "x", "y"]
 
 
 def test_node_parents_are_in_the_order_of_their_identifiers(service: TaxomeshService) -> None:

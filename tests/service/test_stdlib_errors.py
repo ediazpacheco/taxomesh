@@ -365,10 +365,10 @@ WRONG_TYPES: list[WrongTypeCase] = [
     ),
     # The enabled filter is True, False or None, checked before any read and any shortcut.
     WrongTypeCase("category list, enabled a str", lambda svc: svc.categories.list(enabled=untyped("x"))),
-    WrongTypeCase("category roots, enabled a str", lambda svc: svc.categories.roots(enabled=untyped("x"))),
+    WrongTypeCase("category roots, enabled a str", lambda svc: svc.categories.list_roots(enabled=untyped("x"))),
     WrongTypeCase(
         "category roots, enabled 1 after enabled True is cached",
-        lambda svc: (svc.categories.roots(enabled=True), svc.categories.roots(enabled=untyped(1))),
+        lambda svc: (svc.categories.list_roots(enabled=True), svc.categories.list_roots(enabled=untyped(1))),
     ),
     WrongTypeCase("category search, enabled a str", lambda svc: svc.categories.search("A", enabled=untyped("x"))),
     WrongTypeCase(

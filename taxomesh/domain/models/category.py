@@ -27,7 +27,7 @@ class Category(MetadataModelBase):
         name: The display name, at most ``MAX_CATEGORY_NAME_LENGTH`` characters. ``__root__`` is
             reserved.
         description: Free text, ``""`` unless given. Only a category has one.
-        enabled: ``False`` leaves the category out of listings, searches, ``roots()`` and the
+        enabled: ``False`` leaves the category out of listings, searches, ``list_roots()`` and the
             graph, at the default of their ``enabled`` filter.
         external_id: The key of the record of yours that the category stands for, stored as text
             and unique among categories. ``None`` when the category stands for no record.

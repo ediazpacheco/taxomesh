@@ -265,7 +265,7 @@ class TaxomeshGraph:
         """The top-level categories, ordered by sort index and then by category identifier.
 
         In a graph of the whole taxonomy, these are the categories that have no parent. They are
-        the same categories, in the same order, as ``service.categories.roots()`` returns with the
+        the same categories, in the same order, as ``service.categories.list_roots()`` returns with the
         same ``enabled`` value. The identifier orders two categories with the same sort index, as
         the ordering contract of the port does. ``create`` puts each new category after the last.
         So two categories have the same sort index only when a caller or the stored data gives them

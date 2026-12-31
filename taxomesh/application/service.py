@@ -349,7 +349,7 @@ class TaxomeshService:
         # A link is kept only when the snapshot holds both of its categories, so every identifier
         # in these maps names a node: when the enabled filter leaves out a category, it leaves out
         # its links too. The links to the implicit root give the top level, which is what
-        # ``categories.roots()`` lists.
+        # ``categories.list_roots()`` lists.
         top_level: dict[UUID, int] = {}
         child_links: dict[UUID, list[CategoryParentLink]] = {}
         parents: dict[UUID, list[UUID]] = {}
@@ -388,7 +388,7 @@ class TaxomeshService:
             # position given by hand, or a top level that a migration or a file repository normalized
             # at 0, can tie. With the identifier, the order does not depend on the order in which the
             # repository lists the links: it is the port's ``(parent, sort_index, category_id)``
-            # order, which ``categories.roots()`` also gives.
+            # order, which ``categories.list_roots()`` also gives.
             roots=sorted(top_level, key=lambda cid: (top_level[cid], str(cid))),
         )
 

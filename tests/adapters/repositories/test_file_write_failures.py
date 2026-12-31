@@ -126,7 +126,7 @@ def _names(read: Callable[[], Sequence[Category] | Sequence[Item]]) -> list[str]
 def _seen(svc: TaxomeshService, world: World) -> dict[str, list[str] | str]:
     """What a caller of ``svc`` sees of the world: the top level, each category's rows, and a search."""
     reads: dict[str, Callable[[], Sequence[Category] | Sequence[Item]]] = {
-        "the top level": svc.categories.roots,
+        "the top level": svc.categories.list_roots,
         "under P": lambda: svc.categories.list(parent=world.p),
         "under Q": lambda: svc.categories.list(parent=world.q),
         "in A": lambda: svc.items.list(category=world.a),
@@ -300,7 +300,7 @@ class TestAFailedRename:
             with pytest.raises(TaxomeshRepositoryError):
                 world.svc.categories.move(world.q, from_parent=None, to_parent=world.p)
 
-        assert world.q.category_id in {c.category_id for c in world.svc.categories.roots()}
+        assert world.q.category_id in {c.category_id for c in world.svc.categories.list_roots()}
         assert world.q.category_id not in {c.category_id for c in world.svc.categories.list(parent=world.p)}
 
     def test_a_file_spoiled_by_the_failed_rename_is_not_written_over(

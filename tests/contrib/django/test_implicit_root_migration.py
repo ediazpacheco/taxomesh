@@ -152,7 +152,7 @@ class TestTheMigrationStoresOneRoot:
         assert _parents(jazz) == {FIRST_ROOT: 0}
         assert not ItemParentLinkModel.objects.filter(item_id=song.item_id).exists()
         later = TaxomeshService(DjangoRepository(), cache_ttl=0)
-        assert sorted(category.name for category in later.categories.roots()) == ["Jazz", "Made by the second"]
+        assert sorted(category.name for category in later.categories.list_roots()) == ["Jazz", "Made by the second"]
         assert ROOT_CATEGORY_NAME not in {category.name for category in later.categories.list(enabled=None)}
 
     def test_a_category_that_a_collation_without_case_matches_is_not_a_root(self) -> None:

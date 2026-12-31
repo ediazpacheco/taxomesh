@@ -46,7 +46,7 @@ handlers.items_tag(service, item.item_id, tag_id=live.tag_id)
 
 # Listings take the member's filters, named with _id, as HTTP names an entity.
 assert {c.name for c in handlers.categories_list(service)} == {"Music", "Jazz"}
-assert [c.name for c in handlers.categories_roots(service)] == ["Music"]
+assert [c.name for c in handlers.categories_list_roots(service)] == ["Music"]
 assert [i.name for i in handlers.items_list(service, category_id=music.category_id, recursive=True)] == ["Kind of Blue"]
 assert [c.name for c in handlers.categories_list(service, limit=1, offset=1)] == ["Music"]  # one page
 assert [t.name for t in handlers.tags_list(service, item_id=item.item_id)] == ["live"]
@@ -82,7 +82,7 @@ Schema publishes no default for a stored field. The schema refuses a `null` on a
 
 | Namespace | Handlers |
 |-------|---------|
-| Categories | `categories_list`, `categories_roots`, `categories_get`, `categories_get_by_slug`, `categories_get_by_external_id`, `categories_create`, `categories_update`, `categories_delete`, `categories_add_parent`, `categories_remove_parent`, `categories_search` |
+| Categories | `categories_list`, `categories_list_roots`, `categories_get`, `categories_get_by_slug`, `categories_get_by_external_id`, `categories_create`, `categories_update`, `categories_delete`, `categories_add_parent`, `categories_remove_parent`, `categories_search` |
 | Items | `items_list`, `items_get`, `items_get_by_slug`, `items_get_by_external_id`, `items_create`, `items_update`, `items_delete`, `items_place_in`, `items_remove_from`, `items_tag`, `items_untag`, `items_search` |
 | Tags | `tags_list`, `tags_get`, `tags_create`, `tags_update`, `tags_delete` |
 | Graph | `graph`, which calls `service.graph()` |

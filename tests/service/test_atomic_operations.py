@@ -353,7 +353,7 @@ def test_categories_create_success_unchanged(service: TaxomeshService) -> None:
     """Wrapping categories.create leaves the success path unchanged on every backend."""
     category = service.categories.create(name="Alpha")
     assert service.categories[category.category_id].name == "Alpha"
-    assert category.category_id in {c.category_id for c in service.categories.roots()}
+    assert category.category_id in {c.category_id for c in service.categories.list_roots()}
 
 
 def test_categories_reorder_success_unchanged(service: TaxomeshService) -> None:

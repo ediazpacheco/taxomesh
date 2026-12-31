@@ -86,26 +86,26 @@ class TestCategoriesList:
 
 
 class TestCategoriesRoots:
-    """Tests for handlers.categories_roots: the top level."""
+    """Tests for handlers.categories_list_roots: the top level."""
 
     def test_lists_the_top_level_only(self, service: TaxomeshService) -> None:
         """A category with a parent is not at the top level."""
         parent = service.categories.create(name="Parent")
         child = service.categories.create(name="Child")
         service.categories.add_parent(child, parent)
-        assert [c.name for c in handlers.categories_roots(service)] == ["Parent"]
+        assert [c.name for c in handlers.categories_list_roots(service)] == ["Parent"]
 
     def test_enabled_filters_as_the_member_does(self, service: TaxomeshService) -> None:
         """``enabled`` defaults to True, and None answers every top-level category."""
         service.categories.create(name="On")
         off = service.categories.create(name="Off")
         service.categories.update(off, enabled=False)
-        assert {c.name for c in handlers.categories_roots(service)} == {"On"}
-        assert {c.name for c in handlers.categories_roots(service, enabled=None)} == {"On", "Off"}
+        assert {c.name for c in handlers.categories_list_roots(service)} == {"On"}
+        assert {c.name for c in handlers.categories_list_roots(service, enabled=None)} == {"On", "Off"}
 
     def test_returns_the_members_tuple(self, service: TaxomeshService) -> None:
-        """The handler hands back what ``roots()`` returns."""
-        assert handlers.categories_roots(service) == service.categories.roots()
+        """The handler hands back what ``list_roots()`` returns."""
+        assert handlers.categories_list_roots(service) == service.categories.list_roots()
 
 
 class TestCategoriesGet:
@@ -664,7 +664,7 @@ class TestCategoriesRemoveParent:
         service.categories.add_parent(child.category_id, parent.category_id)
         handlers.categories_remove_parent(service, child.category_id, parent_id=parent.category_id)
         assert list(service.categories.list(parent=parent)) == []
-        assert child.category_id in {category.category_id for category in service.categories.roots()}
+        assert child.category_id in {category.category_id for category in service.categories.list_roots()}
 
 
 class TestItemsPlaceIn:
@@ -954,7 +954,7 @@ class TestHandlerNames:
         """Every member that had a handler keeps one, and the three new reads join them."""
         assert set(_HANDLERS) == {
             "categories_list",
-            "categories_roots",
+            "categories_list_roots",
             "categories_get",
             "categories_get_by_slug",
             "categories_get_by_external_id",

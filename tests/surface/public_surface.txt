@@ -60,10 +60,10 @@ CategoryCollection.get_by_slug(self, slug: str, /) -> Category | None
 CategoryCollection.get_many(self, categories: CategoryRef | Collection[CategoryRef], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[UUID, Category]
 CategoryCollection.get_many_by_external_id(self, external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Category]
 CategoryCollection.list(self, *, parent: CategoryRef | None = None, item: ItemRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Category]
+CategoryCollection.list_roots(self, *, enabled: bool | None = True) -> Sequence[Category]
 CategoryCollection.move(self, category: CategoryRef, *, from_parent: CategoryRef | None, to_parent: CategoryRef | None, before: CategoryRef | None = None) -> None
 CategoryCollection.remove_parent(self, category: CategoryRef, parent: CategoryRef) -> None
 CategoryCollection.reorder(self, parent: CategoryRef | None, categories: Sequence[CategoryRef]) -> None
-CategoryCollection.roots(self, *, enabled: bool | None = True) -> Sequence[Category]
 CategoryCollection.search(self, query: str, *, limit: int = 20, parent: CategoryRef | None = None, enabled: bool | None = True, fuzzy: bool = True) -> Sequence[Category]
 CategoryCollection.update(self, category: CategoryRef, *, name: str | UnsetType = UNSET, description: str | UnsetType = UNSET, slug: str | UnsetType = UNSET, external_id: ExternalId | UnsetType = UNSET, enabled: bool | UnsetType = UNSET, metadata: dict[str, Any] | UnsetType = UNSET, expected_version: int | None = None) -> Category
 ItemCollection.count(self, *, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False) -> int

@@ -1,4 +1,4 @@
-"""Cross-backend parity tests for enabled filter on categories.roots / items.list.
+"""Cross-backend parity tests for enabled filter on categories.list_roots / items.list.
 
 These tests run against all backends via the shared 'service' fixture to verify
 consistent filtering semantics.
@@ -18,7 +18,7 @@ class TestParityCategoriesListEnabled:
         service.repository.save_category(cat_off_obj.model_copy(update={"enabled": False}))
         service._cache.clear()
 
-        result = service.categories.roots(enabled=True)
+        result = service.categories.list_roots(enabled=True)
         names = {c.name for c in result}
         assert "ParityEnabled" in names
         assert "ParityDisabled" not in names
@@ -31,7 +31,7 @@ class TestParityCategoriesListEnabled:
         service.repository.save_category(cat_off_obj.model_copy(update={"enabled": False}))
         service._cache.clear()
 
-        result = service.categories.roots(enabled=None)
+        result = service.categories.list_roots(enabled=None)
         names = {c.name for c in result}
         assert "ParityAll1" in names
         assert "ParityAll2" in names

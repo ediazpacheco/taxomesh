@@ -35,8 +35,8 @@ class StartOutcome(TypedDict):
 
     Attributes:
         roots: The number of rows named ``__root__`` that a repository opened afterwards reads.
-        first: The names that the first service's ``categories.roots()`` lists, sorted.
-        second: The names that the second service's ``categories.roots()`` lists, sorted.
+        first: The names that the first service's ``categories.list_roots()`` lists, sorted.
+        second: The names that the second service's ``categories.list_roots()`` lists, sorted.
         listed: The names that a service built afterwards lists with ``categories.list(enabled=None)``,
             sorted.
         errors: The class name of each error that a build raised.
@@ -119,8 +119,8 @@ def start_together[R: TaxomeshRepositoryBase](
     later = TaxomeshService(reopen(), cache_ttl=0)
     return {
         "roots": stored_roots(reopen()),
-        "first": sorted(category.name for category in services[FIRST].categories.roots()),
-        "second": sorted(category.name for category in services[SECOND].categories.roots()),
+        "first": sorted(category.name for category in services[FIRST].categories.list_roots()),
+        "second": sorted(category.name for category in services[SECOND].categories.list_roots()),
         "listed": sorted(category.name for category in later.categories.list(enabled=None)),
         "errors": [],
     }

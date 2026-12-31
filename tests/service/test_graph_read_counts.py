@@ -280,7 +280,7 @@ class TestRootedGraphReadCounts:
         one of them keeps the validation cheap when the rows are already warm.
         """
         build_tree(counting_service.service, width=2, depth=1)
-        root_id = counting_service.service.categories.roots()[0].category_id
+        root_id = counting_service.service.categories.list_roots()[0].category_id
         counting_service.cold()
 
         counting_service.service.graph(root=root_id, enabled=enabled, include_items=False)
@@ -291,7 +291,7 @@ class TestRootedGraphReadCounts:
     def test_rooted_graph_with_items_costs_five_reads_in_order(self, counting_service: CountedService) -> None:
         """Carrying the items adds the same two reads it adds to the unrooted form."""
         build_tree(counting_service.service, width=2, depth=1)
-        root_id = counting_service.service.categories.roots()[0].category_id
+        root_id = counting_service.service.categories.list_roots()[0].category_id
         counting_service.cold()
 
         counting_service.service.graph(root=root_id)
@@ -302,7 +302,7 @@ class TestRootedGraphReadCounts:
     def test_cost_does_not_grow_with_the_subtree(self, counting_service: CountedService) -> None:
         """A bigger, deeper subtree costs the same three reads, where a walk costs one per node."""
         build_tree(counting_service.service, width=3, depth=2)
-        root_id = counting_service.service.categories.roots()[0].category_id
+        root_id = counting_service.service.categories.list_roots()[0].category_id
         counting_service.cold()
 
         counting_service.service.graph(root=root_id, include_items=False)
@@ -313,7 +313,7 @@ class TestRootedGraphReadCounts:
     def test_a_second_call_is_free(self, counting_service: CountedService) -> None:
         """Warm, a rooted graph costs nothing at all — the validating read is memoized too."""
         build_tree(counting_service.service, width=2, depth=1)
-        root_id = counting_service.service.categories.roots()[0].category_id
+        root_id = counting_service.service.categories.list_roots()[0].category_id
         counting_service.cold()
 
         counting_service.service.graph(root=root_id, include_items=False)
@@ -333,7 +333,7 @@ class TestRootedGraphReadCounts:
         and retains one copy of the taxonomy rather than one snapshot per category.
         """
         build_tree(counting_service.service, width=2, depth=1)
-        roots = counting_service.service.categories.roots()
+        roots = counting_service.service.categories.list_roots()
         first_id, second_id = roots[0].category_id, roots[1].category_id
         counting_service.cold()
 

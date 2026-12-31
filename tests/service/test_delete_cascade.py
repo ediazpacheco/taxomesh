@@ -98,7 +98,7 @@ def _links_naming(repository: TaxomeshRepositoryBase, row_id: UUID) -> list[Link
 
 def _read_everything(service: TaxomeshService, scene: Scene, *, deleted: UUID | None = None) -> None:
     """Run every read that could meet a link to a row that is gone, addressing only stored rows."""
-    service.categories.roots(enabled=None)
+    service.categories.list_roots(enabled=None)
     service.graph(enabled=None)
     for category in scene.categories:
         if category.category_id == deleted:

@@ -103,7 +103,7 @@ def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
             lambda: s.categories.list(item=t.item.item_id),
             lambda: s.categories.list(parent=t.child.category_id),
         ],
-        "CategoryCollection.roots": [s.categories.roots],
+        "CategoryCollection.list_roots": [s.categories.list_roots],
         "CategoryCollection.search": [
             lambda: s.categories.search("milonga"),
             lambda: s.categories.search("milonga", parent=t.parent.category_id),
@@ -245,7 +245,7 @@ def reading(service: TaxomeshService, repository: TaxomeshRepositoryBase) -> int
 
 def copying(service: TaxomeshService) -> list[Category]:
     """Taking a mutable copy is how a consumer that needs one asks for it."""
-    owned = list(service.categories.roots())
+    owned = list(service.categories.list_roots())
     owned.append(owned[0])
     return owned
 '''

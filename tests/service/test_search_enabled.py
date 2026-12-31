@@ -1,6 +1,6 @@
 """``search`` takes the three-state enabled filter on both collections.
 
-``enabled`` is ``bool | None`` on both searches, matching ``list`` and ``roots``: ``True`` enabled
+``enabled`` is ``bool | None`` on both searches, matching ``list`` and ``list_roots``: ``True`` enabled
 only, ``False`` disabled only, ``None`` everything, ranked together in one result rather than in
 two calls the caller has to merge.
 

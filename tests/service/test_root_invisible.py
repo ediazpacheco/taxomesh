@@ -3,7 +3,7 @@
 One rule, applied without exception: **the root's identifier answers not-found wherever a member
 takes a category**, whether it hands a category back, filters by one, or places or moves something
 under one. The root is a storage mechanism, not a domain entity — the link target that makes
-``roots()`` computable — and the top level is reached through ``roots()`` and ``None`` in ``move``
+``list_roots()`` computable — and the top level is reached through ``list_roots()`` and ``None`` in ``move``
 and ``reorder`` alone.
 
 The root remains a genuine stored ``Category`` throughout. This is a visibility rule at the service
@@ -100,7 +100,7 @@ class TestTheRootIsNotARow:
         for rows in (
             service.categories.list(),
             service.categories.list(enabled=None),
-            service.categories.roots(enabled=None),
+            service.categories.list_roots(enabled=None),
         ):
             assert service._root_id not in {row.category_id for row in rows}
             assert ROOT_CATEGORY_NAME not in {row.name for row in rows}
@@ -136,7 +136,7 @@ class TestTheRootIsNotARow:
 class TestTheRootIsNotALocation:
     """Every member that takes a category as a parent, a filter or a placement answers not-found.
 
-    The top level is reached through ``roots()`` and ``None`` in ``move`` and ``reorder`` alone.
+    The top level is reached through ``list_roots()`` and ``None`` in ``move`` and ``reorder`` alone.
     Each refused write is asserted with the links it would have changed, because the root is a
     stored row: a guard that went missing would let the write succeed.
     """
@@ -234,7 +234,7 @@ class TestTheRootIsStillStored:
         assert root.name == ROOT_CATEGORY_NAME
 
     def test_creating_a_category_still_links_it_to_the_root(self, service: TaxomeshService) -> None:
-        """The link the root exists for is unchanged — it is what makes ``roots()`` computable."""
+        """The link the root exists for is unchanged — it is what makes ``list_roots()`` computable."""
         created = service.categories.create("Alpha")
 
         links = service.repository.list_category_parent_links()

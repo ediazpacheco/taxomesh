@@ -108,7 +108,7 @@ class TestPublicSurfaceLedger:
             "enabled: bool | None = True, include_items: builtins.bool = True) "
             "-> taxomesh.domain.graph.TaxomeshGraph" in rendered
         )
-        assert "CategoryCollection.roots(self, *, enabled: bool | None = True)" in rendered
+        assert "CategoryCollection.list_roots(self, *, enabled: bool | None = True)" in rendered
 
 
 class TestIntrospectionThroughAService:

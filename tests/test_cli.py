@@ -1200,7 +1200,7 @@ def test_cli_leaves_json_untouched_when_yaml_is_default(tmp_path: Path, monkeypa
 # ---------------------------------------------------------------------------
 
 EXPECTED_TREE: dict[str, set[str]] = {
-    "category": {"list", "roots", "create", "add-parent", "remove-parent", "update", "delete"},
+    "category": {"list", "list-roots", "create", "add-parent", "remove-parent", "update", "delete"},
     "item": {
         "list",
         "create",
@@ -1342,7 +1342,7 @@ def test_category_roots_lists_the_top_level() -> None:
     child = svc.categories.create(name="Child")
     svc.categories.add_parent(child, parent)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "roots"])
+        result = runner.invoke(app, ["category", "list-roots"])
     assert result.exit_code == 0
     assert str(parent.category_id) in result.output
     assert str(child.category_id) not in result.output

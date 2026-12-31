@@ -204,15 +204,15 @@ def category_list(
     _echo_rows("Categories", categories)
 
 
-@category_app.command("roots")
-def category_roots(
+@category_app.command("list-roots")
+def category_list_roots(
     ctx: typer.Context,
     state: EnabledState = typer.Option(EnabledState.ENABLED, "--state", help=CATEGORY_STATE_HELP),
 ) -> None:
     """List the top level: the categories that have no parent."""
     svc = _service(ctx)
     with _cli_errors():
-        categories = svc.categories.roots(enabled=STATE_FILTERS[state])
+        categories = svc.categories.list_roots(enabled=STATE_FILTERS[state])
     _echo_rows("Categories", categories)
 
 

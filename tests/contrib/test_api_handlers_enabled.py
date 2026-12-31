@@ -122,7 +122,7 @@ class TestGraphEnabled:
 
 FILTERING_HANDLERS: list[tuple[str, Callable[..., object]]] = [
     ("categories_list", handlers.categories_list),
-    ("categories_roots", handlers.categories_roots),
+    ("categories_list_roots", handlers.categories_list_roots),
     ("items_list", handlers.items_list),
     ("graph", handlers.graph),
 ]

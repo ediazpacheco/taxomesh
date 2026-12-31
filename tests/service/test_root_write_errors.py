@@ -37,7 +37,7 @@ def _assert_a_later_service_keeps_the_root(service: TaxomeshService, top_level: 
     """A service built later over the store finds the same root, and the top level beneath it."""
     later = TaxomeshService(repository=service.repository)
     assert later._root_id == service._root_id
-    assert [category.name for category in later.categories.roots()] == [top_level]
+    assert [category.name for category in later.categories.list_roots()] == [top_level]
 
 
 class TestRootAddressedWritesAnswerNotFound:

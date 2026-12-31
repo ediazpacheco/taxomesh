@@ -38,14 +38,14 @@ def test_get_missing_category_raises(service: TaxomeshService) -> None:
 def test_categories_list_returns_all_created(service: TaxomeshService) -> None:
     service.categories.create(name="A")
     service.categories.create(name="B")
-    categories = service.categories.roots()
+    categories = service.categories.list_roots()
     assert len(categories) == 2
     names = {c.name for c in categories}
     assert names == {"A", "B"}
 
 
 def test_categories_list_empty(service: TaxomeshService) -> None:
-    assert service.categories.roots() == ()
+    assert service.categories.list_roots() == ()
 
 
 def test_categories_delete_removes_it(service: TaxomeshService) -> None:
@@ -197,7 +197,7 @@ def test_root_category_is_stored_after_init(service: TaxomeshService) -> None:
 
 
 def test_categories_list_excludes_root(service: TaxomeshService) -> None:
-    categories = service.categories.roots()
+    categories = service.categories.list_roots()
     names = {c.name for c in categories}
     assert ROOT_CATEGORY_NAME not in names
 
@@ -221,7 +221,7 @@ def test_categories_create_auto_links_to_root(service: TaxomeshService) -> None:
 
 def test_categories_list_returns_direct_children_of_root(service: TaxomeshService) -> None:
     cat = service.categories.create(name="Animals")
-    result = service.categories.roots()
+    result = service.categories.list_roots()
     assert len(result) == 1
     assert result[0].category_id == cat.category_id
 
@@ -274,10 +274,10 @@ def test_categories_list_filtered_by_external_id(service: TaxomeshService) -> No
 
 
 def test_categories_list_external_id_none_returns_all(service: TaxomeshService) -> None:
-    """``categories.roots()`` returns every top-level category."""
+    """``categories.list_roots()`` returns every top-level category."""
     service.categories.create(name="P")
     service.categories.create(name="Q")
-    result = service.categories.roots()
+    result = service.categories.list_roots()
     assert len(result) >= 2
 
 

@@ -166,7 +166,7 @@ class TestAWriteTakesTheRow:
         service.categories.add_parent(w.rock, w.music)
         assert w.rock in service.categories.list(parent=w.music)
         service.categories.remove_parent(w.rock, w.music)
-        assert w.rock in service.categories.roots()
+        assert w.rock in service.categories.list_roots()
 
     def test_move_a_category(self, service: TaxomeshService) -> None:
         w = build(service)
@@ -181,7 +181,7 @@ class TestAWriteTakesTheRow:
         service.categories.add_parent(w.rock, w.music)
 
         service.categories.reorder(w.music, [w.rock, w.jazz])
-        service.categories.reorder(None, service.categories.roots())
+        service.categories.reorder(None, service.categories.list_roots())
 
         assert [c.name for c in service.categories.list(parent=w.music)] == ["Rock", "Jazz"]
 

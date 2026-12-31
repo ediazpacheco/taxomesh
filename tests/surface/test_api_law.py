@@ -114,6 +114,29 @@ def _rendered(subject: type, name: str) -> str:
     return render_member(subject, name).removeprefix(f"{subject.__name__}.")
 
 
+def _returns(rendered: str) -> str:
+    """The return annotation of a rendered member, with the module prefixes dropped."""
+    return rendered.rpartition(" -> ")[2].replace("collections.abc.", "").replace("builtins.", "")
+
+
+def _keeps_its_verb(name: str, returns: str) -> bool:
+    """Whether the first word of a member name tells what the member returns.
+
+    ``list`` returns a sequence. ``get_many`` and ``map`` return a mapping. Any other ``get``, and
+    ``find``, return one row or ``None``. ``count`` returns an ``int``. And the reverse: a sequence
+    of rows comes from a ``list`` member, or from ``search``, a verb that says so by itself.
+    """
+    if name.startswith("list"):
+        return returns.startswith("Sequence[")
+    if name.startswith(("get_many", "map_")):
+        return returns.startswith(("Mapping[", "dict["))
+    if name.startswith(("get", "find_")):
+        return returns.endswith("| None")
+    if name.startswith("count"):
+        return returns == "int"
+    return name == "search" or not returns.startswith(("Sequence[", "list[", "tuple["))
+
+
 class TestNamingLaw:
     """Names alone must predict the return shape."""
 
@@ -191,6 +214,36 @@ class TestNamingLaw:
     ) -> None:
         """A lookup by a field that rows can share would promise one row for each key, and a relation is no field."""
         assert _misuses_by(name) is misused
+
+    def test_the_first_word_of_a_name_tells_what_the_member_returns(self) -> None:
+        """``list`` returns a sequence, and ``get`` or ``find`` one row or ``None``, on every public member."""
+        offenders = [
+            rendered
+            for subject in SUBJECTS
+            for name in public_names(subject)
+            if not _keeps_its_verb(name, _returns(rendered := render_member(subject, name)))
+        ]
+
+        assert not offenders, f"the first word must tell what the member returns: {offenders}"
+
+    @pytest.mark.parametrize(
+        ("name", "returns", "kept"),
+        [
+            ("list_roots", "Sequence[Category]", True),
+            ("roots", "Sequence[Category]", False),
+            ("search", "Sequence[Item]", True),
+            ("list_item_parent_links", "Mapping[UUID, ItemParentLink]", False),
+            ("get_by_slug", "Category | None", True),
+            ("get_by_slug", "Sequence[Category]", False),
+            ("find_item_by_id", "Item", False),
+            ("map_items_by_id", "Mapping[UUID, Item]", True),
+            ("get_many", "Sequence[Item]", False),
+            ("count_items", "int", True),
+            ("create", "Category", True),
+        ],
+    )
+    def test_the_law_of_the_first_word(self, name: str, returns: str, kept: bool) -> None:
+        assert _keeps_its_verb(name, returns) is kept
 
 
 class TestLookupKeysArePositionalOnly:

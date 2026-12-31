@@ -53,7 +53,7 @@ def _reparent(
 
 
 def _top_level() -> list[str]:
-    return [category.name for category in _service().categories.roots(enabled=None)]
+    return [category.name for category in _service().categories.list_roots(enabled=None)]
 
 
 class TestTheGraphPage:

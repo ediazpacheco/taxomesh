@@ -56,7 +56,7 @@ def _state(scene: Scene) -> dict[str, list[str]]:
     """The top level, A's children, and the items of A and of B, by name."""
     svc = TaxomeshService(DjangoRepository(), cache_ttl=0)
     return {
-        "top": [category.name for category in svc.categories.roots()],
+        "top": [category.name for category in svc.categories.list_roots()],
         "under A": [category.name for category in svc.categories.list(parent=scene.a)],
         "in A": [item.name for item in svc.items.list(category=scene.a)],
         "in B": [item.name for item in svc.items.list(category=scene.b)],

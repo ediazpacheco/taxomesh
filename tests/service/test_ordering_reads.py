@@ -76,13 +76,13 @@ def test_a_category_reorder_reads_the_links_that_it_orders(counting_service: Cou
 def test_a_reorder_of_the_top_level_reads_the_links_that_it_orders(counting_service: CountedService) -> None:
     svc = counting_service.service
     _busy(svc)
-    top_level = svc.categories.roots()
+    top_level = svc.categories.list_roots()
 
     counting_service.cold()
     svc.categories.reorder(None, top_level[1::-1])
 
     assert counting_service.reads.rows_of("list_category_parent_links") == 2
-    assert svc.categories.roots() == (*top_level[1::-1], *top_level[2:])
+    assert svc.categories.list_roots() == (*top_level[1::-1], *top_level[2:])
 
 
 def _chain(svc: TaxomeshService, length: int) -> list[Category]:
@@ -199,4 +199,4 @@ def test_the_children_of_a_deleted_category_go_to_the_top_level_in_order(countin
 
     svc.categories.delete(parent)
 
-    assert [c.name for c in svc.categories.roots()] == [last.name, *(child.name for child in children[::-1])]
+    assert [c.name for c in svc.categories.list_roots()] == [last.name, *(child.name for child in children[::-1])]

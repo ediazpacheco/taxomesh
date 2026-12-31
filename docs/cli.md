@@ -55,7 +55,7 @@ $ taxomesh item tag <item-id> --tag-id <tag-id>
 Added tag <tag-id> to item <item-id>
 $ taxomesh item relate <item-id> <other-item-id> same-artist
 Stored relation: <item-id> --[same-artist]--> <other-item-id>
-$ taxomesh category roots
+$ taxomesh category list-roots
 --- Categories ---
 Music (id: <music-id>)
 --- Total: 1 ---
@@ -79,7 +79,7 @@ A script generates these tables from the application, and a test fails when they
 | `taxomesh version` | Print the taxomesh package version and exit. |
 | `taxomesh graph [--show-relations/--no-show-relations] [--max-depth INTEGER] [--state enabled\|disabled\|all]` | Draw the category graph as a tree, from the top-level categories down. |
 | `taxomesh category list [--parent-id UUID] [--item-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List categories: every one, the children of a parent, or the categories an item is placed in. |
-| `taxomesh category roots [--state enabled\|disabled\|all]` | List the top level: the categories that have no parent. |
+| `taxomesh category list-roots [--state enabled\|disabled\|all]` | List the top level: the categories that have no parent. |
 | `taxomesh category create --name TEXT [--description TEXT] [--slug TEXT] [--external-id TEXT]` | Create a category at the top level. |
 | `taxomesh category add-parent CATEGORY_ID --parent-id UUID [--sort-index INTEGER]` | Add a parent to a category. A category with a parent is not at the top level. |
 | `taxomesh category remove-parent CATEGORY_ID --parent-id UUID` | Remove one parent from a category. Its other parents stay (idempotent). |

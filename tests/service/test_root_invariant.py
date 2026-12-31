@@ -4,7 +4,7 @@ Storage keeps the implicit root and its links, under one invariant: a category h
 root if and only if it holds no other parent link. ``add_parent`` drops the root link, and every
 write that takes a category's last parent gives it back, as ``create`` makes it: ``remove_parent``,
 ``move`` and deleting that parent. ``None`` spells the top level in ``move`` and ``reorder``, and
-``categories.roots()`` and ``graph().roots`` hold the same categories, in the same order, at every
+``categories.list_roots()`` and ``graph().roots`` hold the same categories, in the same order, at every
 ``enabled`` setting.
 """
 
@@ -59,9 +59,9 @@ def _assert_invariant(service: TaxomeshService) -> None:
 
 
 def _assert_roots_agree(service: TaxomeshService) -> None:
-    """``roots()`` and the graph's roots hold the same categories, in order, at each setting."""
+    """``list_roots()`` and the graph's roots hold the same categories, in order, at each setting."""
     for enabled in ENABLED_SETTINGS:
-        listed = [c.category_id for c in service.categories.roots(enabled=enabled)]
+        listed = [c.category_id for c in service.categories.list_roots(enabled=enabled)]
         drawn = [node.category.category_id for node in service.graph(enabled=enabled).roots]
         assert listed == drawn, f"enabled={enabled}"
 
@@ -78,7 +78,7 @@ class TestAddParent:
         service.categories.add_parent(jazz.category_id, music.category_id)
 
         assert _parents(service, jazz) == {music.category_id}
-        assert _names(service.categories.roots()) == ["Music"]
+        assert _names(service.categories.list_roots()) == ["Music"]
         _assert_invariant(service)
 
     def test_a_second_parent_gains_no_root_link(self, service: TaxomeshService) -> None:
@@ -117,7 +117,7 @@ class TestRemoveParent:
         assert link is not None
         assert link.sort_index == 1
         assert _parents(service, jazz) == {service._root_id}
-        assert _names(service.categories.roots()) == ["Music", "Jazz"]
+        assert _names(service.categories.list_roots()) == ["Music", "Jazz"]
         _assert_invariant(service)
 
     def test_a_parent_that_is_not_the_last_gives_nothing_back(self, service: TaxomeshService) -> None:
@@ -154,7 +154,7 @@ class TestDelete:
 
         links = [_root_link(service, child) for child in (jazz, blues)]
         assert [None if link is None else link.sort_index for link in links] == [0, 1]
-        assert _names(service.categories.roots()) == ["Jazz", "Blues"]
+        assert _names(service.categories.list_roots()) == ["Jazz", "Blues"]
         _assert_invariant(service)
 
     def test_a_child_that_keeps_another_parent_gains_nothing(self, service: TaxomeshService) -> None:
@@ -204,7 +204,7 @@ class TestMove:
         service.categories.move(jazz.category_id, from_parent=None, to_parent=music.category_id)
 
         assert _parents(service, jazz) == {music.category_id}
-        assert _names(service.categories.roots()) == ["Music"]
+        assert _names(service.categories.list_roots()) == ["Music"]
         _assert_invariant(service)
 
     def test_off_the_top_level_deletes_the_root_link_once(self, service: TaxomeshService) -> None:
@@ -230,7 +230,7 @@ class TestMove:
         service.categories.move(jazz.category_id, from_parent=music.category_id, to_parent=None)
 
         assert _parents(service, jazz) == {service._root_id}
-        assert _names(service.categories.roots()) == ["Music", "Jazz"]
+        assert _names(service.categories.list_roots()) == ["Music", "Jazz"]
         _assert_invariant(service)
 
     def test_from_a_parent_to_another(self, service: TaxomeshService) -> None:
@@ -281,7 +281,7 @@ class TestMove:
 
         service.categories.move(gamma.category_id, from_parent=None, to_parent=None, before=alpha.category_id)
 
-        assert _names(service.categories.roots()) == ["Gamma", "Alpha", "Beta"]
+        assert _names(service.categories.list_roots()) == ["Gamma", "Alpha", "Beta"]
         _assert_invariant(service)
         _assert_roots_agree(service)
 
@@ -325,7 +325,7 @@ class TestReorder:
 
         service.categories.reorder(None, [gamma.category_id, alpha.category_id, beta.category_id])
 
-        assert _names(service.categories.roots()) == ["Gamma", "Alpha", "Beta"]
+        assert _names(service.categories.list_roots()) == ["Gamma", "Alpha", "Beta"]
         _assert_roots_agree(service)
 
     def test_none_refuses_a_category_off_the_top_level(self, service: TaxomeshService) -> None:
@@ -350,7 +350,7 @@ class TestRootsAgree:
         assert jazz.category_id in graph
         assert jazz.category_id in {node.category.category_id for node in graph.walk()}
         assert jazz.category_id not in {node.category.category_id for node in graph.roots}
-        assert jazz.category_id not in {c.category_id for c in service.categories.roots()}
+        assert jazz.category_id not in {c.category_id for c in service.categories.list_roots()}
         _assert_roots_agree(service)
 
     def test_a_scripted_sequence_keeps_the_invariant_at_every_step(self, service: TaxomeshService) -> None:
@@ -403,7 +403,7 @@ class TestRootsAgree:
             except AssertionError as exc:
                 raise AssertionError(f"after step {number}: {exc}") from exc
 
-        assert set(_names(service.categories.roots(enabled=None))) == {"E", "B", "F"}
+        assert set(_names(service.categories.list_roots(enabled=None))) == {"E", "B", "F"}
 
 
 class TestAddedReads:

@@ -94,7 +94,7 @@ class TestServiceReadMethodsCaching:
         svc.categories.list()
         svc.categories.list()
         # The construction's reads are left out: one from the first list(), and the second adds
-        # none. Asserted through list() rather than roots(), which reaches
+        # none. Asserted through list() rather than list_roots(), which reaches
         # list_category_parent_links and so could never move this count either way.
         assert repo.list_categories.call_count == 1
 
@@ -676,7 +676,7 @@ _READ_FORMS: Final[Mapping[str, _Read]] = {
     "categories[key]": lambda svc, stored: svc.categories[stored.category],
     "categories.get_many": lambda svc, stored: svc.categories.get_many(stored.category),
     "categories.list": lambda svc, stored: svc.categories.list(),
-    "categories.roots": lambda svc, stored: svc.categories.roots(),
+    "categories.list_roots": lambda svc, stored: svc.categories.list_roots(),
     "categories.get_by_slug": lambda svc, stored: svc.categories.get_by_slug("music"),
     "categories.get_by_external_id": lambda svc, stored: svc.categories.get_by_external_id("cat-ext"),
     "categories.get_many_by_external_id": lambda svc, stored: svc.categories.get_many_by_external_id(["cat-ext"]),

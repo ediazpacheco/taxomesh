@@ -90,7 +90,7 @@ the entries of published releases, or messages that another library writes.
 3. Write a procedure as instructions in the imperative, and behavior as statements of fact.
 4. Use one term for one concept, as the terminology list gives it, and define a technical term before
    you use it. Keep a familiar Python term where it is precise, such as subscript or `KeyError`.
-   Never rename a Python name to fit a term: `roots()` lists the top-level categories.
+   Never rename a Python name to fit a term: `list_roots()` lists the top-level categories.
 5. Keep each qualification, exception, scope and unit. Do not make a claim simpler if the simpler
    claim is false.
 6. Use a list or a table for parallel facts. Keep the reasons and the examples that a reader needs.
@@ -121,7 +121,7 @@ Each term has one meaning in the project's text.
 | placement | An `ItemParentLink`: one item in one category, with its own `sort_index`. | "Place an item in a category". Never "parent" for the category of an item. |
 | relation | An `ItemRelationLink`: a directed, typed link from a source item to a target item. | "Item-to-item relation" when the text also names other links. "Relation link" only in the member that lists them, `items.list_relation_links`. |
 | tag link | An `ItemTagLink`: one tag on one item. | "Tag an item". |
-| top level | The categories that have no parent. `roots()` and `graph().roots` list them, and `None` stands for the top level in `move` and `reorder`. | "Top-level category". |
+| top level | The categories that have no parent. `list_roots()` and `graph().roots` list them, and `None` stands for the top level in `move` and `reorder`. | "Top-level category". |
 | implicit root | The stored category named `__root__`. In storage, each top-level category has a parent link to it. No member returns it, and every member treats its identifier as that of a category that is not stored. | Always "the implicit root". Never "root" for a top-level category. In `svc.graph(root=…)`, `root` is the category that a smaller graph starts at. |
 | collection | `svc.categories`, `svc.items` or `svc.tags`: the object that has the members for one kind of entity. The service builds the three. | "Container" only for the forms that the collections share with the graph snapshot. |
 | subject | The entity that a member acts on, given positionally, such as the item of `items.tag(item, tag)`. | A filter is not a subject. |

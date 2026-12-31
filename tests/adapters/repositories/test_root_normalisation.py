@@ -107,7 +107,7 @@ def test_a_store_without_the_invariant_loads_with_it(backend: str, tmp_path: Pat
     assert _parents(service, store.stray) == {store.root_id: 0}
     assert _parents(service, store.lost) == {store.root_id: 0}
     assert _placements(service, store.song) == {store.music}
-    assert {c.name for c in service.categories.roots(enabled=None)} == {"Music", "Stray", "Lost"}
+    assert {c.name for c in service.categories.list_roots(enabled=None)} == {"Music", "Stray", "Lost"}
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -117,7 +117,7 @@ def test_loading_writes_nothing_and_the_next_save_writes_the_fix(backend: str, t
     written = path.read_bytes()
 
     service = TaxomeshService(repository=_open(backend, path))
-    service.categories.roots(enabled=None)
+    service.categories.list_roots(enabled=None)
     service.graph(enabled=None)
 
     assert path.read_bytes() == written
@@ -150,7 +150,7 @@ def test_a_store_that_holds_the_invariant_is_not_rewritten(backend: str, tmp_pat
     written = path.read_bytes()
 
     reopened = TaxomeshService(repository=_open(backend, path))
-    reopened.categories.roots(enabled=None)
+    reopened.categories.list_roots(enabled=None)
     reopened.graph(enabled=None)
     reopened.items.list(category=music.category_id)
 
@@ -188,8 +188,8 @@ def test_a_file_without_a_root_gets_its_top_level_when_the_service_stores_the_ro
     assert _parents(first, music.category_id) == {root_id: 0}
     assert _parents(first, stray.category_id) == {root_id: 0}
     assert _parents(first, jazz.category_id) == {music.category_id: 0}
-    assert {c.name for c in first.categories.roots()} == {"Music", "Stray"}
-    assert [n.category.name for n in first.graph().roots] == [c.name for c in first.categories.roots()]
+    assert {c.name for c in first.categories.list_roots()} == {"Music", "Stray"}
+    assert [n.category.name for n in first.graph().roots] == [c.name for c in first.categories.list_roots()]
 
     links, _ = _on_disk(backend, path)
     assert {(child, parent) for child, parent, _ in links} == {
@@ -200,7 +200,7 @@ def test_a_file_without_a_root_gets_its_top_level_when_the_service_stores_the_ro
 
     second = TaxomeshService(repository=_open(backend, path))
     assert second._root_id == root_id
-    assert [c.name for c in second.categories.roots()] == [c.name for c in first.categories.roots()]
+    assert [c.name for c in second.categories.list_roots()] == [c.name for c in first.categories.list_roots()]
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

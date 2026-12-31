@@ -45,7 +45,7 @@ _CASES: dict[str, _Case] = {
     "categories.get_by_external_id": lambda s, r: s.categories.get_by_external_id("x"),
     "categories.get_many_by_external_id": lambda s, r: s.categories.get_many_by_external_id(["x"]),
     "categories.list": lambda s, r: s.categories.list(),
-    "categories.roots": lambda s, r: s.categories.roots(),
+    "categories.list_roots": lambda s, r: s.categories.list_roots(),
     "categories.search": lambda s, r: s.categories.search("c"),
     "categories.create": lambda s, r: s.categories.create(name="n"),
     "categories.update": lambda s, r: s.categories.update(r.c, name="c2"),

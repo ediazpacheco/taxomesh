@@ -74,7 +74,12 @@ tagged or published.
     `list_categories_named` becomes `list_categories_by_name`: `_by_` may now name a field that
     several rows share, on a listing. The service finds an optional member by its name, so a
     backend that keeps an old name still works, with the slower read.
-- **Breaking.** Five public names change, with no change of behavior. Rename them in your code:
+- **Breaking.** Six public names change, with no change of behavior. Rename them in your code:
+  - `svc.categories.roots` becomes `svc.categories.list_roots`, and the command
+    `taxomesh category roots` becomes `taxomesh category list-roots`. The HTTP handler
+    `categories_roots` becomes `categories_list_roots`. A member that returns a
+    sequence of rows now says `list`, or is `search`. `svc.graph().roots` is an attribute of the
+    snapshot and keeps its name.
   - `svc.items.list_relations` becomes `svc.items.list_relation_links`, and the command
     `taxomesh item list-relations` becomes `taxomesh item list-relation-links`. The member returns
     the links, and `list_related` returns the items at their other end.

@@ -237,7 +237,7 @@ def test_graph_roots_break_a_sort_index_tie_by_category_id() -> None:
 
 
 def test_graph_roots_agree_with_the_category_collection() -> None:
-    """``graph.roots`` and ``svc.categories.roots()`` present the same roots in the same order.
+    """``graph.roots`` and ``svc.categories.list_roots()`` present the same roots in the same order.
 
     Both read the root links, and both order them by the port's
     ``(parent_category_id ASC, sort_index ASC, category_id ASC)`` contract, which all four
@@ -249,7 +249,7 @@ def test_graph_roots_agree_with_the_category_collection() -> None:
 
     graph = svc.graph()
 
-    assert [node.category.category_id for node in graph.roots] == [c.category_id for c in svc.categories.roots()]
+    assert [node.category.category_id for node in graph.roots] == [c.category_id for c in svc.categories.list_roots()]
 
 
 def test_graph_roots_order_by_sort_index_before_category_id() -> None:

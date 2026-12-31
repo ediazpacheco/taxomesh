@@ -308,7 +308,7 @@ class TestCategoriesListByParent:
         created = service.categories.create("Top Level")
         service._cache.clear()
 
-        names = {category.name for category in service.categories.roots()}
+        names = {category.name for category in service.categories.list_roots()}
 
         assert created.name in names
 
