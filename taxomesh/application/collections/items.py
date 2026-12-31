@@ -1309,7 +1309,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             self[item_id]
         return links
 
-    def list_related(
+    def list_related_items(
         self,
         item: ItemRef,
         *,
@@ -1358,7 +1358,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         enabled: bool | None,
         /,
     ) -> Sequence[Item]:
-        """The cached read behind :meth:`list_related`, keyed by the normalized arguments."""
+        """The cached read behind :meth:`list_related_items`, keyed by the normalized arguments."""
         links = self._relations(item_id, relation_types, direction)
         if not links:
             return ()
@@ -1375,12 +1375,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         for related_id, is_target, relation_type in far:
             found = item_map.get(related_id)
             if found is None:
-                _log_absent_end("list_related", item_map, item_id, related_id, relation_type, is_target)
+                _log_absent_end("list_related_items", item_map, item_id, related_id, relation_type, is_target)
             elif _selects(enabled, found):
                 result.append(found)
         return tuple(result)
 
-    def get_many_related(
+    def get_many_related_items(
         self,
         items: ItemRef | Collection[ItemRef],
         /,
@@ -1427,8 +1427,8 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
 
         Example::
 
-            found = service.items.get_many_related([item_a])
-            found[item_a.item_id].of_type("related_to")  # (item_b,)
+            found = service.items.get_many_related_items([item_a])
+            found[item_a.item_id].list_items_of_type("related_to")  # (item_b,)
 
         Note:
             Calls share one cache entry when they differ only in these respects:
@@ -1467,7 +1467,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         enabled: bool | None,
         direction: Literal["outgoing", "incoming", "both"],
     ) -> dict[UUID, dict[str, tuple[Item, ...]]]:
-        """The cached read behind :meth:`get_many_related`, keyed by the normalized arguments.
+        """The cached read behind :meth:`get_many_related_items`, keyed by the normalized arguments.
 
         The method reads every direction with **one** batch read of the links
         (:meth:`list_item_relation_links`) and one batch read of the items. That is two
@@ -1502,7 +1502,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             found = item_map.get(end.related)
             if found is None:
                 _log_absent_end(
-                    "get_many_related", item_map, end.queried, end.related, end.relation_type, end.related_is_target
+                    "get_many_related_items",
+                    item_map,
+                    end.queried,
+                    end.related,
+                    end.relation_type,
+                    end.related_is_target,
                 )
             elif _selects(enabled, found):
                 result.setdefault(end.queried, {}).setdefault(end.relation_type, []).append(found)

@@ -1,17 +1,24 @@
 """Names that tell two things apart: a member and its neighbor, two kinds of error, a field and its subject."""
 
 import dataclasses
+import inspect
 
+import click
 import pytest
+from pydantic import BaseModel
+from typer.main import get_command
 
 import taxomesh
 from taxomesh.adapters.cli.main import category_app, item_app
 from taxomesh.application.collections.categories import CategoryCollection
 from taxomesh.application.collections.items import ItemCollection
+from taxomesh.application.service import TaxomeshService
 from taxomesh.contrib.api import errors, schemas
+from taxomesh.domain.graph import CategoryNode, TaxomeshGraph
 from taxomesh.domain.info import TaxomeshInfo
+from taxomesh.domain.related import RelatedItems
 from taxomesh.exceptions import TaxomeshError, TaxomeshValidationError
-from tests.surface._surface import public_names
+from tests.surface._surface import SUBJECTS, public_names
 
 
 def _error_names() -> set[str]:
@@ -19,7 +26,7 @@ def _error_names() -> set[str]:
 
 
 class TestTheListingOfRelationLinks:
-    """``list_related`` returns items and ``list_relation_links`` the links, so the two names differ by a noun."""
+    """``list_relation_links`` returns the links, and its name says so."""
 
     def test_the_collection_names_what_the_listing_returns(self) -> None:
         assert hasattr(ItemCollection, "list_relation_links")
@@ -122,3 +129,97 @@ class TestAnErrorSaysWhatFailed:
         assert "TaxomeshInvalidRelationError" in _error_names()
         assert "TaxomeshRelationError" not in _error_names()
         assert issubclass(taxomesh.TaxomeshInvalidRelationError, TaxomeshValidationError)
+
+
+# The first word of a public method. A name outside this set is a noun, and a noun is a property.
+METHOD_VERBS = {
+    "add",
+    "count",
+    "create",
+    "delete",
+    "describe",
+    "find",
+    "get",
+    "list",
+    "load",
+    "map",
+    "move",
+    "remove",
+    "reorder",
+    "save",
+    "search",
+    "update",
+    "walk",
+}
+# ``atomic`` is the name that Django gives the same thing, ``transaction.atomic()``.
+METHODS_THAT_KEEP_ANOTHER_NAME = {"atomic"}
+CLASSES_WITH_PUBLIC_METHODS = [*SUBJECTS, CategoryNode, TaxomeshGraph, RelatedItems]
+
+
+def _public_methods(subject: type) -> list[str]:
+    return [
+        name
+        for name, member in inspect.getmembers(subject, callable)
+        if not name.startswith("_") and not isinstance(inspect.getattr_static(subject, name), property)
+    ]
+
+
+class TestAMethodIsAVerb:
+    """A method does something, so its first word is a verb, and what a noun names is a property."""
+
+    @pytest.mark.parametrize("subject", CLASSES_WITH_PUBLIC_METHODS)
+    def test_the_first_word_of_a_public_method_is_a_verb(self, subject: type) -> None:
+        offenders = [
+            name
+            for name in _public_methods(subject)
+            if name.split("_")[0] not in METHOD_VERBS and name not in METHODS_THAT_KEEP_ANOTHER_NAME
+        ]
+
+        assert not offenders, f"{subject.__name__}: a method starts with a verb: {offenders}"
+
+    @pytest.mark.parametrize("name", ["ancestors", "descendants", "children", "parents", "items", "category"])
+    def test_what_a_node_holds_is_a_property(self, name: str) -> None:
+        assert isinstance(inspect.getattr_static(CategoryNode, name), property)
+
+    def test_the_service_loads_the_graph(self) -> None:
+        assert hasattr(TaxomeshService, "load_graph")
+        assert not hasattr(TaxomeshService, "graph")
+
+    def test_the_related_items_of_one_type_are_listed(self) -> None:
+        assert hasattr(RelatedItems, "list_items_of_type")
+        assert not hasattr(RelatedItems, "of_type")
+
+
+class TestAListingOfRelatedItemsSaysItems:
+    """``list_related_items`` returns items and ``list_relation_links`` the links: each name ends in its noun."""
+
+    @pytest.mark.parametrize(
+        ("new", "old"), [("list_related_items", "list_related"), ("get_many_related_items", "get_many_related")]
+    )
+    def test_the_collection_names_the_items(self, new: str, old: str) -> None:
+        assert hasattr(ItemCollection, new)
+        assert not hasattr(ItemCollection, old)
+
+    def test_the_command_has_the_name_of_the_member(self) -> None:
+        commands = {command.name for command in item_app.registered_commands}
+
+        assert "list-related-items" in commands
+        assert "list-related" not in commands
+
+
+class TestTheIdentifierOfAParentHasOneName:
+    """The port and the link model say ``parent_category_id``, so a request and a command option say it too."""
+
+    @pytest.mark.parametrize("schema", [schemas.AddCategoryParentRequest, schemas.SearchCategoriesRequest])
+    def test_the_request_schemas_say_parent_category_id(self, schema: type[BaseModel]) -> None:
+        assert "parent_category_id" in schema.model_fields
+        assert "parent_id" not in schema.model_fields
+
+    @pytest.mark.parametrize("command", ["list", "add-parent", "remove-parent"])
+    def test_the_commands_say_parent_category_id(self, command: str) -> None:
+        group = get_command(category_app)
+        assert isinstance(group, click.Group)
+        options = {option for parameter in group.commands[command].params for option in parameter.opts}
+
+        assert "--parent-category-id" in options
+        assert "--parent-id" not in options

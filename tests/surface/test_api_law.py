@@ -153,7 +153,7 @@ class TestNamingLaw:
     def test_no_service_name_contains_for(self) -> None:
         """``_for_`` appears nowhere on the service.
 
-        The related items of many items are ``svc.items.get_many_related``, whose prefix says it
+        The related items of many items are ``svc.items.get_many_related_items``, whose prefix says it
         returns a mapping.
         """
         offenders = _names_containing_for(TaxomeshService)

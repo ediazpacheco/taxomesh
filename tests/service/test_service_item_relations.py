@@ -1,7 +1,7 @@
 """Integration tests for the item relation members.
 
-``items.add_relation``, ``items.list_relation_links``, ``items.list_related``, ``items.remove_relation``, the
-relations a deleted item takes with it, and ``items.get_many_related``.
+``items.add_relation``, ``items.list_relation_links``, ``items.list_related_items``, ``items.remove_relation``, the
+relations a deleted item takes with it, and ``items.get_many_related_items``.
 
 Most tests run on the four-backend ``service`` fixture from conftest.py.
 """
@@ -102,7 +102,7 @@ class TestAddRelation:
 
 
 # ---------------------------------------------------------------------------
-# items.list_relation_links and items.list_related
+# items.list_relation_links and items.list_related_items
 # ---------------------------------------------------------------------------
 
 
@@ -229,13 +229,13 @@ class TestListRelationsBothDirection:
 
 
 class TestListRelated:
-    """Tests for service.items.list_related."""
+    """Tests for service.items.list_related_items."""
 
     def test_returns_item_objects(self, service: TaxomeshService) -> None:
         a = service.items.create(name="A")
         b = service.items.create(name="B")
         service.items.add_relation(a.item_id, b.item_id, "covers")
-        items = service.items.list_related(a.item_id)
+        items = service.items.list_related_items(a.item_id)
         assert len(items) == 1
         assert items[0].item_id == b.item_id
 
@@ -243,7 +243,7 @@ class TestListRelated:
         a = service.items.create(name="A")
         b = service.items.create(name="B")
         service.items.add_relation(a.item_id, b.item_id, "covers")
-        items = service.items.list_related(b.item_id, direction="incoming")
+        items = service.items.list_related_items(b.item_id, direction="incoming")
         assert len(items) == 1
         assert items[0].item_id == a.item_id
 
@@ -253,7 +253,7 @@ class TestListRelated:
         work = service.items.create(name="Work")
         service.items.add_relation(author.item_id, peer.item_id, "worked_with")  # outgoing → peer
         service.items.add_relation(work.item_id, author.item_id, "lyrics_by")  # incoming ← work
-        items = service.items.list_related(author.item_id, direction="both")
+        items = service.items.list_related_items(author.item_id, direction="both")
         assert {it.item_id for it in items} == {peer.item_id, work.item_id}
 
     def test_filter_by_relation_type(self, service: TaxomeshService) -> None:
@@ -262,13 +262,13 @@ class TestListRelated:
         c = service.items.create(name="C")
         service.items.add_relation(a.item_id, b.item_id, "covers")
         service.items.add_relation(a.item_id, c.item_id, "samples")
-        items = service.items.list_related(a.item_id, relation_types=["samples"])
+        items = service.items.list_related_items(a.item_id, relation_types=["samples"])
         assert len(items) == 1
         assert items[0].item_id == c.item_id
 
     def test_empty_when_no_relations(self, service: TaxomeshService) -> None:
         item = service.items.create(name="A")
-        assert service.items.list_related(item.item_id) == ()
+        assert service.items.list_related_items(item.item_id) == ()
 
 
 # ---------------------------------------------------------------------------
@@ -357,12 +357,12 @@ class TestCascadeDeleteOnItemDeletion:
 
 
 # ---------------------------------------------------------------------------
-# items.get_many_related (batch)
+# items.get_many_related_items (batch)
 # ---------------------------------------------------------------------------
 
 
 class TestGetManyRelated:
-    """Tests for service.items.get_many_related."""
+    """Tests for service.items.get_many_related_items."""
 
     def test_returns_grouped_dict(self, service: TaxomeshService) -> None:
         src1 = service.items.create(name="src1")
@@ -372,20 +372,20 @@ class TestGetManyRelated:
         service.items.add_relation(src1.item_id, tgt1.item_id, "covers")
         service.items.add_relation(src2.item_id, tgt2.item_id, "covers")
 
-        result = service.items.get_many_related([src1.item_id, src2.item_id])
+        result = service.items.get_many_related_items([src1.item_id, src2.item_id])
         assert set(result.keys()) == {src1.item_id, src2.item_id}
-        assert len(result[src1.item_id].of_type("covers")) == 1
-        assert result[src1.item_id].of_type("covers")[0].item_id == tgt1.item_id
-        assert len(result[src2.item_id].of_type("covers")) == 1
-        assert result[src2.item_id].of_type("covers")[0].item_id == tgt2.item_id
+        assert len(result[src1.item_id].list_items_of_type("covers")) == 1
+        assert result[src1.item_id].list_items_of_type("covers")[0].item_id == tgt1.item_id
+        assert len(result[src2.item_id].list_items_of_type("covers")) == 1
+        assert result[src2.item_id].list_items_of_type("covers")[0].item_id == tgt2.item_id
 
     def test_empty_source_ids_returns_empty_dict(self, service: TaxomeshService) -> None:
-        result = service.items.get_many_related([])
+        result = service.items.get_many_related_items([])
         assert result == {}
 
     def test_source_with_no_links_absent_from_result(self, service: TaxomeshService) -> None:
         src = service.items.create(name="src")
-        result = service.items.get_many_related([src.item_id])
+        result = service.items.get_many_related_items([src.item_id])
         assert result == {}
 
     def test_deduplicates_source_ids(self, service: TaxomeshService) -> None:
@@ -393,8 +393,8 @@ class TestGetManyRelated:
         tgt = service.items.create(name="tgt")
         service.items.add_relation(src.item_id, tgt.item_id, "covers")
 
-        result_once = service.items.get_many_related([src.item_id])
-        result_dup = service.items.get_many_related([src.item_id, src.item_id])
+        result_once = service.items.get_many_related_items([src.item_id])
+        result_dup = service.items.get_many_related_items([src.item_id, src.item_id])
         assert result_once == result_dup
 
     def test_filters_by_relation_types(self, service: TaxomeshService) -> None:
@@ -404,7 +404,7 @@ class TestGetManyRelated:
         service.items.add_relation(src.item_id, t1.item_id, "covers")
         service.items.add_relation(src.item_id, t2.item_id, "samples")
 
-        result = service.items.get_many_related([src.item_id], relation_types=["covers"])
+        result = service.items.get_many_related_items([src.item_id], relation_types=["covers"])
         assert "covers" in result[src.item_id].relation_types
         assert "samples" not in result[src.item_id].relation_types
 
@@ -413,7 +413,7 @@ class TestGetManyRelated:
         tgt = service.items.create(name="tgt")
         service.items.add_relation(src.item_id, tgt.item_id, "covers")
 
-        result = service.items.get_many_related([src.item_id], relation_types=["COVERS"])
+        result = service.items.get_many_related_items([src.item_id], relation_types=["COVERS"])
         assert src.item_id in result
         assert "covers" in result[src.item_id].relation_types
 
@@ -424,8 +424,8 @@ class TestGetManyRelated:
         service.items.add_relation(src.item_id, t1.item_id, "covers", sort_index=5)
         service.items.add_relation(src.item_id, t2.item_id, "covers", sort_index=1)
 
-        result = service.items.get_many_related([src.item_id])
-        items = result[src.item_id].of_type("covers")
+        result = service.items.get_many_related_items([src.item_id])
+        items = result[src.item_id].list_items_of_type("covers")
         assert items[0].item_id == t2.item_id
         assert items[1].item_id == t1.item_id
 
@@ -440,16 +440,16 @@ class TestGetManyRelated:
         )
         service.repository.save_item_relation_link(orphan_link)
 
-        assert service.items.get_many_related([src.item_id]) == {}
+        assert service.items.get_many_related_items([src.item_id]) == {}
 
 
 # ---------------------------------------------------------------------------
-# get_many_related(direction="incoming")
+# get_many_related_items(direction="incoming")
 # ---------------------------------------------------------------------------
 
 
 class TestGetManyRelatedIncoming:
-    """Tests for service.items.get_many_related(direction="incoming")."""
+    """Tests for service.items.get_many_related_items(direction="incoming")."""
 
     def test_returns_grouped_dict(self, service: TaxomeshService) -> None:
         src1 = service.items.create(name="src1")
@@ -460,10 +460,10 @@ class TestGetManyRelatedIncoming:
         service.items.add_relation(src2.item_id, tgt2.item_id, "covers")
 
         # Query the targets; incoming returns the source-side items grouped by target.
-        result = service.items.get_many_related([tgt1.item_id, tgt2.item_id], direction="incoming")
+        result = service.items.get_many_related_items([tgt1.item_id, tgt2.item_id], direction="incoming")
         assert set(result.keys()) == {tgt1.item_id, tgt2.item_id}
-        assert [i.item_id for i in result[tgt1.item_id].of_type("covers")] == [src1.item_id]
-        assert [i.item_id for i in result[tgt2.item_id].of_type("covers")] == [src2.item_id]
+        assert [i.item_id for i in result[tgt1.item_id].list_items_of_type("covers")] == [src1.item_id]
+        assert [i.item_id for i in result[tgt2.item_id].list_items_of_type("covers")] == [src2.item_id]
 
     def test_multiple_sources_under_one_target(self, service: TaxomeshService) -> None:
         s1 = service.items.create(name="s1")
@@ -472,27 +472,27 @@ class TestGetManyRelatedIncoming:
         service.items.add_relation(s1.item_id, tgt.item_id, "covers", sort_index=1)
         service.items.add_relation(s2.item_id, tgt.item_id, "covers", sort_index=0)
 
-        result = service.items.get_many_related([tgt.item_id], direction="incoming")
+        result = service.items.get_many_related_items([tgt.item_id], direction="incoming")
         # ordered by (sort_index, source_item_id): s2 (sort 0) before s1 (sort 1)
-        assert [i.item_id for i in result[tgt.item_id].of_type("covers")] == [s2.item_id, s1.item_id]
+        assert [i.item_id for i in result[tgt.item_id].list_items_of_type("covers")] == [s2.item_id, s1.item_id]
 
     def test_empty_input_returns_empty_dict(self, service: TaxomeshService) -> None:
-        assert service.items.get_many_related([], direction="incoming") == {}
+        assert service.items.get_many_related_items([], direction="incoming") == {}
 
     def test_item_with_no_incoming_absent(self, service: TaxomeshService) -> None:
         # src has only an OUTGOING link; queried as a target it has no incoming links.
         src = service.items.create(name="src")
         tgt = service.items.create(name="tgt")
         service.items.add_relation(src.item_id, tgt.item_id, "covers")
-        result = service.items.get_many_related([src.item_id], direction="incoming")
+        result = service.items.get_many_related_items([src.item_id], direction="incoming")
         assert result == {}
 
     def test_deduplicates_input_ids(self, service: TaxomeshService) -> None:
         src = service.items.create(name="src")
         tgt = service.items.create(name="tgt")
         service.items.add_relation(src.item_id, tgt.item_id, "covers")
-        once = service.items.get_many_related([tgt.item_id], direction="incoming")
-        dup = service.items.get_many_related([tgt.item_id, tgt.item_id], direction="incoming")
+        once = service.items.get_many_related_items([tgt.item_id], direction="incoming")
+        dup = service.items.get_many_related_items([tgt.item_id, tgt.item_id], direction="incoming")
         assert once == dup
 
     def test_filters_by_relation_types_case_insensitive(self, service: TaxomeshService) -> None:
@@ -502,7 +502,7 @@ class TestGetManyRelatedIncoming:
         service.items.add_relation(s1.item_id, tgt.item_id, "covers")
         service.items.add_relation(s2.item_id, tgt.item_id, "samples")
 
-        result = service.items.get_many_related([tgt.item_id], relation_types=["COVERS"], direction="incoming")
+        result = service.items.get_many_related_items([tgt.item_id], relation_types=["COVERS"], direction="incoming")
         assert "covers" in result[tgt.item_id].relation_types
         assert "samples" not in result[tgt.item_id].relation_types
 
@@ -516,11 +516,11 @@ class TestGetManyRelatedIncoming:
         )
         service.repository.save_item_relation_link(orphan_link)
 
-        assert service.items.get_many_related([tgt.item_id], direction="incoming") == {}
+        assert service.items.get_many_related_items([tgt.item_id], direction="incoming") == {}
 
 
 # ---------------------------------------------------------------------------
-# get_many_related with no direction is direction="outgoing"
+# get_many_related_items with no direction is direction="outgoing"
 # ---------------------------------------------------------------------------
 
 
@@ -534,19 +534,19 @@ class TestGetManyRelatedDefaultEquivalence:
         service.items.add_relation(src.item_id, t1.item_id, "covers", sort_index=0)
         service.items.add_relation(src.item_id, t2.item_id, "samples", sort_index=1)
 
-        default = service.items.get_many_related([src.item_id])
-        explicit = service.items.get_many_related([src.item_id], direction="outgoing")
+        default = service.items.get_many_related_items([src.item_id])
+        explicit = service.items.get_many_related_items([src.item_id], direction="outgoing")
         assert default == explicit
-        assert [i.item_id for i in default[src.item_id].of_type("covers")] == [t1.item_id]
+        assert [i.item_id for i in default[src.item_id].list_items_of_type("covers")] == [t1.item_id]
 
 
 # ---------------------------------------------------------------------------
-# get_many_related(direction="both")
+# get_many_related_items(direction="both")
 # ---------------------------------------------------------------------------
 
 
 class TestGetManyRelatedBoth:
-    """Tests for service.items.get_many_related(direction="both")."""
+    """Tests for service.items.get_many_related_items(direction="both")."""
 
     def test_unions_outgoing_and_incoming(self, service: TaxomeshService) -> None:
         mid = service.items.create(name="mid")
@@ -557,13 +557,13 @@ class TestGetManyRelatedBoth:
         service.items.add_relation(mid.item_id, out_tgt.item_id, "covers")
         service.items.add_relation(in_src.item_id, mid.item_id, "covers")
 
-        result = service.items.get_many_related([mid.item_id], direction="both")
-        related_ids = [i.item_id for i in result[mid.item_id].of_type("covers")]
+        result = service.items.get_many_related_items([mid.item_id], direction="both")
+        related_ids = [i.item_id for i in result[mid.item_id].list_items_of_type("covers")]
         # Documented union order: outgoing-derived first, then incoming-derived.
         assert related_ids == [out_tgt.item_id, in_src.item_id]
 
     def test_empty_input_returns_empty_dict(self, service: TaxomeshService) -> None:
-        assert service.items.get_many_related([], direction="both") == {}
+        assert service.items.get_many_related_items([], direction="both") == {}
 
     def test_filters_by_relation_types(self, service: TaxomeshService) -> None:
         mid = service.items.create(name="mid")
@@ -572,7 +572,7 @@ class TestGetManyRelatedBoth:
         service.items.add_relation(mid.item_id, out_tgt.item_id, "covers")
         service.items.add_relation(in_src.item_id, mid.item_id, "samples")
 
-        result = service.items.get_many_related([mid.item_id], relation_types=["covers"], direction="both")
+        result = service.items.get_many_related_items([mid.item_id], relation_types=["covers"], direction="both")
         assert "covers" in result[mid.item_id].relation_types
         assert "samples" not in result[mid.item_id].relation_types
 
@@ -582,9 +582,9 @@ class TestGetManyRelatedBoth:
         b = service.items.create(name="B")
         service.items.add_relation(a.item_id, b.item_id, "covers")
 
-        result = service.items.get_many_related([a.item_id, b.item_id], direction="both")
-        assert [i.item_id for i in result[a.item_id].of_type("covers")] == [b.item_id]
-        assert [i.item_id for i in result[b.item_id].of_type("covers")] == [a.item_id]
+        result = service.items.get_many_related_items([a.item_id, b.item_id], direction="both")
+        assert [i.item_id for i in result[a.item_id].list_items_of_type("covers")] == [b.item_id]
+        assert [i.item_id for i in result[b.item_id].list_items_of_type("covers")] == [a.item_id]
 
 
 # ---------------------------------------------------------------------------
@@ -619,16 +619,16 @@ class TestADirectionMemberIsAccepted:
 
     def test_list_related(self, service: TaxomeshService, direction: Direction) -> None:
         mid = _related_around(service)
-        by_member = service.items.list_related(mid, direction=direction)
+        by_member = service.items.list_related_items(mid, direction=direction)
         service._cache.clear()
-        assert by_member == service.items.list_related(mid, direction=direction.value)
+        assert by_member == service.items.list_related_items(mid, direction=direction.value)
         assert by_member
 
     def test_get_many_related(self, service: TaxomeshService, direction: Direction) -> None:
         mid = _related_around(service)
-        by_member = service.items.get_many_related([mid], direction=direction)
+        by_member = service.items.get_many_related_items([mid], direction=direction)
         service._cache.clear()
-        by_value = service.items.get_many_related([mid], direction=direction.value)
+        by_value = service.items.get_many_related_items([mid], direction=direction.value)
         assert {item_id: group.by_type for item_id, group in by_member.items()} == {
             item_id: group.by_type for item_id, group in by_value.items()
         }
@@ -661,8 +661,8 @@ def test_a_direction_member_reaches_the_port_as_its_value() -> None:
     repository.directions.clear()
 
     service.items.list_relation_links(mid, direction=Direction.INCOMING)
-    service.items.list_related(mid, direction=Direction.BOTH)
-    service.items.get_many_related([mid], direction=Direction.OUTGOING)
+    service.items.list_related_items(mid, direction=Direction.BOTH)
+    service.items.get_many_related_items([mid], direction=Direction.OUTGOING)
 
     assert repository.directions == ["incoming", "both", "outgoing"]
     assert all(type(direction) is str for direction in repository.directions)

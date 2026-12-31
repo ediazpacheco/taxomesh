@@ -22,11 +22,11 @@ svc = TaxomeshService()
 item_id = uuid4()
 
 svc.items.list_relation_links(item_id, direction=Direction.OUTGOING)
-svc.items.list_related(item_id, direction=Direction.INCOMING)
-svc.items.get_many_related([item_id], direction=Direction.BOTH)
+svc.items.list_related_items(item_id, direction=Direction.INCOMING)
+svc.items.get_many_related_items([item_id], direction=Direction.BOTH)
 svc.items.list_relation_links(item_id, direction="both")
-svc.items.list_related(item_id, direction="outgoing")
-svc.items.get_many_related([item_id], direction="incoming")
+svc.items.list_related_items(item_id, direction="outgoing")
+svc.items.get_many_related_items([item_id], direction="incoming")
 '''
 
 

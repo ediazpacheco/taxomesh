@@ -70,7 +70,7 @@ with TemporaryDirectory() as directory:
     svc.items.add_tag(album, featured)
 
     # Read through the graph and the collection interface.
-    graph = svc.graph()
+    graph = svc.load_graph()
     node = graph[jazz]
     assert sorted(parent.category.name for parent in node.parents) == ["Genres", "Music"]
     assert [item.name for item in node.items] == ["Kind of Blue"]
@@ -117,11 +117,11 @@ also take `limit` and `offset`, and return one page: the listing sliced, `full[o
 - **External ids**: a `str`, an `int` or a `UUID`, stored as text and unique within its kind. You
   look them up one at a time or in bulk.
 - **Tags and typed relations**: free-form tags, and directed item-to-item relations of types that
-  you name, such as `covers` or `version_of`. `get_many_related` reads the relations of many items
+  you name, such as `covers` or `version_of`. `get_many_related_items` reads the relations of many items
   in two storage reads, in one direction or both.
 - **Fuzzy search**: ranked, typo-tolerant and accent-insensitive, on names and slugs. An external id
   matches as a substring only. It uses rapidfuzz and needs no search server.
-- **Graph snapshots**: `svc.graph()` holds one node per category, however many paths reach it.
+- **Graph snapshots**: `svc.load_graph()` holds one node per category, however many paths reach it.
 - **Frozen rows**: `update` returns a new row. For a category or an item, `expected_version` makes
   it conditional.
 - **A cache per service**: a service caches most reads for `cache_ttl` seconds, 5 by default, and a

@@ -88,8 +88,9 @@ class CategoryNode:
         """
         return self._graph._category_items(self._category.category_id)
 
+    @property
     def ancestors(self) -> Sequence[CategoryNode]:
-        """Return every category above this one: its parents, their parents, and so on up.
+        """Every category above this one: its parents, their parents, and so on up.
 
         Depth-first, the parents in identifier order: the first parent, then every ancestor of that
         parent, then the next parent. Each category comes once, however many paths reach it. The
@@ -99,21 +100,19 @@ class CategoryNode:
         In a graph limited by ``root``, these are the ancestors that the graph holds. A parent
         outside the subtree is not a node of this graph.
 
-        Returns:
-            The ancestor nodes. Empty for a top-level category, and for ``root`` in a graph limited
-            by ``root``.
+        Empty for a top-level category, and for ``root`` in a graph limited by ``root``.
         """
         return self._graph._ancestor_nodes(self._category.category_id)
 
+    @property
     def descendants(self) -> Sequence[CategoryNode]:
-        """Return every category below this one: its children, their children, and so on down.
+        """Every category below this one: its children, their children, and so on down.
 
         Depth-first in stored order: the first child, then every descendant of that child, then
         the next child. Each category comes once, however many paths reach it. The walk leaves out
         the node itself, and a cycle in stored data that leads back to it ends the walk there.
 
-        Returns:
-            The descendant nodes. Empty for a leaf.
+        Empty for a leaf.
         """
         return self._graph._descendant_nodes(self._category.category_id)
 
@@ -125,7 +124,7 @@ class CategoryNode:
 class TaxomeshGraph:
     """A read-only snapshot of the category graph, addressed by category identifier.
 
-    ``TaxomeshService.graph()`` returns it. For an absent key, subscript raises and ``get`` does
+    ``TaxomeshService.load_graph()`` returns it. For an absent key, subscript raises and ``get`` does
     not, as everywhere else in the library.
 
     :meth:`walk` is the only member that visits every node, so ``len()`` and the number of nodes
@@ -167,7 +166,7 @@ class TaxomeshGraph:
             items: The items in each category, ordered by the sort index of their
                 category links. Empty for every category in a graph built without items.
             roots: The identifiers of :attr:`roots`, in order: the top-level categories, or the one
-                category that ``svc.graph(root=…)`` starts at.
+                category that ``svc.load_graph(root=…)`` starts at.
 
         Note:
             Every identifier in ``children``, ``parents`` or ``roots`` must also be a key of
@@ -271,7 +270,7 @@ class TaxomeshGraph:
         So two categories have the same sort index only when a caller or the stored data gives them
         the same position.
 
-        In a graph limited by ``root``, ``service.graph(root=…)``, this is that one category, and
+        In a graph limited by ``root``, ``service.load_graph(root=…)``, this is that one category, and
         the paragraph above does not apply to it. The graph leaves out its parents with the rest
         of the taxonomy outside the subtree. So its presence here does not show whether it has
         stored parents.

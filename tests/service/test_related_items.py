@@ -1,15 +1,15 @@
 """The batch relation read model.
 
-``get_many_related`` answers a mapping keyed by the queried item. Each value is a
+``get_many_related_items`` answers a mapping keyed by the queried item. Each value is a
 :class:`RelatedItems`, a frozen, slotted read model grouping that item's related items by
 relation type.
 
 Three behaviours these tests pin, because the class's shape does not show them:
 
-* ``of_type`` normalises its argument, as every other relation-type input already does, so a
+* ``list_items_of_type`` normalises its argument, as every other relation-type input already does, so a
   caller never needs to know that relation types are stored lowercase.
 * Iterating yields each related item **once**, even when it is related under several types.
-  The per-type view is ``of_type``.
+  The per-type view is ``list_items_of_type``.
 * Calls that differ only in identifier order, duplicates, or relation-type case and whitespace
   read **one** cache entry, on every backend.
 """
@@ -83,19 +83,19 @@ class TestReadingIt:
         """One relation type's items, in the order the read resolved them."""
         related, item_a, item_b, _ = _sample()
 
-        assert related.of_type(ALPHA) == [item_b, item_a]
+        assert related.list_items_of_type(ALPHA) == [item_b, item_a]
 
     def test_of_type_normalises_the_relation_type(self) -> None:
         """Case and surrounding whitespace do not matter, as for ``add_relation`` and ``remove_relation``."""
         related, item_a, item_b, _ = _sample()
 
-        assert related.of_type(" Alpha ") == [item_b, item_a]
+        assert related.list_items_of_type(" Alpha ") == [item_b, item_a]
 
     def test_of_type_answers_empty_for_an_absent_type(self) -> None:
         """An absent type is an empty answer, not an error — this is not a subscript."""
         related, *_ = _sample()
 
-        assert related.of_type("gamma") == ()
+        assert related.list_items_of_type("gamma") == ()
 
     def test_relation_types_are_sorted(self) -> None:
         """Sorted whatever order the groups were built in, so the order is deterministic."""
@@ -117,7 +117,7 @@ class TestReadingIt:
 
 
 class TestTheCollectionReturnsIt:
-    """``svc.items.get_many_related`` maps each queried item to its ``RelatedItems``."""
+    """``svc.items.get_many_related_items`` maps each queried item to its ``RelatedItems``."""
 
     def test_each_value_describes_its_key(self, service: TaxomeshService) -> None:
         """The mapping is keyed by the queried item, and each value carries that same id."""
@@ -127,7 +127,7 @@ class TestTheCollectionReturnsIt:
         service.items.add_relation(item_a.item_id, item_b.item_id, ALPHA)
         service.items.add_relation(item_a.item_id, item_c.item_id, BETA)
 
-        found = service.items.get_many_related([item_a.item_id])
+        found = service.items.get_many_related_items([item_a.item_id])
 
         assert found == {
             item_a.item_id: RelatedItems(item_id=item_a.item_id, by_type={ALPHA: (item_b,), BETA: (item_c,)})
@@ -140,25 +140,27 @@ class TestTheCollectionReturnsIt:
         service.items.add_relation(item_a.item_id, item_b.item_id, BETA)
         service.items.add_relation(item_a.item_id, item_b.item_id, ALPHA)
 
-        related = service.items.get_many_related([item_a.item_id])[item_a.item_id]
+        related = service.items.get_many_related_items([item_a.item_id])[item_a.item_id]
 
         assert related.relation_types == (ALPHA, BETA)
         assert list(related) == [item_b]
         assert len(related) == 1
 
     def test_it_carries_what_the_flat_read_returns(self, service: TaxomeshService) -> None:
-        """Parity with ``list_related``, one type at a time, over ``"both"``, the richest direction."""
+        """Parity with ``list_related_items``, one type at a time, over ``"both"``, the richest direction."""
         item_a = service.items.create("A")
         item_b = service.items.create("B")
         item_c = service.items.create("C")
         service.items.add_relation(item_a.item_id, item_b.item_id, ALPHA)
         service.items.add_relation(item_c.item_id, item_a.item_id, BETA)
 
-        related = service.items.get_many_related([item_a.item_id], direction="both")[item_a.item_id]
+        related = service.items.get_many_related_items([item_a.item_id], direction="both")[item_a.item_id]
 
         assert related.relation_types == (ALPHA, BETA)
         assert dict(related.by_type) == {
-            relation_type: service.items.list_related(item_a.item_id, relation_types=[relation_type], direction="both")
+            relation_type: service.items.list_related_items(
+                item_a.item_id, relation_types=[relation_type], direction="both"
+            )
             for relation_type in related.relation_types
         }
 
@@ -166,8 +168,8 @@ class TestTheCollectionReturnsIt:
         """No relations means no key, never a ``RelatedItems`` with nothing in it."""
         item_a = service.items.create("A")
 
-        assert service.items.get_many_related([item_a.item_id]) == {}
-        assert service.items.get_many_related([]) == {}
+        assert service.items.get_many_related_items([item_a.item_id]) == {}
+        assert service.items.get_many_related_items([]) == {}
 
 
 class TestOneCacheEntry:
@@ -183,17 +185,17 @@ class TestOneCacheEntry:
         respelled = [item_b.item_id, item_a.item_id, item_a.item_id]
 
         counting_service.cold()
-        svc.items.get_many_related(ids, relation_types=[ALPHA])
+        svc.items.get_many_related_items(ids, relation_types=[ALPHA])
         assert counting_service.reads.total > 0
         counting_service.reads.reset()
-        svc.items.get_many_related(respelled, relation_types=[" Alpha "])
+        svc.items.get_many_related_items(respelled, relation_types=[" Alpha "])
         assert counting_service.reads.total == 0
 
         counting_service.cold()
-        svc.items.get_many_related(respelled, relation_types=[" Alpha "])
+        svc.items.get_many_related_items(respelled, relation_types=[" Alpha "])
         assert counting_service.reads.total > 0
         counting_service.reads.reset()
-        svc.items.get_many_related(ids, relation_types=[ALPHA])
+        svc.items.get_many_related_items(ids, relation_types=[ALPHA])
         assert counting_service.reads.total == 0
 
 
@@ -207,18 +209,18 @@ def _names_via_list_relation_links(service: TaxomeshService, item: Item, types: 
 
 
 def _names_via_list_related(service: TaxomeshService, item: Item, types: Collection[str] | None) -> list[str]:
-    return [related.name for related in service.items.list_related(item, relation_types=types)]
+    return [related.name for related in service.items.list_related_items(item, relation_types=types)]
 
 
 def _names_via_get_many_related(service: TaxomeshService, item: Item, types: Collection[str] | None) -> list[str]:
-    found = service.items.get_many_related([item], relation_types=types).get(item.item_id)
+    found = service.items.get_many_related_items([item], relation_types=types).get(item.item_id)
     return [] if found is None else [related.name for related in found]
 
 
 TYPED_READS: list[tuple[str, TypedRead]] = [
     ("list_relation_links", _names_via_list_relation_links),
-    ("list_related", _names_via_list_related),
-    ("get_many_related", _names_via_get_many_related),
+    ("list_related_items", _names_via_list_related),
+    ("get_many_related_items", _names_via_get_many_related),
 ]
 
 
@@ -256,7 +258,8 @@ class TestRelationTypes:
 
 
 @pytest.mark.parametrize(
-    "member", [ItemCollection.list_relation_links, ItemCollection.list_related, ItemCollection.get_many_related]
+    "member",
+    [ItemCollection.list_relation_links, ItemCollection.list_related_items, ItemCollection.get_many_related_items],
 )
 def test_no_relation_read_takes_a_single_type(member: Callable[..., object]) -> None:
     """``relation_types`` is the one filter. ``add_relation`` and ``remove_relation`` take one type, singular."""
@@ -270,9 +273,9 @@ def test_no_relation_read_takes_a_single_type(member: Callable[..., object]) -> 
     "read",
     [
         lambda s, item, types: s.items.list_relation_links(item, relation_types=types),
-        lambda s, item, types: s.items.list_related(item, relation_types=types),
+        lambda s, item, types: s.items.list_related_items(item, relation_types=types),
     ],
-    ids=["list_relation_links", "list_related"],
+    ids=["list_relation_links", "list_related_items"],
 )
 def test_spellings_of_one_filter_share_one_cache_entry(
     counting_service: CountedService, read: Callable[[TaxomeshService, Item, list[str]], object]

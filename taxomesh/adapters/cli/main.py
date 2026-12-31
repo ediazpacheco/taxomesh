@@ -189,7 +189,7 @@ def main(
 @category_app.command("list")
 def category_list(
     ctx: typer.Context,
-    parent_id: UUID | None = typer.Option(None, "--parent-id", help="Only this parent's children"),
+    parent_category_id: UUID | None = typer.Option(None, "--parent-category-id", help="Only this parent's children"),
     item_id: UUID | None = typer.Option(None, "--item-id", help="Only the categories this item is in"),
     state: EnabledState = typer.Option(EnabledState.ENABLED, "--state", help=CATEGORY_STATE_HELP),
     limit: int | None = typer.Option(None, "--limit", help=LIMIT_HELP),
@@ -199,7 +199,7 @@ def category_list(
     svc = _service(ctx)
     with _cli_errors():
         categories = svc.categories.list(
-            parent=parent_id, item=item_id, enabled=STATE_FILTERS[state], limit=limit, offset=offset
+            parent=parent_category_id, item=item_id, enabled=STATE_FILTERS[state], limit=limit, offset=offset
         )
     _echo_rows("Categories", categories)
 
@@ -235,7 +235,7 @@ def category_create(
 def category_add_parent(
     ctx: typer.Context,
     category_id: UUID = typer.Argument(..., help="Identifier of the category"),
-    parent_id: UUID = typer.Option(..., "--parent-id", help="Identifier of the parent to add"),
+    parent_category_id: UUID = typer.Option(..., "--parent-category-id", help="Identifier of the parent to add"),
     sort_index: int | None = typer.Option(
         None, "--sort-index", help="Sort index within the parent (by default, after the last child)"
     ),
@@ -243,7 +243,7 @@ def category_add_parent(
     """Add a parent to a category. A category with a parent is not at the top level."""
     svc = _service(ctx)
     with _cli_errors():
-        link = svc.categories.add_parent(category_id, parent_id, sort_index=sort_index)
+        link = svc.categories.add_parent(category_id, parent_category_id, sort_index=sort_index)
         typer.echo(
             f"Added parent {link.parent_category_id} to category {link.category_id} at sort index {link.sort_index}"
         )
@@ -253,7 +253,7 @@ def category_add_parent(
 def category_remove_parent(
     ctx: typer.Context,
     category_id: UUID = typer.Argument(..., help="Identifier of the category"),
-    parent_id: UUID = typer.Option(..., "--parent-id", help="Identifier of the parent to remove"),
+    parent_category_id: UUID = typer.Option(..., "--parent-category-id", help="Identifier of the parent to remove"),
 ) -> None:
     """Remove one parent from a category. Its other parents stay (idempotent).
 
@@ -261,13 +261,13 @@ def category_remove_parent(
     Args:
         ctx: Typer context carrying verbose flag and config path.
         category_id: The category losing a parent.
-        parent_id: The parent to remove. A category that loses its last parent is back at the
+        parent_category_id: The parent to remove. A category that loses its last parent is back at the
             top level.
     """
     svc = _service(ctx)
     with _cli_errors():
-        svc.categories.remove_parent(category_id, parent_id)
-        typer.echo(f"Category {category_id} has no parent {parent_id}")
+        svc.categories.remove_parent(category_id, parent_category_id)
+        typer.echo(f"Category {category_id} has no parent {parent_category_id}")
 
 
 @category_app.command("update")
@@ -484,7 +484,7 @@ def item_add_relation(
         link = svc.items.add_relation(
             source_item_id, target_item_id, relation_type, sort_index=sort_index, metadata=meta
         )
-        typer.echo(f"Stored relation: {link.source_item_id} --[{link.relation_type}]--> {link.target_item_id}")
+        typer.echo(f"Added relation: {link.source_item_id} --[{link.relation_type}]--> {link.target_item_id}")
 
 
 @item_app.command("remove-relation")
@@ -523,8 +523,8 @@ def item_list_relation_links(
     typer.echo(f"--- Total: {len(links)} ---")
 
 
-@item_app.command("list-related")
-def item_list_related(
+@item_app.command("list-related-items")
+def item_list_related_items(
     ctx: typer.Context,
     item_id: UUID = typer.Argument(..., help="Identifier of the item"),
     relation_types: list[str] | None = typer.Option(None, "--relation-type", help=RELATION_TYPE_HELP),
@@ -536,7 +536,7 @@ def item_list_related(
     """List the items related to an item."""
     svc = _service(ctx)
     with _cli_errors():
-        items = svc.items.list_related(
+        items = svc.items.list_related_items(
             item_id,
             relation_types=relation_types,
             direction=direction.value,
@@ -683,7 +683,7 @@ def _draw_relations(drawn: Sequence[tuple[Tree, Item]], related: Mapping[UUID, R
             continue
         for relation_type in found.relation_types:
             relation_label = _markup_escape(f"[{relation_type}]")
-            for target in found.of_type(relation_type):
+            for target in found.list_items_of_type(relation_type):
                 leaf.add(f"[dim]{relation_label} → {target.name}[/dim]")
 
 
@@ -732,7 +732,7 @@ def graph_cmd(
     svc = _service(ctx)
     enabled = STATE_FILTERS[state]
     try:
-        graph = svc.graph(enabled=enabled)
+        graph = svc.load_graph(enabled=enabled)
     except TaxomeshError as exc:
         _err(str(exc))
     if not graph.roots:
@@ -742,7 +742,7 @@ def graph_cmd(
     drawn = _draw_graph(tree, graph.roots, max_depth=max_depth)
     if show_relations:
         try:
-            related = svc.items.get_many_related([item for _, item in drawn], enabled=enabled)
+            related = svc.items.get_many_related_items([item for _, item in drawn], enabled=enabled)
         except TaxomeshError as exc:
             _err(str(exc))
         _draw_relations(drawn, related)

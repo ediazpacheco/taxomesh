@@ -21,7 +21,7 @@ def test_the_top_level_lists_the_categories_in_the_order_they_were_created(servi
         service.categories.create(name)
 
     assert [category.name for category in service.categories.list_roots()] == NAMES
-    assert [node.category.name for node in service.graph().roots] == NAMES
+    assert [node.category.name for node in service.load_graph().roots] == NAMES
 
 
 def test_a_parents_children_list_in_the_order_they_were_added(service: TaxomeshService) -> None:
@@ -30,7 +30,7 @@ def test_a_parents_children_list_in_the_order_they_were_added(service: TaxomeshS
         service.categories.add_parent(service.categories.create(name), top)
 
     assert [category.name for category in service.categories.list(parent=top)] == NAMES
-    assert [node.category.name for node in service.graph()[top].children] == NAMES
+    assert [node.category.name for node in service.load_graph()[top].children] == NAMES
 
 
 def test_a_categorys_items_list_in_the_order_they_were_added(service: TaxomeshService) -> None:
@@ -39,7 +39,7 @@ def test_a_categorys_items_list_in_the_order_they_were_added(service: TaxomeshSe
         service.items.add_to_category(service.items.create(name), shelf)
 
     assert [item.name for item in service.items.list(category=shelf)] == NAMES
-    assert [item.name for item in service.graph()[shelf].items] == NAMES
+    assert [item.name for item in service.load_graph()[shelf].items] == NAMES
 
 
 def test_an_items_relations_list_in_the_order_they_were_made(service: TaxomeshService) -> None:
@@ -47,7 +47,7 @@ def test_an_items_relations_list_in_the_order_they_were_made(service: TaxomeshSe
     for n, name in enumerate(NAMES):
         service.items.add_relation(source, service.items.create(name), "covers" if n % 2 else "quotes")
 
-    assert [item.name for item in service.items.list_related(source)] == NAMES
+    assert [item.name for item in service.items.list_related_items(source)] == NAMES
     assert [link.sort_index for link in service.items.list_relation_links(source)] == list(range(len(NAMES)))
 
 
@@ -139,6 +139,6 @@ def test_node_parents_are_in_the_order_of_their_identifiers(service: TaxomeshSer
     for parent in parents:
         service.categories.add_parent(child, parent)
 
-    held = [node.category.category_id for node in service.graph()[child].parents]
+    held = [node.category.category_id for node in service.load_graph()[child].parents]
 
     assert held == sorted(parent.category_id for parent in parents)

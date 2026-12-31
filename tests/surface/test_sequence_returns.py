@@ -94,8 +94,8 @@ def taxonomy(tmp_path: Path) -> _Taxonomy:
 def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
     """Return, per member, calls covering each path it takes, an empty result included."""
     s = t.service
-    graph = s.graph()
-    related = s.items.get_many_related([t.item.item_id])[t.item.item_id]
+    graph = s.load_graph()
+    related = s.items.get_many_related_items([t.item.item_id])[t.item.item_id]
     return {
         "CategoryCollection.list": [
             s.categories.list,
@@ -117,9 +117,9 @@ def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
             lambda: s.items.list(tag=t.tag.tag_id),
             lambda: s.items.list(category=t.child.category_id, tag=t.tag.tag_id),
         ],
-        "ItemCollection.list_related": [
-            lambda: s.items.list_related(t.item.item_id),
-            lambda: s.items.list_related(t.other.item_id),
+        "ItemCollection.list_related_items": [
+            lambda: s.items.list_related_items(t.item.item_id),
+            lambda: s.items.list_related_items(t.other.item_id),
         ],
         "ItemCollection.list_relation_links": [
             lambda: s.items.list_relation_links(t.item.item_id),
@@ -150,14 +150,17 @@ def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
             lambda: graph[t.parent.category_id].items,
         ],
         "CategoryNode.ancestors": [
-            graph[t.child.category_id].ancestors,
-            graph[t.parent.category_id].ancestors,
+            lambda: graph[t.child.category_id].ancestors,
+            lambda: graph[t.parent.category_id].ancestors,
         ],
         "CategoryNode.descendants": [
-            graph[t.parent.category_id].descendants,
-            graph[t.child.category_id].descendants,
+            lambda: graph[t.parent.category_id].descendants,
+            lambda: graph[t.child.category_id].descendants,
         ],
-        "RelatedItems.of_type": [lambda: related.of_type("covers"), lambda: related.of_type("absent")],
+        "RelatedItems.list_items_of_type": [
+            lambda: related.list_items_of_type("covers"),
+            lambda: related.list_items_of_type("absent"),
+        ],
         "RelatedItems.relation_types": [lambda: related.relation_types],
     }
 
@@ -179,7 +182,7 @@ def test_a_sequence_member_returns_a_tuple(taxonomy: _Taxonomy, member: str) -> 
 def test_the_groups_of_related_items_are_tuples(taxonomy: _Taxonomy) -> None:
     """Each relation type's group, read straight from ``by_type``, is a tuple too."""
     for _ in range(2):
-        related = taxonomy.service.items.get_many_related([taxonomy.item.item_id])[taxonomy.item.item_id]
+        related = taxonomy.service.items.get_many_related_items([taxonomy.item.item_id])[taxonomy.item.item_id]
         assert [type(group) for group in related.by_type.values()] == [tuple]
 
 

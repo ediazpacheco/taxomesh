@@ -99,7 +99,7 @@ def _links_naming(repository: TaxomeshRepositoryBase, row_id: UUID) -> list[Link
 def _read_everything(service: TaxomeshService, scene: Scene, *, deleted: UUID | None = None) -> None:
     """Run every read that could meet a link to a row that is gone, addressing only stored rows."""
     service.categories.list_roots(enabled=None)
-    service.graph(enabled=None)
+    service.load_graph(enabled=None)
     for category in scene.categories:
         if category.category_id == deleted:
             continue
@@ -113,8 +113,8 @@ def _read_everything(service: TaxomeshService, scene: Scene, *, deleted: UUID | 
         service.categories.list(item=item_id, enabled=None)
         service.tags.list(item=item_id)
         service.items.list_relation_links(item_id, direction="both")
-        service.items.list_related(item_id, direction="both", enabled=None)
-    service.items.get_many_related(survivors, direction="both", enabled=None)
+        service.items.list_related_items(item_id, direction="both", enabled=None)
+    service.items.get_many_related_items(survivors, direction="both", enabled=None)
     for tag in scene.tags:
         if tag.tag_id != deleted:
             service.items.list(tag=tag.tag_id, enabled=None)
@@ -169,7 +169,7 @@ class TestDeletingAnItem:
         assert service.items.list(category=scene.middle.category_id) == ()
         assert _names(service.items.list(tag=scene.tango.tag_id)) == ["Other"]
         assert service.items.list(tag=scene.lunfardo.tag_id) == ()
-        assert _names(service.items.list_related(scene.third.item_id)) == ["Other"]
+        assert _names(service.items.list_related_items(scene.third.item_id)) == ["Other"]
         assert _names(service.items.list(category=scene.bottom.category_id)) == ["Other"]
 
 

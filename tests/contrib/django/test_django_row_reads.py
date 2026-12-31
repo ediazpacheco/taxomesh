@@ -182,7 +182,7 @@ def test_a_read_of_many_rows_builds_no_model_object(name: str) -> None:
 @pytest.mark.parametrize(
     "call",
     [
-        lambda service: service.graph().roots,
+        lambda service: service.load_graph().roots,
         lambda service: service.items.search("item"),
         lambda service: service.categories.search("category"),
     ],

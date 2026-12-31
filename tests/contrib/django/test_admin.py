@@ -410,6 +410,16 @@ class TestSlugAdminConfig:
         admin_obj = CategoryModelAdmin(CategoryModel, AdminSite())
         assert "slug" in admin_obj.search_fields
 
+    def test_the_record_that_a_row_links_to_is_a_linked_record(self) -> None:
+        """The glossary says "record" for a row of the application, and the two admin names follow it."""
+        from taxomesh.contrib.django import admin as taxomesh_admin  # noqa: PLC0415
+
+        assert hasattr(taxomesh_admin.TaxomeshAdminMixin, "linked_record_url")
+        assert not hasattr(taxomesh_admin.TaxomeshAdminMixin, "linked_object_url")
+        assert hasattr(taxomesh_admin, "HasLinkedRecordListFilter")
+        assert not hasattr(taxomesh_admin, "HasLinkedObjectListFilter")
+        assert taxomesh_admin.HasLinkedRecordListFilter.parameter_name == "has_linked_record"
+
     def test_category_admin_list_filter_includes_has_slug_filter(self) -> None:
         from django.contrib.admin.sites import AdminSite  # noqa: PLC0415
 
@@ -646,15 +656,15 @@ class TestItemExternalIdOptional:
 
 
 # ---------------------------------------------------------------------------
-# Category linked_object_url using TAXOMESH_CATEGORY_LINKED_MODEL
+# Category linked_record_url using TAXOMESH_CATEGORY_LINKED_MODEL
 # ---------------------------------------------------------------------------
 
 
-class TestCategoryLinkedObjectUrl:
-    """Tests for CategoryModelAdmin.linked_object_url using the category-specific setting."""
+class TestCategoryLinkedRecordUrl:
+    """Tests for CategoryModelAdmin.linked_record_url using the category-specific setting."""
 
-    def test_category_linked_object_url_empty_external_id(self) -> None:
-        """With empty external_id, linked_object_url returns empty string regardless of settings."""
+    def test_category_linked_record_url_empty_external_id(self) -> None:
+        """With empty external_id, linked_record_url returns empty string regardless of settings."""
         from django.contrib import admin as dj_admin  # noqa: PLC0415
 
         from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: PLC0415
@@ -662,11 +672,11 @@ class TestCategoryLinkedObjectUrl:
         cat_admin = CategoryModelAdmin(CategoryModel, dj_admin.site)
         mock_obj = MagicMock()
         mock_obj.external_id = ""
-        result = cat_admin.linked_object_url(mock_obj)
+        result = cat_admin.linked_record_url(mock_obj)
         assert result == ""
 
-    def test_category_linked_object_url_no_setting(self, settings: SettingsWrapper) -> None:
-        """Without TAXOMESH_CATEGORY_LINKED_MODEL, linked_object_url returns empty string."""
+    def test_category_linked_record_url_no_setting(self, settings: SettingsWrapper) -> None:
+        """Without TAXOMESH_CATEGORY_LINKED_MODEL, linked_record_url returns empty string."""
         import django.conf  # noqa: PLC0415
 
         if hasattr(django.conf.settings, "TAXOMESH_CATEGORY_LINKED_MODEL"):
@@ -678,7 +688,7 @@ class TestCategoryLinkedObjectUrl:
         cat_admin = CategoryModelAdmin(CategoryModel, dj_admin.site)
         mock_obj = MagicMock()
         mock_obj.external_id = "some-ext-id"
-        result = cat_admin.linked_object_url(mock_obj)
+        result = cat_admin.linked_record_url(mock_obj)
         assert result == ""
 
 
@@ -721,28 +731,28 @@ class TestUUIDSearchFields:
 
 
 class TestAdminFilters:
-    """Tests for HasLinkedObjectListFilter and TaxomeshCategoryListFilter."""
+    """Tests for HasLinkedRecordListFilter and TaxomeshCategoryListFilter."""
 
-    def test_has_linked_object_filter_yes(self, admin_client: Client) -> None:
+    def test_has_linked_record_filter_yes(self, admin_client: Client) -> None:
         """Filter 'yes' returns only categories with non-empty external_id."""
         from django.urls import reverse  # noqa: PLC0415
 
         CategoryModel.objects.create(name="WithExt", external_id="ext-123")
         CategoryModel.objects.create(name="WithoutExt", external_id="")
-        url = reverse("admin:taxomesh_contrib_django_categorymodel_changelist") + "?has_linked_object=yes"
+        url = reverse("admin:taxomesh_contrib_django_categorymodel_changelist") + "?has_linked_record=yes"
         response = admin_client.get(url)
         content = response.content.decode()
         assert response.status_code == 200
         assert "WithExt" in content
         assert "WithoutExt" not in content
 
-    def test_has_linked_object_filter_no(self, admin_client: Client) -> None:
+    def test_has_linked_record_filter_no(self, admin_client: Client) -> None:
         """Filter 'no' returns only categories with empty external_id."""
         from django.urls import reverse  # noqa: PLC0415
 
         CategoryModel.objects.create(name="WithExt2", external_id="ext-456")
         CategoryModel.objects.create(name="WithoutExt2", external_id="")
-        url = reverse("admin:taxomesh_contrib_django_categorymodel_changelist") + "?has_linked_object=no"
+        url = reverse("admin:taxomesh_contrib_django_categorymodel_changelist") + "?has_linked_record=no"
         response = admin_client.get(url)
         content = response.content.decode()
         assert response.status_code == 200
@@ -761,8 +771,8 @@ class TestAdminFilters:
         service.categories.create("Vinyl Beta", external_id="ext-beta")
         changelist = reverse("admin:taxomesh_contrib_django_categorymodel_changelist")
 
-        yes = admin_client.get(changelist + "?has_linked_object=yes").content.decode()
-        no = admin_client.get(changelist + "?has_linked_object=no").content.decode()
+        yes = admin_client.get(changelist + "?has_linked_record=yes").content.decode()
+        no = admin_client.get(changelist + "?has_linked_record=no").content.decode()
 
         assert "Vinyl Beta" in yes
         assert "Vinyl Alpha" not in yes

@@ -281,13 +281,13 @@ class TestAGraph:
         category = service.categories.create("Tango")
         item = service.items.create("Percanta")
         service.items.add_to_category(item.item_id, category.category_id)
-        graph = service.graph()
+        graph = service.load_graph()
         node = graph[category.category_id]
         service.categories.update(category.category_id, name="Milonga")
         service.items.update(item.item_id, name="Mina")
         assert node.category.name == "Tango"
         assert [i.name for i in node.items] == ["Percanta"]
-        assert service.graph()[category.category_id].category.name == "Milonga"
+        assert service.load_graph()[category.category_id].category.name == "Milonga"
 
 
 MAPPING_MEMBERS = [
@@ -295,7 +295,7 @@ MAPPING_MEMBERS = [
     "categories.get_many_by_external_id",
     "items.get_many",
     "items.get_many_by_external_id",
-    "items.get_many_related",
+    "items.get_many_related_items",
     "tags.get_many",
 ]
 
@@ -312,7 +312,7 @@ def _mapping_calls(service: TaxomeshService) -> dict[str, Callable[[], object]]:
         "categories.get_many_by_external_id": lambda: service.categories.get_many_by_external_id(["c-1"]),
         "items.get_many": lambda: service.items.get_many([item.item_id]),
         "items.get_many_by_external_id": lambda: service.items.get_many_by_external_id(["i-1"]),
-        "items.get_many_related": lambda: service.items.get_many_related([item.item_id]),
+        "items.get_many_related_items": lambda: service.items.get_many_related_items([item.item_id]),
         "tags.get_many": lambda: service.tags.get_many([tag.tag_id]),
     }
 
@@ -336,6 +336,6 @@ class TestAReturnedMapping:
         other = service.items.create("Mina")
         service.items.add_relation(item.item_id, other.item_id, "covers")
         for _ in range(2):
-            by_type = service.items.get_many_related([item.item_id])[item.item_id].by_type
+            by_type = service.items.get_many_related_items([item.item_id])[item.item_id].by_type
             assert [[related.item_id for related in group] for group in by_type.values()] == [[other.item_id]]
             assert not hasattr(by_type, "clear")

@@ -7,13 +7,13 @@ instead of one snapshot per requested root.
 
 All four forms are pinned here:
 
-* ``graph(include_items=False)`` — **2** reads, and **no item row touched at all**, so a caller
+* ``load_graph(include_items=False)`` — **2** reads, and **no item row touched at all**, so a caller
   drawing a navigation menu does not load every item.
-* ``graph()`` — **4**, the two above plus the category links and the items.
-* ``graph(root=X, include_items=False)`` — **3**, the validation of ``X`` then the two
+* ``load_graph()`` — **4**, the two above plus the category links and the items.
+* ``load_graph(root=X, include_items=False)`` — **3**, the validation of ``X`` then the two
   structure reads, however large the subtree, where a node-by-node walk costs a read per
   category.
-* ``graph(root=X)`` — **5**, the validation then the four.
+* ``load_graph(root=X)`` — **5**, the validation then the four.
 
 The two **rooted** forms cost one read more than their unrooted counterparts — the validation
 of ``root`` — and that read comes **first**, because the root is validated before the loader
@@ -119,7 +119,7 @@ class TestWholeGraphReadCounts:
         build_tree(counting_service.service, width=2, depth=1)
         counting_service.cold()
 
-        counting_service.service.graph(enabled=enabled)
+        counting_service.service.load_graph(enabled=enabled)
 
         assert counting_service.reads.total == GRAPH_READS
         assert counting_service.reads.calls == GRAPH_CALLS
@@ -133,7 +133,7 @@ class TestWholeGraphReadCounts:
         build_tree(counting_service.service, width=3, depth=2)
         counting_service.cold()
 
-        counting_service.service.graph()
+        counting_service.service.load_graph()
 
         assert counting_service.reads.total == GRAPH_READS
         assert counting_service.reads.calls == GRAPH_CALLS
@@ -148,7 +148,7 @@ class TestWholeGraphReadCounts:
         build_tree(counting_service.service, width=2, depth=1)
         counting_service.cold()
 
-        counting_service.service.graph()
+        counting_service.service.load_graph()
 
         item_reads = counting_service.reads.count_of("list_items") + counting_service.reads.count_of(
             "list_item_category_links"
@@ -164,9 +164,9 @@ class TestWholeGraphReadCounts:
         build_tree(counting_service.service, width=2, depth=1)
         counting_service.cold()
 
-        counting_service.service.graph()
+        counting_service.service.load_graph()
         reads_after_first = counting_service.reads.total
-        counting_service.service.graph()
+        counting_service.service.load_graph()
 
         assert reads_after_first == GRAPH_READS
         assert counting_service.reads.total == GRAPH_READS
@@ -188,7 +188,7 @@ class TestStructureOnlyGraphReadCounts:
         build_tree(counting_service.service, width=2, depth=1)
         counting_service.cold()
 
-        counting_service.service.graph(enabled=enabled, include_items=False)
+        counting_service.service.load_graph(enabled=enabled, include_items=False)
 
         assert counting_service.reads.total == STRUCTURE_READS
         assert counting_service.reads.calls == STRUCTURE_CALLS
@@ -202,7 +202,7 @@ class TestStructureOnlyGraphReadCounts:
         build_tree(counting_service.service, width=2, depth=1)
         counting_service.cold()
 
-        counting_service.service.graph(include_items=False)
+        counting_service.service.load_graph(include_items=False)
 
         assert counting_service.reads.count_of("list_items") == 0
         assert counting_service.reads.count_of("list_item_category_links") == 0
@@ -212,7 +212,7 @@ class TestStructureOnlyGraphReadCounts:
         build_tree(counting_service.service, width=3, depth=2)
         counting_service.cold()
 
-        counting_service.service.graph(include_items=False)
+        counting_service.service.load_graph(include_items=False)
 
         assert counting_service.reads.total == STRUCTURE_READS
         assert counting_service.reads.calls == STRUCTURE_CALLS
@@ -222,13 +222,13 @@ class TestStructureOnlyGraphReadCounts:
         build_tree(counting_service.service, width=2, depth=1)
         counting_service.cold()
 
-        counting_service.service.graph(include_items=False)
-        counting_service.service.graph(include_items=False)
+        counting_service.service.load_graph(include_items=False)
+        counting_service.service.load_graph(include_items=False)
 
         assert counting_service.reads.total == STRUCTURE_READS
 
     def test_the_default_is_the_same_entry_as_asking_for_items(self, counting_service: CountedService) -> None:
-        """``graph()`` and ``graph(include_items=True)`` reach one cache entry.
+        """``load_graph()`` and ``load_graph(include_items=True)`` reach one cache entry.
 
         ``memoize`` keys on the *actual* call shape and applies no defaults, so a form that
         reached the loader with a different argument spelling would silently cost a second full
@@ -237,8 +237,8 @@ class TestStructureOnlyGraphReadCounts:
         build_tree(counting_service.service, width=2, depth=1)
         counting_service.cold()
 
-        counting_service.service.graph()
-        counting_service.service.graph(include_items=True)
+        counting_service.service.load_graph()
+        counting_service.service.load_graph(include_items=True)
 
         assert counting_service.reads.total == GRAPH_READS
 
@@ -253,10 +253,10 @@ class TestStructureOnlyGraphReadCounts:
         build_tree(counting_service.service, width=2, depth=1)
         counting_service.cold()
 
-        counting_service.service.graph(include_items=False)
+        counting_service.service.load_graph(include_items=False)
         assert counting_service.reads.total == STRUCTURE_READS
 
-        counting_service.service.graph(include_items=True)
+        counting_service.service.load_graph(include_items=True)
 
         assert counting_service.reads.total == STRUCTURE_READS + GRAPH_READS
 
@@ -283,7 +283,7 @@ class TestRootedGraphReadCounts:
         root_id = counting_service.service.categories.list_roots()[0].category_id
         counting_service.cold()
 
-        counting_service.service.graph(root=root_id, enabled=enabled, include_items=False)
+        counting_service.service.load_graph(root=root_id, enabled=enabled, include_items=False)
 
         assert counting_service.reads.total == ROOTED_STRUCTURE_READS
         assert counting_service.reads.calls == ROOTED_STRUCTURE_CALLS
@@ -294,7 +294,7 @@ class TestRootedGraphReadCounts:
         root_id = counting_service.service.categories.list_roots()[0].category_id
         counting_service.cold()
 
-        counting_service.service.graph(root=root_id)
+        counting_service.service.load_graph(root=root_id)
 
         assert counting_service.reads.total == ROOTED_GRAPH_READS
         assert counting_service.reads.calls == ROOTED_GRAPH_CALLS
@@ -305,7 +305,7 @@ class TestRootedGraphReadCounts:
         root_id = counting_service.service.categories.list_roots()[0].category_id
         counting_service.cold()
 
-        counting_service.service.graph(root=root_id, include_items=False)
+        counting_service.service.load_graph(root=root_id, include_items=False)
 
         assert counting_service.reads.total == ROOTED_STRUCTURE_READS
         assert counting_service.reads.calls == ROOTED_STRUCTURE_CALLS
@@ -316,9 +316,9 @@ class TestRootedGraphReadCounts:
         root_id = counting_service.service.categories.list_roots()[0].category_id
         counting_service.cold()
 
-        counting_service.service.graph(root=root_id, include_items=False)
+        counting_service.service.load_graph(root=root_id, include_items=False)
         reads_after_first = counting_service.reads.total
-        counting_service.service.graph(root=root_id, include_items=False)
+        counting_service.service.load_graph(root=root_id, include_items=False)
 
         assert reads_after_first == ROOTED_STRUCTURE_READS
         assert counting_service.reads.total == ROOTED_STRUCTURE_READS
@@ -337,11 +337,11 @@ class TestRootedGraphReadCounts:
         first_id, second_id = roots[0].category_id, roots[1].category_id
         counting_service.cold()
 
-        counting_service.service.graph(root=first_id, include_items=False)
+        counting_service.service.load_graph(root=first_id, include_items=False)
         assert counting_service.reads.total == ROOTED_STRUCTURE_READS
         counting_service.reads.reset()
 
-        counting_service.service.graph(root=second_id, include_items=False)
+        counting_service.service.load_graph(root=second_id, include_items=False)
 
         assert counting_service.reads.total == 1
         assert counting_service.reads.calls == ["find_category_by_id"]

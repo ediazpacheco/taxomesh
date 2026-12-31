@@ -402,8 +402,8 @@ class TestDepthAndRelations:
         assert 'class="taxomesh-toggle"' in content, "L0admin (which has children) must show a toggle [+] button"
 
 
-class TestLinkedObjectColumn:
-    """Tests for linked_object_url column in Item/Category list and detail."""
+class TestLinkedRecordColumn:
+    """Tests for linked_record_url column in Item/Category list and detail."""
 
     def _setup_item_with_external_id(self, external_id: str) -> None:
         """Create an item with the given external_id in a category."""

@@ -93,7 +93,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
         walked = list(graph.walk())
 
         assert len({id(node) for node in walked}) == len(walked)
@@ -105,7 +105,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         _alpha, _beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(graph[shared.category_id].parents) == 2
         assert sum(1 for node in graph.walk() if node is graph[shared.category_id]) == 1
@@ -120,7 +120,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         stack_diamonds(service, k)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(list(graph.walk())) == len(graph)
 
@@ -128,7 +128,7 @@ class TestWalkEnumeratesEveryNode:
         """The invariant holds at zero too."""
         service = TaxomeshService(repository=InMemoryRepository())
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert list(graph.walk()) == []
         assert len(graph) == 0
@@ -143,7 +143,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
         walk = graph.walk()
 
         assert iter(walk) is walk
@@ -162,7 +162,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         pytest.raises(TypeError, iter, graph)
 
@@ -177,7 +177,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         pytest.raises(TypeError, reversed, graph)
 
@@ -191,7 +191,7 @@ class TestWalkIncludesOrphans:
         service.categories.create("Kept")
         stray = orphan_category(service, "Orphan")
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert stray.category_id not in {node.category.category_id for node in graph.roots}
         assert stray.category_id in graph
@@ -203,7 +203,7 @@ class TestWalkIncludesOrphans:
         service.categories.create("Kept")
         orphan_category(service, "Orphan")
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(list(graph.walk())) == len(graph)
 
@@ -215,7 +215,7 @@ class TestWalkIncludesOrphans:
         service.categories.add_parent(child.category_id, kept.category_id)
         orphan_category(service, "Orphan")
 
-        names = walked_names(service.graph())
+        names = walked_names(service.load_graph())
 
         orphan_position = names.index("Orphan")
         assert all(names.index(reachable) < orphan_position for reachable in ("Kept", "Child"))
@@ -232,7 +232,7 @@ class TestWalkIncludesOrphans:
         child = service.categories.create("OrphanChild")
         service.categories.add_parent(child.category_id, stray.category_id)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert sorted(walked_names(graph)) == ["Kept", "OrphanChild", "OrphanParent"]
         assert len(list(graph.walk())) == len(graph)
@@ -264,7 +264,7 @@ class TestWalkTerminatesOnStoredCycles:
         store_cycle(service, first.category_id, second.category_id)
         service.repository.delete_category_parent_link(first.category_id, service._root_id)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert graph.roots == ()
         assert sorted(walked_names(graph)) == ["X", "Y"]
@@ -280,7 +280,7 @@ class TestWalkTerminatesOnStoredCycles:
         service.categories.add_parent(second.category_id, first.category_id)
         store_cycle(service, first.category_id, second.category_id)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert [node.category.name for node in graph.roots] == ["Top"]
         assert sorted(walked_names(graph)) == ["A", "B", "Top"]

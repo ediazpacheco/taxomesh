@@ -398,7 +398,7 @@ class TestItemRelations:
         assert service.items.list_relation_links(item_a.item_id) == ()
 
     def test_list_relations_and_related(self, service: TaxomeshService) -> None:
-        """``list_relation_links`` returns links; ``list_related`` returns the items behind them."""
+        """``list_relation_links`` returns links; ``list_related_items`` returns the items behind them."""
         item_a = service.items.create("A")
         item_b = service.items.create("B")
         service.items.add_relation(item_a.item_id, item_b.item_id, RELATION_TYPE)
@@ -406,7 +406,7 @@ class TestItemRelations:
         links = service.items.list_relation_links(item_a.item_id, relation_types=[RELATION_TYPE])
 
         assert [link.target_item_id for link in links] == [item_b.item_id]
-        assert service.items.list_related(item_a.item_id, relation_types=[RELATION_TYPE]) == (item_b,)
+        assert service.items.list_related_items(item_a.item_id, relation_types=[RELATION_TYPE]) == (item_b,)
 
     def test_list_relations_honours_direction(self, service: TaxomeshService) -> None:
         """``direction`` reaches the service unchanged."""
@@ -414,16 +414,16 @@ class TestItemRelations:
         item_b = service.items.create("B")
         service.items.add_relation(item_a.item_id, item_b.item_id, RELATION_TYPE)
 
-        assert service.items.list_related(item_b.item_id) == ()
-        assert service.items.list_related(item_b.item_id, direction="incoming") == (item_a,)
+        assert service.items.list_related_items(item_b.item_id) == ()
+        assert service.items.list_related_items(item_b.item_id, direction="incoming") == (item_a,)
 
     def test_get_many_related_groups_by_source(self, service: TaxomeshService) -> None:
-        """``get_many_related`` maps each source id to a ``RelatedItems`` view of its related items."""
+        """``get_many_related_items`` maps each source id to a ``RelatedItems`` view of its related items."""
         item_a = service.items.create("A")
         item_b = service.items.create("B")
         service.items.add_relation(item_a.item_id, item_b.item_id, RELATION_TYPE)
 
-        found = service.items.get_many_related([item_a.item_id])
+        found = service.items.get_many_related_items([item_a.item_id])
 
         assert found == {item_a.item_id: RelatedItems(item_id=item_a.item_id, by_type={RELATION_TYPE: (item_b,)})}
 

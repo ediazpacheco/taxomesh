@@ -12,10 +12,10 @@ recorded literal.
 not reach*, orphans included. Over a whole-taxonomy graph that sweep separates it from a map
 rooted at one category, which
 :meth:`TestTheRootedGraphIsTheRightGraph.test_the_walk_over_the_whole_graph_over_reports`
-asserts. A graph built with ``service.graph(root=…)`` has its flat maps pruned to the subtree, so
+asserts. A graph built with ``service.load_graph(root=…)`` has its flat maps pruned to the subtree, so
 its own walk *is* the subtree and the sweep finds nothing more.
 
-``graph(root=…)`` is used rather than a node of ``graph()`` and its ``descendants()``, which
+``load_graph(root=…)`` is used rather than a node of ``load_graph()`` and its ``descendants``, which
 reproduce the same map, because it costs a constant 3 storage reads rather than loading the whole
 taxonomy. That cost is
 gated in ``tests/service/``, where the counting fixture lives.
@@ -90,7 +90,7 @@ def descendant_map(graph: TaxomeshGraph, *, start: UUID | None = None) -> dict[U
     Returns:
         Each walked category's identifier mapped to its children's categories, in stored order.
     """
-    nodes = graph.walk() if start is None else (graph[start], *graph[start].descendants())
+    nodes = graph.walk() if start is None else (graph[start], *graph[start].descendants)
     return {node.category.category_id: [child.category for child in node.children] for node in nodes}
 
 
@@ -107,7 +107,7 @@ class TestDescendantMapParity:
         service = TaxomeshService(repository=InMemoryRepository())
         alpha, _beta, _shared, _leaf = build_shared_taxonomy(service)
 
-        rooted = service.graph(root=alpha.category_id)
+        rooted = service.load_graph(root=alpha.category_id)
 
         assert descendant_map(rooted) == reference_walk(service, alpha.category_id)
 
@@ -122,7 +122,7 @@ class TestDescendantMapParity:
         stack_diamonds(service, 2)
         join = categories_by_name(service)["j0"]
 
-        rooted = service.graph(root=join.category_id)
+        rooted = service.load_graph(root=join.category_id)
 
         assert descendant_map(rooted) == reference_walk(service, join.category_id)
         assert rooted[join.category_id].parents == ()
@@ -134,7 +134,7 @@ class TestDescendantMapParity:
         stack_diamonds(service, k)
         top = categories_by_name(service)["top"]
 
-        rooted = service.graph(root=top.category_id)
+        rooted = service.load_graph(root=top.category_id)
 
         assert descendant_map(rooted) == reference_walk(service, top.category_id)
 
@@ -143,7 +143,7 @@ class TestDescendantMapParity:
         service = TaxomeshService(repository=InMemoryRepository())
         ids = build_chain(service, CHAIN_LENGTH)
 
-        rooted = service.graph(root=ids[0])
+        rooted = service.load_graph(root=ids[0])
 
         assert descendant_map(rooted) == reference_walk(service, ids[0])
         assert len(descendant_map(rooted)) == CHAIN_LENGTH
@@ -154,7 +154,7 @@ class TestDescendantMapParity:
         ids = build_chain(service, CHAIN_LENGTH)
         midpoint = CHAIN_LENGTH // 2
 
-        rooted = service.graph(root=ids[midpoint])
+        rooted = service.load_graph(root=ids[midpoint])
 
         assert descendant_map(rooted) == reference_walk(service, ids[midpoint])
         assert len(descendant_map(rooted)) == CHAIN_LENGTH - midpoint
@@ -173,7 +173,7 @@ class TestChildOrderParity:
         stack_diamonds(service, 3)
         top = categories_by_name(service)["top"]
 
-        produced = descendant_map(service.graph(root=top.category_id))
+        produced = descendant_map(service.load_graph(root=top.category_id))
 
         for category_id, children in produced.items():
             listed = service.categories.list(parent=category_id)
@@ -189,7 +189,7 @@ class TestChildOrderParity:
         service.categories.add_parent(second.category_id, parent.category_id)
         service.categories.reorder(parent.category_id, [second.category_id, first.category_id])
 
-        produced = descendant_map(service.graph(root=parent.category_id))
+        produced = descendant_map(service.load_graph(root=parent.category_id))
 
         assert [child.name for child in produced[parent.category_id]] == ["Second", "First"]
         assert produced == reference_walk(service, parent.category_id)
@@ -209,7 +209,7 @@ class TestMultiParentEdgesAreKept:
         by_name = categories_by_name(service)
         top, left, right, join = by_name["top"], by_name["a0"], by_name["b0"], by_name["j0"]
 
-        produced = descendant_map(service.graph(root=top.category_id))
+        produced = descendant_map(service.load_graph(root=top.category_id))
 
         parents_listing_the_join = [
             category_id
@@ -237,7 +237,7 @@ class TestCycleSafety:
         service.categories.add_parent(second.category_id, first.category_id)
         store_cycle(service, first.category_id, second.category_id)
 
-        produced = descendant_map(service.graph(root=top.category_id))
+        produced = descendant_map(service.load_graph(root=top.category_id))
 
         assert produced == reference_walk(service, top.category_id)
         assert [child.name for child in produced[second.category_id]] == ["A"]
@@ -255,7 +255,7 @@ class TestErrorParity:
         with pytest.raises(TaxomeshCategoryNotFoundError) as reference_error:
             reference_walk(service, unknown)
         with pytest.raises(TaxomeshCategoryNotFoundError) as rooted_error:
-            service.graph(root=unknown)
+            service.load_graph(root=unknown)
 
         assert str(rooted_error.value) == str(reference_error.value)
         assert str(unknown) in str(rooted_error.value)
@@ -266,7 +266,7 @@ class TestErrorParity:
         build_shared_taxonomy(service)
 
         with pytest.raises(TaxomeshCategoryNotFoundError):
-            service.graph(root=uuid4())
+            service.load_graph(root=uuid4())
 
 
 class TestTheRootedGraphIsTheRightGraph:
@@ -283,7 +283,7 @@ class TestTheRootedGraphIsTheRightGraph:
         alpha, beta, _shared, _leaf = build_shared_taxonomy(service)
         stray = orphan_category(service, "Orphan")
 
-        whole = descendant_map(service.graph())
+        whole = descendant_map(service.load_graph())
 
         assert whole != reference_walk(service, alpha.category_id)
         assert beta.category_id in whole
@@ -295,7 +295,7 @@ class TestTheRootedGraphIsTheRightGraph:
         alpha, beta, _shared, _leaf = build_shared_taxonomy(service)
         stray = orphan_category(service, "Orphan")
 
-        rooted = descendant_map(service.graph(root=alpha.category_id))
+        rooted = descendant_map(service.load_graph(root=alpha.category_id))
 
         assert rooted == reference_walk(service, alpha.category_id)
         assert beta.category_id not in rooted
@@ -311,8 +311,8 @@ class TestTheRootedGraphIsTheRightGraph:
         alpha, _beta, _shared, _leaf = build_shared_taxonomy(service)
         orphan_category(service, "Orphan")
 
-        whole = service.graph()
-        rooted = service.graph(root=alpha.category_id)
+        whole = service.load_graph()
+        rooted = service.load_graph(root=alpha.category_id)
 
         assert descendant_map(whole, start=alpha.category_id) == reference_walk(service, alpha.category_id)
         assert descendant_map(whole, start=alpha.category_id) == descendant_map(rooted)
@@ -334,9 +334,9 @@ class TestParityBoundaries:
         with pytest.raises(TaxomeshCategoryNotFoundError):
             reference_walk(service, service._root_id)
         with pytest.raises(TaxomeshCategoryNotFoundError):
-            service.graph(root=service._root_id)
+            service.load_graph(root=service._root_id)
         with pytest.raises(TaxomeshCategoryNotFoundError):
-            service.graph()[service._root_id]
+            service.load_graph()[service._root_id]
 
     def test_parity_holds_when_the_filter_admits_everything(self) -> None:
         """``enabled=None`` is passed through to both sides unchanged."""
@@ -348,7 +348,7 @@ class TestParityBoundaries:
         service.categories.add_parent(leaf.category_id, middle.category_id)
         service.categories.update(middle.category_id, enabled=False)
 
-        rooted = service.graph(root=top.category_id, enabled=None)
+        rooted = service.load_graph(root=top.category_id, enabled=None)
 
         assert descendant_map(rooted) == reference_walk(service, top.category_id, enabled=None)
         assert len(descendant_map(rooted)) == 3
@@ -367,7 +367,7 @@ class TestParityBoundaries:
         service.categories.add_parent(leaf.category_id, middle.category_id)
         service.categories.update(middle.category_id, enabled=False)
 
-        rooted = service.graph(root=top.category_id)
+        rooted = service.load_graph(root=top.category_id)
 
         assert descendant_map(rooted) == reference_walk(service, top.category_id)
         assert descendant_map(rooted) == {top.category_id: []}
@@ -387,4 +387,4 @@ class TestParityBoundaries:
 
         assert top.category_id in reference_walk(service, top.category_id, enabled=False)
         with pytest.raises(TaxomeshCategoryNotFoundError):
-            service.graph(root=top.category_id, enabled=False)
+            service.load_graph(root=top.category_id, enabled=False)

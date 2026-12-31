@@ -48,7 +48,7 @@ def test_no_timestamp_in_message_text(caplog: pytest.LogCaptureFixture) -> None:
     svc = TaxomeshService(repository=repo)
 
     with caplog.at_level(logging.WARNING, logger=SERVICE_LOGGER):
-        svc.items.get_many_related([source.item_id])
+        svc.items.get_many_related_items([source.item_id])
 
     warning_records = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warning_records) == 1

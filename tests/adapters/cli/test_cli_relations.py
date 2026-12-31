@@ -1,4 +1,4 @@
-"""CLI tests for the item relation commands: add-relation, remove-relation, list-relation-links and list-related."""
+"""CLI tests for the item relation commands: to add, to remove, to list the links and to list the related items."""
 
 from pathlib import Path
 from unittest.mock import patch
@@ -38,7 +38,7 @@ class TestItemAddRelation:
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
             result = runner.invoke(app, ["item", "add-relation", str(src_id), str(tgt_id), "covers"])
         assert result.exit_code == 0
-        assert result.output.splitlines() == [f"Stored relation: {src_id} --[covers]--> {tgt_id}"]
+        assert result.output.splitlines() == [f"Added relation: {src_id} --[covers]--> {tgt_id}"]
 
     def test_add_relation_refuses_metadata_without_a_value(self) -> None:
         repo, src_id, tgt_id = _make_repo_with_two_items()
@@ -138,7 +138,7 @@ class TestItemListRelated:
         svc = TaxomeshService(repository=repo)
         svc.items.add_relation(src_id, tgt_id, "covers")
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-            result = runner.invoke(app, ["item", "list-related", str(src_id)])
+            result = runner.invoke(app, ["item", "list-related-items", str(src_id)])
         assert result.exit_code == 0
 
     def test_list_related_direction_incoming(self) -> None:
@@ -146,7 +146,7 @@ class TestItemListRelated:
         svc = TaxomeshService(repository=repo)
         svc.items.add_relation(src_id, tgt_id, "covers")
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-            result = runner.invoke(app, ["item", "list-related", str(tgt_id), "--direction", "incoming"])
+            result = runner.invoke(app, ["item", "list-related-items", str(tgt_id), "--direction", "incoming"])
         assert result.exit_code == 0
 
     def test_list_related_filter_by_type(self) -> None:
@@ -160,7 +160,7 @@ class TestItemListRelated:
         svc.items.add_relation(src_id, tgt_id, "covers")
         svc.items.add_relation(src_id, tgt_id, "samples")
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-            result = runner.invoke(app, ["item", "list-related", str(src_id), "--relation-type", "covers"])
+            result = runner.invoke(app, ["item", "list-related-items", str(src_id), "--relation-type", "covers"])
         assert result.exit_code == 0
         assert "--- Total: 1 ---" in result.output
 
@@ -182,7 +182,7 @@ class TestItemListRelatedState:
         svc.items.add_relation(source, live, "covers")
         svc.items.add_relation(source, dark, "covers")
         with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-            result = runner.invoke(app, ["item", "list-related", str(source.item_id), *state])
+            result = runner.invoke(app, ["item", "list-related-items", str(source.item_id), *state])
         assert result.exit_code == 0, result.output
         return result.output
 
@@ -228,7 +228,7 @@ class TestRepeatedRelationType:
         assert "remixes" not in output
 
     def test_list_related_takes_both_types(self) -> None:
-        output = self._two_of_three_types("list-related")
+        output = self._two_of_three_types("list-related-items")
         assert "--- Total: 2 ---" in output
         assert "Cover" in output and "Sample" in output and "Remix" not in output
 
@@ -257,7 +257,7 @@ class TestItemRemoveRelation:
         assert result.exit_code == 1
 
 
-DIRECTION_COMMANDS: list[list[str]] = [["item", "list-relation-links"], ["item", "list-related"]]
+DIRECTION_COMMANDS: list[list[str]] = [["item", "list-relation-links"], ["item", "list-related-items"]]
 
 
 class TestRejectsAnUnknownDirection:
@@ -268,7 +268,7 @@ class TestRejectsAnUnknownDirection:
     assertion on the message naming the valid choices.
 
     The option is typed as :class:`~taxomesh.domain.types.Direction`, so an unknown value is
-    refused at the boundary rather than answered by ``list-relation-links`` or ``list-related``.
+    refused at the boundary rather than answered by ``list-relation-links`` or ``list-related-items``.
     """
 
     @pytest.mark.parametrize("command", DIRECTION_COMMANDS, ids=[" ".join(c) for c in DIRECTION_COMMANDS])

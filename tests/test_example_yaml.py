@@ -37,13 +37,13 @@ def test_example_file_has_at_least_six_categories() -> None:
 def test_example_file_graph_has_at_least_five_roots() -> None:
     repo = YamlRepository(EXAMPLE)
     svc = TaxomeshService(repository=repo)
-    graph = svc.graph()
+    graph = svc.load_graph()
     assert len(graph.roots) >= 5, f"Expected ≥5 top-level nodes, got {len(graph.roots)}"
 
 
 def test_example_file_graph_has_four_level_deep_chain() -> None:
     repo = YamlRepository(EXAMPLE)
     svc = TaxomeshService(repository=repo)
-    graph = svc.graph()
+    graph = svc.load_graph()
     max_chain = max((_max_depth(node) for node in graph.roots), default=0)
     assert max_chain >= 4, f"Expected at least one chain of depth ≥4, got max depth {max_chain}"

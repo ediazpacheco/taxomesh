@@ -54,7 +54,7 @@ def graph_to_dict(graph: TaxomeshGraph) -> dict[str, Any]:
     ``graph.walk()`` yields them all.
 
     Args:
-        graph: The graph snapshot that ``TaxomeshService.graph()`` returned.
+        graph: The graph snapshot that ``TaxomeshService.load_graph()`` returned.
 
     Returns:
         A dict that ``json.dumps`` accepts. For an empty graph, ``{"roots": []}``.

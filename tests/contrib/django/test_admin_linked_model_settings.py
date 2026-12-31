@@ -24,7 +24,7 @@ pytestmark = pytest.mark.django_db
 
 USER_MODEL = "auth.User"
 GROUP_MODEL = "auth.Group"
-LINK_ROW = "field-linked_object_url"  # the class of the ↗ row on a change page
+LINK_ROW = "field-linked_record_url"  # the class of the ↗ row on a change page
 
 
 @dataclass(frozen=True)

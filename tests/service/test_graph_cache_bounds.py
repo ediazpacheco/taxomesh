@@ -4,7 +4,7 @@ The graph memoizes its **loader**, keyed by ``(enabled, include_items)``, and le
 **assembler** unmemoized; this is its gate.
 
 The alternative, memoizing the assembled graph, would key the cache on ``root`` too, since
-:meth:`TaxomeshService.graph` accepts one. That cache has **no size bound**: within ``cache_ttl``,
+:meth:`TaxomeshService.load_graph` accepts one. That cache has **no size bound**: within ``cache_ttl``,
 entries live until the next write. So a caller building a rooted graph per category —
 a navigation menu, a sidebar, the Django admin — would retain one full taxonomy snapshot per
 category, and nothing in the test suite would notice: every correctness assertion stays green
@@ -52,7 +52,7 @@ class TestTheLoaderCacheIsBounded:
         roots = [service.categories.create(f"r{i}") for i in range(20)]
 
         for root in roots:
-            service.graph(root=root.category_id)
+            service.load_graph(root=root.category_id)
 
         assert loader_cache_size(service) == 1
 
@@ -73,9 +73,9 @@ class TestTheLoaderCacheIsBounded:
         for root in roots:
             for include_items in (True, False):
                 for enabled in (True, None):
-                    service.graph(root=root.category_id, enabled=enabled, include_items=include_items)
+                    service.load_graph(root=root.category_id, enabled=enabled, include_items=include_items)
         for include_items in (True, False):
-            service.graph(enabled=False, include_items=include_items)
+            service.load_graph(enabled=False, include_items=include_items)
 
         assert loader_cache_size(service) == MAX_LOADER_ENTRIES
 
@@ -88,10 +88,10 @@ class TestTheLoaderCacheIsBounded:
         """
         root = service.categories.create("Alpha")
 
-        service.graph(include_items=False)
+        service.load_graph(include_items=False)
         assert loader_cache_size(service) == 1
 
-        service.graph(root=root.category_id, include_items=False)
+        service.load_graph(root=root.category_id, include_items=False)
 
         assert loader_cache_size(service) == 1
 
@@ -106,6 +106,6 @@ class TestTheLoaderCacheIsBounded:
         missing: UUID = uuid4()
 
         with pytest.raises(TaxomeshCategoryNotFoundError):
-            service.graph(root=missing)
+            service.load_graph(root=missing)
 
         assert loader_cache_size(service) == 0

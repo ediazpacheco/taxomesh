@@ -3,8 +3,8 @@
 The parent links of the categories form a directed acyclic graph (DAG). This module has the cycle
 check that the category collection runs before it stores a new parent link. The domain owns that
 check, and no adapter repeats it. The module also has the one depth-first walk.
-``svc.graph(root=…)``, a recursive item listing, the graph's ``walk()``, and a node's
-``ancestors()`` and ``descendants()`` run it, and so does the cycle check.
+``svc.load_graph(root=…)``, a recursive item listing, the graph's ``walk()``, and a node's
+``ancestors`` and ``descendants`` run it, and so does the cycle check.
 
 The walk is **iterative**, and it keeps a set of the categories it visited. Neither is an
 optimization. Without them, a chain deeper than the interpreter's recursion limit would raise
@@ -78,8 +78,8 @@ def check_no_cycle(
 def depth_first(seeds: Iterable[UUID], neighbours: Mapping[UUID, Sequence[UUID]]) -> Iterator[UUID]:
     """Yield the seeds and every category they reach, depth-first, each exactly once.
 
-    The one walk of the category graph. ``svc.graph(root=…)``, a recursive item listing,
-    ``TaxomeshGraph.walk`` and a node's ``ancestors()`` and ``descendants()`` all run it, over the
+    The one walk of the category graph. ``svc.load_graph(root=…)``, a recursive item listing,
+    ``TaxomeshGraph.walk`` and a node's ``ancestors`` and ``descendants`` all run it, over the
     children or over the parents. So they cannot disagree about cycles or about the order.
 
     Every seed shares one visited set. The walk does not yield again, from a later seed, a category

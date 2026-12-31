@@ -269,17 +269,22 @@ class TestAddCategoryParentRequest:
     """Tests for AddCategoryParentRequest schema."""
 
     def test_valid(self) -> None:
-        """parent_id is accepted, and with no sort_index the child goes last: the field is None."""
+        """parent_category_id is accepted, and with no sort_index the child goes last: the field is None."""
         uid = UUID("12345678-1234-5678-1234-567812345678")
-        req = AddCategoryParentRequest(parent_id=uid)
-        assert req.parent_id == uid
+        req = AddCategoryParentRequest(parent_category_id=uid)
+        assert req.parent_category_id == uid
         assert req.sort_index is None
 
     def test_custom_sort_index(self) -> None:
         """sort_index can be set explicitly."""
         uid = UUID("12345678-1234-5678-1234-567812345678")
-        req = AddCategoryParentRequest(parent_id=uid, sort_index=5)
+        req = AddCategoryParentRequest(parent_category_id=uid, sort_index=5)
         assert req.sort_index == 5
+
+    def test_a_body_that_says_parent_id_names_no_parent(self) -> None:
+        """The field is ``parent_category_id`` alone, so a body with the earlier name leaves out a required field."""
+        with pytest.raises(ValidationError):
+            AddCategoryParentRequest.model_validate({"parent_id": "12345678-1234-5678-1234-567812345678"})
 
 
 class TestAddItemToCategoryRequest:
@@ -345,7 +350,7 @@ class TestSearchCategoriesRequest:
         req = SearchCategoriesRequest(query="jazz")
         assert req.query == "jazz"
         assert req.limit == 20
-        assert req.parent_id is None
+        assert req.parent_category_id is None
         assert req.enabled is True
         assert req.fuzzy is True
 
@@ -355,15 +360,15 @@ class TestSearchCategoriesRequest:
             SearchCategoriesRequest(query="x" * (MAX_SEARCH_QUERY_LENGTH + 1))
 
     def test_parent_id_accepts_uuid(self) -> None:
-        """parent_id accepts a valid UUID."""
+        """parent_category_id accepts a valid UUID."""
         uid = UUID("12345678-1234-5678-1234-567812345678")
-        req = SearchCategoriesRequest(query="jazz", parent_id=uid)
-        assert req.parent_id == uid
+        req = SearchCategoriesRequest(query="jazz", parent_category_id=uid)
+        assert req.parent_category_id == uid
 
     def test_parent_id_accepts_none(self) -> None:
-        """parent_id accepts None explicitly."""
-        req = SearchCategoriesRequest(query="jazz", parent_id=None)
-        assert req.parent_id is None
+        """parent_category_id accepts None explicitly."""
+        req = SearchCategoriesRequest(query="jazz", parent_category_id=None)
+        assert req.parent_category_id is None
 
     def test_custom_limit(self) -> None:
         """limit field is accepted as an int."""

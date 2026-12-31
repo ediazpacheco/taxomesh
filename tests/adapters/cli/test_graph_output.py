@@ -374,7 +374,7 @@ class TestTheDrawingTerminates:
             previous = current
 
         tree = Tree("Taxonomy")
-        _draw_graph(tree, svc.graph().roots, max_depth=MAX_DEPTH_UNLIMITED)
+        _draw_graph(tree, svc.load_graph().roots, max_depth=MAX_DEPTH_UNLIMITED)
 
         depth, branch = 0, tree
         while branch.children:

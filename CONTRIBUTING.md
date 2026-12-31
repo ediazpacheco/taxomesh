@@ -121,8 +121,8 @@ Each term has one meaning in the project's text.
 | category link | An `ItemCategoryLink`: one item in one category, with its own `sort_index`. | "Add an item to a category", "remove an item from a category", "the items in a category". Never "parent" for the category of an item, and never "place" or "placement". |
 | relation | An `ItemRelationLink`: a directed, typed link from a source item to a target item. | "Item-to-item relation" when the text also names other links. "Relation link" only in the member that lists them, `items.list_relation_links`. |
 | tag link | An `ItemTagLink`: one tag on one item. | "Add a tag to an item", "remove a tag from an item". |
-| top level | The categories that have no parent. `list_roots()` and `graph().roots` list them, and `None` stands for the top level in `move` and `reorder`. | "Top-level category". |
-| implicit root | The stored category named `__root__`. In storage, each top-level category has a parent link to it. No member returns it, and every member treats its identifier as that of a category that is not stored. | Always "the implicit root". Never "root" for a top-level category. In `svc.graph(root=…)`, `root` is the category that a smaller graph starts at. |
+| top level | The categories that have no parent. `list_roots()` and `load_graph().roots` list them, and `None` stands for the top level in `move` and `reorder`. | "Top-level category". |
+| implicit root | The stored category named `__root__`. In storage, each top-level category has a parent link to it. No member returns it, and every member treats its identifier as that of a category that is not stored. | Always "the implicit root". Never "root" for a top-level category. In `svc.load_graph(root=…)`, `root` is the category that a smaller graph starts at. |
 | collection | `svc.categories`, `svc.items` or `svc.tags`: the object that has the members for one kind of entity. The service builds the three. | "Container" only for the forms that the collections share with the graph snapshot. |
 | subject | The entity that a member acts on, given positionally, such as the item of `items.add_tag(item, tag)`. | A filter is not a subject. |
 | lookup | A member that finds rows, or their identifiers, by key and answers a miss without raising, unless a batch lookup is given `strict=True`: `get`, `get_by_*` and `get_many*`, and on the port `find_*` and `map_*`. | "Batch lookup" for `get_many*` and `map_*`. |
@@ -130,7 +130,7 @@ Each term has one meaning in the project's text.
 | page | The rows of one listing from position `offset`, at most `limit` of them: the listing sliced, `full[offset:offset + limit]`. | A page is a tuple, as a listing is. |
 | sort index | The position of a parent link, a category link or a relation, lower first: its `sort_index`. | |
 | category graph | The stored categories and their parent links. | |
-| graph snapshot | The `TaxomeshGraph` that `svc.graph()` returns: a read-only copy of the category graph. A later write does not change it. | "The graph" when the text is about `svc.graph()`. |
+| graph snapshot | The `TaxomeshGraph` that `svc.load_graph()` returns: a read-only copy of the category graph. A later write does not change it. | "The graph" when the text is about `svc.load_graph()`. |
 | graph node | A `CategoryNode`: one category in a graph snapshot, with its parents, children and items. | One node for each category, however many paths reach it. |
 | prime | What a category listing does to the per-row cache: it puts each row that it reads into the cache that subscript, `get` and `in` read. | Only for that cache. |
 | storage backend | A kind of storage: a YAML file, a JSON file, the Django ORM, or your own class that implements the port. | "Backend", "file backend". |

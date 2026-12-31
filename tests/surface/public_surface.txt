@@ -1,5 +1,5 @@
-TaxomeshService.graph(self, *, root: CategoryRef | None = None, enabled: bool | None = True, include_items: builtins.bool = True) -> taxomesh.domain.graph.TaxomeshGraph
 TaxomeshService.info: property -> taxomesh.domain.info.TaxomeshInfo
+TaxomeshService.load_graph(self, *, root: CategoryRef | None = None, enabled: bool | None = True, include_items: builtins.bool = True) -> taxomesh.domain.graph.TaxomeshGraph
 TaxomeshService.repository: property -> taxomesh.ports.repository.TaxomeshRepositoryBase
 TaxomeshRepositoryBase.atomic(self) -> contextlib.AbstractContextManager[None]
 TaxomeshRepositoryBase.delete_category(self, category_id: uuid.UUID) -> builtins.bool
@@ -77,9 +77,9 @@ ItemCollection.get_by_external_id(self, external_id: ExternalId, /) -> Item | No
 ItemCollection.get_by_slug(self, slug: str, /) -> Item | None
 ItemCollection.get_many(self, items: ItemRef | Collection[ItemRef], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[UUID, Item]
 ItemCollection.get_many_by_external_id(self, external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Item]
-ItemCollection.get_many_related(self, items: ItemRef | Collection[ItemRef], /, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Mapping[UUID, RelatedItems]
+ItemCollection.get_many_related_items(self, items: ItemRef | Collection[ItemRef], /, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Mapping[UUID, RelatedItems]
 ItemCollection.list(self, *, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Item]
-ItemCollection.list_related(self, item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Sequence[Item]
+ItemCollection.list_related_items(self, item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Sequence[Item]
 ItemCollection.list_relation_links(self, item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing') -> Sequence[ItemRelationLink]
 ItemCollection.move(self, item: ItemRef, *, from_category: CategoryRef, to_category: CategoryRef, before: ItemRef | None = None) -> ItemCategoryLink
 ItemCollection.remove_from_category(self, item: ItemRef, category: CategoryRef) -> None

@@ -1,6 +1,6 @@
 """A lookup asked about one key takes the key itself, as well as a collection of keys.
 
-Each batch lookup — ``get_many``, ``get_many_by_external_id`` and ``get_many_related`` — and the
+Each batch lookup — ``get_many``, ``get_many_by_external_id`` and ``get_many_related_items`` — and the
 relation-type filter of the three relation reads take one value as a one-item collection, as
 ``str.startswith`` takes one prefix or a tuple of them. A string is one value, never the
 collection of its letters, and a row is one value, never the collection of its fields. One value
@@ -76,9 +76,9 @@ class TestGetManyTakesOneRow:
     def test_get_many_related(self, service: TaxomeshService) -> None:
         w = build(service)
         for key in (w.song, w.song.item_id):
-            one = service.items.get_many_related(key)
-            assert one == service.items.get_many_related([key])
-            assert one[w.song.item_id].of_type("covers") == (w.tune,)
+            one = service.items.get_many_related_items(key)
+            assert one == service.items.get_many_related_items([key])
+            assert one[w.song.item_id].list_items_of_type("covers") == (w.tune,)
 
 
 class TestGetManyByExternalIdTakesOneId:
@@ -124,18 +124,18 @@ class TestRelationTypesTakeOneType:
 
     def test_list_related(self, service: TaxomeshService) -> None:
         w = build(service)
-        assert service.items.list_related(w.song, relation_types="Covers ") == (w.tune,)
+        assert service.items.list_related_items(w.song, relation_types="Covers ") == (w.tune,)
 
     def test_get_many_related(self, service: TaxomeshService) -> None:
         w = build(service)
-        found = service.items.get_many_related([w.song], relation_types="covers")
-        assert found[w.song.item_id].of_type("covers") == (w.tune,)
+        found = service.items.get_many_related_items([w.song], relation_types="covers")
+        assert found[w.song.item_id].list_items_of_type("covers") == (w.tune,)
 
     def test_the_empty_string_is_one_type_that_matches_nothing(self, service: TaxomeshService) -> None:
         """``""`` is one type, as ``[""]`` is, not the empty collection that means every type."""
         w = build(service)
         assert service.items.list_relation_links(w.song, relation_types="") == ()
-        assert service.items.list_related(w.song, relation_types="") == ()
+        assert service.items.list_related_items(w.song, relation_types="") == ()
 
 
 class TestOneValueSharesTheCacheEntry:
@@ -155,12 +155,12 @@ class TestOneValueSharesTheCacheEntry:
         w = build(service)
         counting_service.cold()
         service.items.list_relation_links(w.song, relation_types=["covers"])
-        service.items.list_related(w.song, relation_types=["covers"])
-        service.items.get_many_related([w.song], relation_types=["covers"])
+        service.items.list_related_items(w.song, relation_types=["covers"])
+        service.items.get_many_related_items([w.song], relation_types=["covers"])
         counting_service.reads.reset()
         service.items.list_relation_links(w.song, relation_types="covers")
-        service.items.list_related(w.song, relation_types="covers")
-        service.items.get_many_related(w.song, relation_types="covers")
+        service.items.list_related_items(w.song, relation_types="covers")
+        service.items.get_many_related_items(w.song, relation_types="covers")
         assert counting_service.reads.total == 0
 
 

@@ -156,7 +156,7 @@ class TestThePeripherySpeaksTheSameMeaning:
         alpha_id = next(row.category_id for row in build_result.service.categories.list_roots() if row.name == "Alpha")
 
         with patch("taxomesh.adapters.cli.main.build", return_value=build_result):
-            result = runner.invoke(app, ["category", "list", "--parent-id", str(alpha_id)])
+            result = runner.invoke(app, ["category", "list", "--parent-category-id", str(alpha_id)])
 
         assert result.exit_code == 0
         assert "Deep" in result.output
@@ -167,6 +167,6 @@ class TestThePeripherySpeaksTheSameMeaning:
         build_result = _cli_build_result()
 
         with patch("taxomesh.adapters.cli.main.build", return_value=build_result):
-            result = runner.invoke(app, ["category", "list", "--parent-id", str(uuid4())])
+            result = runner.invoke(app, ["category", "list", "--parent-category-id", str(uuid4())])
 
         assert result.exit_code == 1

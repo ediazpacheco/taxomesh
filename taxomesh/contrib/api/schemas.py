@@ -141,7 +141,7 @@ class UpdateTagRequest(BaseModel):
 class AddCategoryParentRequest(BaseModel):
     """Request body for adding a parent to a category. With no ``sort_index``, the child goes last."""
 
-    parent_id: UUID
+    parent_category_id: UUID
     sort_index: int | None = None
 
 
@@ -176,6 +176,6 @@ class SearchCategoriesRequest(BaseModel):
 
     query: Annotated[str, Field(max_length=MAX_SEARCH_QUERY_LENGTH)]
     limit: int = DEFAULT_SEARCH_LIMIT
-    parent_id: UUID | None = None
+    parent_category_id: UUID | None = None
     enabled: bool | None = True
     fuzzy: bool = True

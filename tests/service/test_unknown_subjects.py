@@ -2,7 +2,7 @@
 
 Every member that takes one checks it, the relation reads and ``remove_relation`` included. The keys a
 ``get*`` member is asked about are not subjects: their absence is a miss, so
-``get_many_related([unknown])`` answers ``{}``.
+``get_many_related_items([unknown])`` answers ``{}``.
 
 The check costs a read only where no link proves the row stored: a stored link names only stored
 rows. A relation read of an item with no relations reads the item once, and not at all once its row
@@ -86,7 +86,7 @@ CALLS: list[tuple[str, Call, type[TaxomeshNotFoundError]]] = [
         CATEGORY,
     ),
     ("categories.reorder(x)", lambda s, r, x: s.categories.reorder(x, []), CATEGORY),
-    ("graph(root=x)", lambda s, r, x: s.graph(root=x), CATEGORY),
+    ("load_graph(root=x)", lambda s, r, x: s.load_graph(root=x), CATEGORY),
     ("items[x]", lambda s, r, x: s.items[x], ITEM),
     ("items.delete(x)", lambda s, r, x: s.items.delete(x), ITEM),
     ("items.update(x)", lambda s, r, x: s.items.update(x, name="Air"), ITEM),
@@ -120,7 +120,7 @@ CALLS: list[tuple[str, Call, type[TaxomeshNotFoundError]]] = [
     ("items.remove_relation(x, target)", lambda s, r, x: s.items.remove_relation(x, r.tune, "covers"), ITEM),
     ("items.remove_relation(source, x)", lambda s, r, x: s.items.remove_relation(r.song, x, "covers"), ITEM),
     ("items.list_relation_links(x)", lambda s, r, x: s.items.list_relation_links(x), ITEM),
-    ("items.list_related(x)", lambda s, r, x: s.items.list_related(x), ITEM),
+    ("items.list_related_items(x)", lambda s, r, x: s.items.list_related_items(x), ITEM),
     ("tags[x]", lambda s, r, x: s.tags[x], TAG),
     ("tags.delete(x)", lambda s, r, x: s.tags.delete(x), TAG),
     ("tags.update(x)", lambda s, r, x: s.tags.update(x, name="studio"), TAG),
@@ -145,7 +145,7 @@ def test_an_unknown_row_raises_its_own_not_found_error(
 def test_a_key_asked_of_a_lookup_is_not_a_subject(service: TaxomeshService) -> None:
     build(service)
 
-    assert service.items.get_many_related([uuid4()]) == {}
+    assert service.items.get_many_related_items([uuid4()]) == {}
 
 
 class TestTheCheckReadsOnlyWhatNoLinkProves:
@@ -155,7 +155,7 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         service = counting_service.service
         rows = build(service)
 
-        for read in (service.items.list_relation_links, service.items.list_related):
+        for read in (service.items.list_relation_links, service.items.list_related_items):
             counting_service.cold()
             read(rows.tune)
             assert counting_service.reads.calls == ["list_item_relation_links", "find_item_by_id"]
@@ -164,7 +164,7 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         service = counting_service.service
         rows = build(service)
 
-        for read in (service.items.list_relation_links, service.items.list_related):
+        for read in (service.items.list_relation_links, service.items.list_related_items):
             counting_service.cold()
             service.items[rows.tune]
             counting_service.reads.reset()
@@ -180,7 +180,7 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         service.items.list_relation_links(rows.song)
         assert counting_service.reads.calls == ["list_item_relation_links"]
         counting_service.cold()
-        service.items.list_related(rows.song)
+        service.items.list_related_items(rows.song)
         assert counting_service.reads.calls == ["list_item_relation_links", "map_items_by_id"]
 
     def test_an_unrelate_that_removes_reads_nothing(self, counting_service: CountedService) -> None:

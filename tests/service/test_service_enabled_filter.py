@@ -188,7 +188,7 @@ class TestGraphEnabledFilter:
         hidden = service.categories.create(name="HiddenCat")
         service.categories.update(hidden.category_id, enabled=False)
 
-        graph = service.graph()
+        graph = service.load_graph()
         names = {n.category.name for n in graph.roots}
         assert "VisibleCat" in names
         assert "HiddenCat" not in names
@@ -200,7 +200,7 @@ class TestGraphEnabledFilter:
         service.items.update(inactive.item_id, enabled=False)
         service.items.add_to_category(inactive.item_id, cat.category_id)
 
-        graph = service.graph()
+        graph = service.load_graph()
         all_items = [item for node in graph.roots for item in node.items]
         names = {i.name for i in all_items}
         assert "InactiveItem" not in names
@@ -210,7 +210,7 @@ class TestGraphEnabledFilter:
         hidden = service.categories.create(name="DisabledCat")
         service.categories.update(hidden.category_id, enabled=False)
 
-        graph = service.graph(enabled=None)
+        graph = service.load_graph(enabled=None)
         names = {n.category.name for n in graph.roots}
         assert "ActiveCat" in names
         assert "DisabledCat" in names
@@ -221,7 +221,7 @@ class TestGraphEnabledFilter:
         service.items.update(inactive.item_id, enabled=False)
         service.items.add_to_category(inactive.item_id, cat.category_id)
 
-        graph = service.graph(enabled=None)
+        graph = service.load_graph(enabled=None)
         all_items = [item for node in graph.roots for item in node.items]
         names = {i.name for i in all_items}
         assert "SleepingItem" in names

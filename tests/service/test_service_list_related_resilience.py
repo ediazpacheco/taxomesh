@@ -1,6 +1,6 @@
 """Neither related read raises for the other end of a relation, whatever that end's state.
 
-``items.list_related`` and ``items.get_many_related`` both take ``enabled``, defaulting to ``True``,
+``items.list_related_items`` and ``items.get_many_related_items`` both take ``enabled``, defaulting to ``True``,
 and filter the related rows by it as a listing does: a disabled row is left out without a log. A
 relation whose other end is not stored is skipped, with one WARNING that names that end absent.
 
@@ -33,17 +33,20 @@ type Read = Callable[..., list[str]]
 
 # Any: the options are handed to either read unchanged, and each read checks its own.
 def _via_list_related(service: TaxomeshService, item: Item, **options: Any) -> list[str]:
-    """The names ``list_related`` returns for one item."""
-    return [related.name for related in service.items.list_related(item, **options)]
+    """The names ``list_related_items`` returns for one item."""
+    return [related.name for related in service.items.list_related_items(item, **options)]
 
 
 def _via_get_many_related(service: TaxomeshService, item: Item, **options: Any) -> list[str]:
-    """The names ``get_many_related`` returns for one item, across its relation types."""
-    found = service.items.get_many_related([item], **options).get(item.item_id)
+    """The names ``get_many_related_items`` returns for one item, across its relation types."""
+    found = service.items.get_many_related_items([item], **options).get(item.item_id)
     return [] if found is None else [related.name for related in found]
 
 
-READS: list[tuple[str, Read]] = [("list_related", _via_list_related), ("get_many_related", _via_get_many_related)]
+READS: list[tuple[str, Read]] = [
+    ("list_related_items", _via_list_related),
+    ("get_many_related_items", _via_get_many_related),
+]
 READ_IDS = [name for name, _ in READS]
 
 
@@ -184,13 +187,13 @@ class TestADisabledRowIsFiltered:
 
 def test_an_empty_request_reads_and_logs_nothing(service: TaxomeshService, caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger=SERVICE_LOGGER):
-        assert service.items.get_many_related([]) == {}
-        assert service.items.get_many_related([], direction="incoming") == {}
+        assert service.items.get_many_related_items([]) == {}
+        assert service.items.get_many_related_items([], direction="incoming") == {}
 
     assert _warnings(caplog) == []
 
 
-@pytest.mark.parametrize("member", [ItemCollection.list_related, ItemCollection.get_many_related])
+@pytest.mark.parametrize("member", [ItemCollection.list_related_items, ItemCollection.get_many_related_items])
 def test_neither_read_can_be_told_to_raise(member: Callable[..., object]) -> None:
     """Nothing a related row can be makes either read raise, so no option asks it to."""
     assert "skip_on_error" not in inspect.signature(member).parameters

@@ -1,7 +1,7 @@
 """Navigation from a node: its ancestors and its descendants, and the one walk under both.
 
-A node answers ``parents`` and ``children``, one level each. ``ancestors()`` and
-``descendants()`` answer every level: depth-first in stored order, each category once, the node
+A node answers ``parents`` and ``children``, one level each. ``ancestors`` and
+``descendants`` answer every level: depth-first in stored order, each category once, the node
 itself left out. They return tuples, as every other sequence the library hands out.
 
 The graphs here are assembled by hand from flat maps, through the constructor the service uses,
@@ -15,6 +15,8 @@ read. Its own cases come first: they pin what the three callers share.
 import inspect
 from collections.abc import Iterator, Mapping, Sequence
 from uuid import UUID, uuid4
+
+import pytest
 
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.dag import depth_first
@@ -132,25 +134,25 @@ class TestDescendants:
         """Music reaches Bop through Jazz and through Blues; Bop comes once, where first reached."""
         graph, ids = two_parent_diamond()
 
-        assert names(graph[ids["Music"]].descendants()) == ["Jazz", "Bop", "Blues"]
+        assert names(graph[ids["Music"]].descendants) == ["Jazz", "Bop", "Blues"]
 
     def test_a_category_with_two_parents_is_below_each(self) -> None:
         """Genres holds Jazz too, and so everything below Jazz."""
         graph, ids = two_parent_diamond()
 
-        assert names(graph[ids["Genres"]].descendants()) == ["Jazz", "Bop"]
+        assert names(graph[ids["Genres"]].descendants) == ["Jazz", "Bop"]
 
     def test_a_leaf_has_none(self) -> None:
         """The node itself is left out, so a leaf answers an empty tuple."""
         graph, ids = two_parent_diamond()
 
-        assert graph[ids["Bop"]].descendants() == ()
+        assert graph[ids["Bop"]].descendants == ()
 
     def test_the_answer_is_a_tuple_of_the_graphs_own_nodes(self) -> None:
         """A tuple, as every sequence the library returns, holding the nodes subscript returns."""
         graph, ids = two_parent_diamond()
 
-        descendants = graph[ids["Jazz"]].descendants()
+        descendants = graph[ids["Jazz"]].descendants
 
         assert isinstance(descendants, tuple)
         assert descendants[0] is graph[ids["Bop"]]
@@ -159,9 +161,9 @@ class TestDescendants:
         """A reaches itself through B; the walk stops there, and A is not its own descendant."""
         graph, ids = stored_cycle()
 
-        assert names(graph[ids["A"]].descendants()) == ["B"]
-        assert names(graph[ids["B"]].descendants()) == ["A"]
-        assert names(graph[ids["Top"]].descendants()) == ["A", "B"]
+        assert names(graph[ids["A"]].descendants) == ["B"]
+        assert names(graph[ids["B"]].descendants) == ["A"]
+        assert names(graph[ids["Top"]].descendants) == ["A", "B"]
 
     def test_nothing_outside_the_subtree_is_a_descendant(self) -> None:
         """Beta and an orphan no root reaches stay out: the sweep of ``walk()`` is not here."""
@@ -169,9 +171,9 @@ class TestDescendants:
         alpha, _beta, _shared, _leaf = build_shared_taxonomy(service)
         orphan_category(service, "Orphan")
 
-        graph = service.graph()
+        graph = service.load_graph()
 
-        assert names(graph[alpha.category_id].descendants()) == ["Shared", "Leaf"]
+        assert names(graph[alpha.category_id].descendants) == ["Shared", "Leaf"]
 
 
 class TestAncestors:
@@ -185,25 +187,25 @@ class TestAncestors:
         """
         graph, ids = two_parent_diamond()
 
-        assert names(graph[ids["Bop"]].ancestors()) == ["Jazz", "Music", "Genres", "Blues"]
+        assert names(graph[ids["Bop"]].ancestors) == ["Jazz", "Music", "Genres", "Blues"]
 
     def test_a_category_with_two_parents_has_both(self) -> None:
         """In the order its parent links are stored."""
         graph, ids = two_parent_diamond()
 
-        assert names(graph[ids["Jazz"]].ancestors()) == ["Music", "Genres"]
+        assert names(graph[ids["Jazz"]].ancestors) == ["Music", "Genres"]
 
     def test_a_top_level_category_has_none(self) -> None:
         """The implicit root is no node, so a top-level category answers an empty tuple."""
         graph, ids = two_parent_diamond()
 
-        assert graph[ids["Music"]].ancestors() == ()
+        assert graph[ids["Music"]].ancestors == ()
 
     def test_the_answer_is_a_tuple_of_the_graphs_own_nodes(self) -> None:
         """A tuple of the nodes subscript returns, the same object for the same category."""
         graph, ids = two_parent_diamond()
 
-        ancestors = graph[ids["Jazz"]].ancestors()
+        ancestors = graph[ids["Jazz"]].ancestors
 
         assert isinstance(ancestors, tuple)
         assert ancestors[0] is graph[ids["Music"]]
@@ -212,22 +214,34 @@ class TestAncestors:
         """A's parents are Top and B, and B's is A; the walk stops at A and does not yield it."""
         graph, ids = stored_cycle()
 
-        assert names(graph[ids["A"]].ancestors()) == ["Top", "B"]
-        assert names(graph[ids["B"]].ancestors()) == ["A", "Top"]
+        assert names(graph[ids["A"]].ancestors) == ["Top", "B"]
+        assert names(graph[ids["B"]].ancestors) == ["A", "Top"]
 
     def test_a_rooted_graph_holds_only_the_ancestors_inside_it(self) -> None:
         """A graph rooted at Alpha does not hold Beta, so Shared's other parent is not an ancestor."""
         service = TaxomeshService(repository=InMemoryRepository())
         alpha, _beta, _shared, leaf = build_shared_taxonomy(service)
 
-        rooted = service.graph(root=alpha.category_id)
+        rooted = service.load_graph(root=alpha.category_id)
 
-        assert names(rooted[leaf.category_id].ancestors()) == ["Shared", "Alpha"]
-        assert rooted[alpha.category_id].ancestors() == ()
+        assert names(rooted[leaf.category_id].ancestors) == ["Shared", "Alpha"]
+        assert rooted[alpha.category_id].ancestors == ()
+
+
+class TestBothWalksAreProperties:
+    """A node holds its ancestors and its descendants as it holds its parents and its children."""
+
+    def test_neither_is_called(self) -> None:
+        graph, ids = two_parent_diamond()
+        node = graph[ids["Jazz"]]
+
+        for name in ("ancestors", "descendants", "parents", "children"):
+            with pytest.raises(TypeError, match="not callable"):
+                getattr(node, name)()
 
 
 class TestWalkTakesNoStart:
-    """``walk()`` enumerates the whole snapshot; a node's descendants are ``descendants()``."""
+    """``walk()`` enumerates the whole snapshot; a node's descendants are ``descendants``."""
 
     def test_walk_takes_no_parameter(self) -> None:
         """One enumerator with one meaning: every node, each once."""

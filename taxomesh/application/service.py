@@ -40,7 +40,7 @@ DEFAULT_CACHE_TTL: Final[float] = 5.0
 class _GraphRows:
     """The flat rows and links that one graph is assembled from.
 
-    The service caches these, and not the assembled graph, as :meth:`TaxomeshService.graph` says.
+    The service caches these, and not the assembled graph, as :meth:`TaxomeshService.load_graph` says.
 
     The class declares every field as ``Sequence``, not ``list``, and the code depends on that.
     Every assembly within one cache lifetime reads the same instance. So an assembler that sorted
@@ -67,7 +67,7 @@ class TaxomeshService:
 
     The operations on one kind of entity are on the three collections that the service builds:
     ``svc.categories``, ``svc.items`` and ``svc.tags``. The service keeps what does not belong to
-    one kind of entity. That is the graph snapshot (:meth:`graph`), the diagnostic information
+    one kind of entity. That is the graph snapshot (:meth:`load_graph`), the diagnostic information
     (:attr:`info`) and the repository (:attr:`repository`).
 
     The service caches its reads for ``cache_ttl`` seconds, in a cache of its own. A write through
@@ -282,7 +282,7 @@ class TaxomeshService:
             items=items,
         )
 
-    def graph(
+    def load_graph(
         self,
         *,
         root: CategoryRef | None = None,
@@ -332,7 +332,7 @@ class TaxomeshService:
 
         Example::
 
-            g = svc.graph(root=music, include_items=False)
+            g = svc.load_graph(root=music, include_items=False)
             len(g)                      # the subtree, not the taxonomy
             [n.category.name for n in g.roots]   # ['Music']
         """

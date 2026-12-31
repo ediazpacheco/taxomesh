@@ -4,7 +4,7 @@ Storage keeps the implicit root and its links, under one invariant: a category h
 root if and only if it holds no other parent link. ``add_parent`` drops the root link, and every
 write that takes a category's last parent gives it back, as ``create`` makes it: ``remove_parent``,
 ``move`` and deleting that parent. ``None`` spells the top level in ``move`` and ``reorder``, and
-``categories.list_roots()`` and ``graph().roots`` hold the same categories, in the same order, at every
+``categories.list_roots()`` and ``load_graph().roots`` hold the same categories, in the same order, at every
 ``enabled`` setting.
 """
 
@@ -62,7 +62,7 @@ def _assert_roots_agree(service: TaxomeshService) -> None:
     """``list_roots()`` and the graph's roots hold the same categories, in order, at each setting."""
     for enabled in ENABLED_SETTINGS:
         listed = [c.category_id for c in service.categories.list_roots(enabled=enabled)]
-        drawn = [node.category.category_id for node in service.graph(enabled=enabled).roots]
+        drawn = [node.category.category_id for node in service.load_graph(enabled=enabled).roots]
         assert listed == drawn, f"enabled={enabled}"
 
 
@@ -345,7 +345,7 @@ class TestRootsAgree:
         service.categories.add_parent(jazz.category_id, music.category_id)
         service.categories.update(music.category_id, enabled=False)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert jazz.category_id in graph
         assert jazz.category_id in {node.category.category_id for node in graph.walk()}

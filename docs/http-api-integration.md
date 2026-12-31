@@ -20,11 +20,11 @@ passes them on:
 |---|---|
 | `CreateCategoryRequest`, `CreateItemRequest`, `CreateTagRequest` | `service.items.create(**body.model_dump())` |
 | `UpdateCategoryRequest`, `UpdateItemRequest`, `UpdateTagRequest` | `service.items.update(item_id, **body.model_dump(exclude_unset=True))`, which passes only the fields that the request set |
-| `AddCategoryParentRequest`, `AddItemToCategoryRequest` | `service.categories.add_parent(category_id, body.parent_id, sort_index=body.sort_index)`, `service.items.add_to_category(item_id, body.category_id, sort_index=body.sort_index)` |
+| `AddCategoryParentRequest`, `AddItemToCategoryRequest` | `service.categories.add_parent(category_id, body.parent_category_id, sort_index=body.sort_index)`, `service.items.add_to_category(item_id, body.category_id, sort_index=body.sort_index)` |
 | `SearchItemsRequest`, `SearchCategoriesRequest` | `service.items.search(params.query, limit=params.limit, category=params.category_id)`, with each other field under its own name |
 
 A field that names an entity ends in `_id`, as HTTP names an entity by its identifier: `category_id`
-is the member's `category`, and `parent_id` its `parent`. A lookup (`get`, `get_by_slug`,
+is the member's `category`, and `parent_category_id` its `parent`. A lookup (`get`, `get_by_slug`,
 `get_by_external_id`) returns `None` on a miss, which your application turns into its 404. A subject
 or a filter that names an entity that is not stored raises the not-found error of that entity. A
 member's arguments are typed, so parse what arrives as text: a query string's `enabled="true"` is a
@@ -48,8 +48,8 @@ service = TaxomeshService(YamlRepository("example.yaml"))
 # A create request carries the arguments of `create`.
 music = service.categories.create(**schemas.CreateCategoryRequest(name="Music", external_id="cat-music").model_dump())
 jazz = service.categories.create(**schemas.CreateCategoryRequest(name="Jazz").model_dump())
-parent = schemas.AddCategoryParentRequest(parent_id=music.category_id)
-service.categories.add_parent(jazz, parent.parent_id, sort_index=parent.sort_index)
+parent = schemas.AddCategoryParentRequest(parent_category_id=music.category_id)
+service.categories.add_parent(jazz, parent.parent_category_id, sort_index=parent.sort_index)
 item = service.items.create(**schemas.CreateItemRequest(name="Kind of Blue", slug="kind-of-blue").model_dump())
 link = schemas.AddItemToCategoryRequest(category_id=jazz.category_id)
 service.items.add_to_category(item, link.category_id, sort_index=link.sort_index)
@@ -67,7 +67,7 @@ assert service.items.get_by_slug("no-such-slug") is None
 params = schemas.SearchItemsRequest(query="blue", category_id=music.category_id, recursive=True)
 found = service.items.search(params.query, limit=params.limit, category=params.category_id, recursive=params.recursive)
 assert serializers.items_to_list(found)[0]["name"] == "Kind of Blue"
-assert [root["category"]["name"] for root in serializers.graph_to_dict(service.graph())["roots"]] == ["Music"]
+assert [root["category"]["name"] for root in serializers.graph_to_dict(service.load_graph())["roots"]] == ["Music"]
 
 # A refused write maps to a status: a cycle is a validation error, 422.
 try:
@@ -152,7 +152,7 @@ def list_category_items(category_id: UUID, limit: int = Query(25, ge=1, le=100),
 
 @app.get("/graph")
 def get_graph():
-    return serializers.graph_to_dict(service.graph())
+    return serializers.graph_to_dict(service.load_graph())
 ```
 
 A Django view makes the same calls. For a row, it returns

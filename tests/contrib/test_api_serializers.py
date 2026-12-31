@@ -26,7 +26,7 @@ class TestGraphToDictEmptyGraph:
 
     def test_returns_empty_roots(self, service: TaxomeshService) -> None:
         """Empty graph produces {"roots": []}."""
-        graph = service.graph()
+        graph = service.load_graph()
         result = graph_to_dict(graph)
         assert result == {"roots": []}
 
@@ -37,7 +37,7 @@ class TestGraphToDictSingleRoot:
     def test_node_shape(self, service: TaxomeshService) -> None:
         """A node in ``roots`` has exactly category, items, and children keys."""
         service.categories.create(name="Music")
-        graph = service.graph()
+        graph = service.load_graph()
         result = graph_to_dict(graph)
         assert len(result["roots"]) == 1
         node = result["roots"][0]
@@ -48,7 +48,7 @@ class TestGraphToDictSingleRoot:
     def test_category_matches_model_dump(self, service: TaxomeshService) -> None:
         """category dict equals category.model_dump(mode='json')."""
         cat = service.categories.create(name="Books")
-        graph = service.graph()
+        graph = service.load_graph()
         result = graph_to_dict(graph)
         assert result["roots"][0]["category"] == cat.model_dump(mode="json")
 
@@ -61,7 +61,7 @@ class TestGraphToDictRootWithItems:
         cat = service.categories.create(name="Jazz")
         item = service.items.create(name="Kind of Blue")
         service.items.add_to_category(item.item_id, cat.category_id)
-        graph = service.graph()
+        graph = service.load_graph()
         result = graph_to_dict(graph)
         node = result["roots"][0]
         assert len(node["items"]) == 1
@@ -77,7 +77,7 @@ class TestGraphToDictRootWithChildren:
         parent = service.categories.create(name="Fiction")
         child = service.categories.create(name="Fantasy")
         service.categories.add_parent(child.category_id, parent.category_id)
-        graph = service.graph()
+        graph = service.load_graph()
         result = graph_to_dict(graph)
         root_node = result["roots"][0]
         assert root_node["items"] == []
@@ -98,7 +98,7 @@ class TestGraphToDictMultiLevel:
         grand_cat = service.categories.create(name="Grandchild")
         service.categories.add_parent(child_cat.category_id, root_cat.category_id)
         service.categories.add_parent(grand_cat.category_id, child_cat.category_id)
-        graph = service.graph()
+        graph = service.load_graph()
         result = graph_to_dict(graph)
         root_node = result["roots"][0]
         assert len(root_node["children"]) == 1
@@ -118,7 +118,7 @@ class TestGraphToDictMultipleRoots:
         service.categories.create(name="Alpha")
         service.categories.create(name="Beta")
         service.categories.create(name="Gamma")
-        graph = service.graph()
+        graph = service.load_graph()
         result = graph_to_dict(graph)
         assert len(result["roots"]) == 3
         names = {node["category"]["name"] for node in result["roots"]}
@@ -135,7 +135,7 @@ class TestGraphToDictItemsAndChildren:
         service.categories.add_parent(child.category_id, parent.category_id)
         item = service.items.create(name="Principia")
         service.items.add_to_category(item.item_id, parent.category_id)
-        graph = service.graph()
+        graph = service.load_graph()
         result = graph_to_dict(graph)
         root_node = result["roots"][0]
         assert len(root_node["items"]) == 1
@@ -149,7 +149,7 @@ class TestGraphToDictJsonSerializable:
 
     def test_empty_graph_json_safe(self, service: TaxomeshService) -> None:
         """Empty graph output passes json.dumps without raising TypeError."""
-        result = graph_to_dict(service.graph())
+        result = graph_to_dict(service.load_graph())
         json.dumps(result)  # must not raise
 
     def test_populated_graph_json_safe(self, service: TaxomeshService) -> None:
@@ -159,7 +159,7 @@ class TestGraphToDictJsonSerializable:
         service.categories.add_parent(child.category_id, cat.category_id)
         item = service.items.create(name="Sapiens")
         service.items.add_to_category(item.item_id, cat.category_id)
-        result = graph_to_dict(service.graph())
+        result = graph_to_dict(service.load_graph())
         json.dumps(result)  # must not raise
 
 

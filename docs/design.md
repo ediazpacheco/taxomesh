@@ -43,7 +43,7 @@ builds to use the Python API. Given no repository, the service takes its storage
 `taxomesh.toml` ([Configuration](configuration.md)), or by default from a YAML file at the YAML
 adapter's default path. A `config_path` that names no file raises `TaxomeshConfigError`: only the
 `taxomesh.toml` of the working directory may be absent. The members for categories, items and tags
-are on `svc.categories`, `svc.items` and `svc.tags`, and the graph snapshot is `svc.graph()`.
+are on `svc.categories`, `svc.items` and `svc.tags`, and the graph snapshot is `svc.load_graph()`.
 
 **An adapter keeps its own defaults.** Only `yaml_repository.py` and `json_repository.py` define a
 default file path (`DEFAULT_YAML_PATH`, `DEFAULT_JSON_PATH`). When `taxomesh.toml` names a file
@@ -185,7 +185,7 @@ an example.
 
 Every error class of the library inherits `TaxomeshError`, so one `except` clause catches every
 failure that a member reports. No member hides a failure: a failure that the caller is not told
-about is a defect. One case is documented instead of raised: `list_related` and `get_many_related`
+about is a defect. One case is documented instead of raised: `list_related_items` and `get_many_related_items`
 skip a relation whose other end is not stored, with a `WARNING`.
 
 For an argument of the wrong type, a member raises `TypeError`, as `int(None)` does. `TypeError` is
@@ -297,7 +297,7 @@ assert {c.name for c in svc.categories.list_roots()} == {"Recorded music", "Jazz
 
 svc.categories.add_parent(jazz, renamed)
 assert [c.name for c in svc.categories.list_roots()] == ["Recorded music"]
-assert [node.category.name for node in svc.graph().roots] == ["Recorded music"]
+assert [node.category.name for node in svc.load_graph().roots] == ["Recorded music"]
 
 svc.categories.remove_parent(jazz, renamed)
 assert {c.name for c in svc.categories.list_roots()} == {"Recorded music", "Jazz"}
@@ -306,7 +306,7 @@ assert {c.name for c in svc.categories.list_roots()} == {"Recorded music", "Jazz
 - `add_parent` deletes the link to the implicit root inside the same `atomic()` block, which on
   Django is one transaction. When a category loses its last parent, through `remove_parent`, `move`
   or the deletion of the parent, the link to the implicit root is stored again.
-- `list_roots()` and `graph().roots` read the same links. So, on a store that keeps the port contract,
+- `list_roots()` and `load_graph().roots` read the same links. So, on a store that keeps the port contract,
   they list the same categories for the same `enabled`.
 - No signature names the implicit root: `None` stands for the top level in `move` and `reorder`.
   Every member treats the identifier of the implicit root as that of a category that is not
@@ -407,7 +407,7 @@ its one HTTP-related dependency, is a core dependency.
   endpoint passes a create request with `**body.model_dump()`, and an update request with
   `**body.model_dump(exclude_unset=True)`, which gives only the fields that the request set.
 - A field that names an entity ends in `_id`, where the member's parameter is the noun. An endpoint
-  passes such a field by its name: `parent=body.parent_id`.
+  passes such a field by its name: `parent=body.parent_category_id`.
 - The service returns domain models. `serializers` turns them into JSON-ready values, and
   `errors.to_status_and_body(exc)` is the one error mapping.
 

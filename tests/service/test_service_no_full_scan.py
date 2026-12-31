@@ -118,7 +118,7 @@ def spy_service(spy: RecordingRepository) -> TaxomeshService:
 
 
 # ---------------------------------------------------------------------------
-# Site 1 — items.get_many_related
+# Site 1 — items.get_many_related_items
 # ---------------------------------------------------------------------------
 
 
@@ -131,7 +131,7 @@ def test_related_items_no_full_scan(spy: RecordingRepository, spy_service: Taxom
     spy_service.items.add_relation(source.item_id, target_c.item_id, "performed_by")
     spy.calls.clear()
 
-    result = spy_service.items.get_many_related([source.item_id])
+    result = spy_service.items.get_many_related_items([source.item_id])
 
     assert "list_items" not in spy.names()
     bulk_calls = spy.kwargs_of("map_items_by_id")
@@ -145,7 +145,7 @@ def test_related_items_no_full_scan(spy: RecordingRepository, spy_service: Taxom
 
 def test_related_items_empty_input_no_repo_access(spy: RecordingRepository, spy_service: TaxomeshService) -> None:
     spy.calls.clear()
-    assert spy_service.items.get_many_related([]) == {}
+    assert spy_service.items.get_many_related_items([]) == {}
     assert spy.calls == []
 
 
@@ -161,7 +161,7 @@ def test_related_items_disabled_target_filtered_without_a_warning(
     spy_service.items.update(target.item_id, enabled=False)
 
     with caplog.at_level(logging.WARNING, logger=SERVICE_LOGGER):
-        result = spy_service.items.get_many_related([source.item_id])
+        result = spy_service.items.get_many_related_items([source.item_id])
 
     assert result == {}
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
@@ -177,13 +177,13 @@ def test_related_items_disabled_target_returned_unfiltered(
     spy_service.items.add_relation(source.item_id, target.item_id, "covers")
     disabled = spy_service.items.update(target.item_id, enabled=False)
 
-    result = spy_service.items.get_many_related([source.item_id], enabled=None)
+    result = spy_service.items.get_many_related_items([source.item_id], enabled=None)
 
-    assert result[source.item_id].of_type("covers") == (disabled,)
+    assert result[source.item_id].list_items_of_type("covers") == (disabled,)
 
 
 # ---------------------------------------------------------------------------
-# Site 1b — get_many_related, incoming and both: a fixed number of reads, whatever the input size
+# Site 1b — get_many_related_items, incoming and both: a fixed number of reads, whatever the input size
 # ---------------------------------------------------------------------------
 
 
@@ -202,7 +202,7 @@ def test_related_items_incoming_two_calls_no_full_scan(spy: RecordingRepository,
     spy_service.items.add_relation(src_c.item_id, tgt.item_id, "performed_by")
     spy.calls.clear()
 
-    result = spy_service.items.get_many_related([tgt.item_id], direction="incoming")
+    result = spy_service.items.get_many_related_items([tgt.item_id], direction="incoming")
 
     assert "list_items" not in spy.names()
     link_calls = _link_query_calls(spy)
@@ -227,7 +227,7 @@ def test_related_items_incoming_call_count_constant_in_input_size(
         spy_service.items.add_relation(s.item_id, t.item_id, "covers")
     spy.calls.clear()
 
-    spy_service.items.get_many_related([t.item_id for t in targets], direction="incoming")
+    spy_service.items.get_many_related_items([t.item_id for t in targets], direction="incoming")
 
     assert len(_link_query_calls(spy)) == 1
     assert len(spy.kwargs_of("map_items_by_id")) == 1
@@ -242,14 +242,14 @@ def test_related_items_both_two_calls(spy: RecordingRepository, spy_service: Tax
     spy_service.items.add_relation(in_src.item_id, mid.item_id, "covers")
     spy.calls.clear()
 
-    result = spy_service.items.get_many_related([mid.item_id], direction="both")
+    result = spy_service.items.get_many_related_items([mid.item_id], direction="both")
 
     assert "list_items" not in spy.names()
     link_calls = _link_query_calls(spy)
     assert len(link_calls) == 1
     assert link_calls[0]["direction"] == "both"
     assert len(spy.kwargs_of("map_items_by_id")) == 1
-    assert [i.item_id for i in result[mid.item_id].of_type("covers")] == [out_tgt.item_id, in_src.item_id]
+    assert [i.item_id for i in result[mid.item_id].list_items_of_type("covers")] == [out_tgt.item_id, in_src.item_id]
 
 
 def test_related_items_both_call_count_constant_in_input_size(
@@ -264,7 +264,7 @@ def test_related_items_both_call_count_constant_in_input_size(
         spy_service.items.add_relation(in_s.item_id, m.item_id, "covers")
     spy.calls.clear()
 
-    spy_service.items.get_many_related([m.item_id for m in mids], direction="both")
+    spy_service.items.get_many_related_items([m.item_id for m in mids], direction="both")
 
     assert len(_link_query_calls(spy)) == 1
     assert len(spy.kwargs_of("map_items_by_id")) == 1
@@ -450,7 +450,7 @@ def test_related_items_disabled_source_is_named_in_the_warning(
     )
 
     with caplog.at_level(logging.WARNING, logger=SERVICE_LOGGER):
-        result = spy_service.items.get_many_related([source.item_id])
+        result = spy_service.items.get_many_related_items([source.item_id])
 
     assert result == {}
     warning_records = [r for r in caplog.records if r.levelno == logging.WARNING]

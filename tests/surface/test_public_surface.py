@@ -104,7 +104,7 @@ class TestPublicSurfaceLedger:
 
         assert rendered.count("TaxomeshService.") == SERVICE_MEMBERS
         assert (
-            "TaxomeshService.graph(self, *, root: CategoryRef | None = None, "
+            "TaxomeshService.load_graph(self, *, root: CategoryRef | None = None, "
             "enabled: bool | None = True, include_items: builtins.bool = True) "
             "-> taxomesh.domain.graph.TaxomeshGraph" in rendered
         )

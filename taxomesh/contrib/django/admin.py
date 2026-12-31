@@ -111,7 +111,7 @@ TOP_LEVEL_FIELD: Final[str] = "at_top_level"
 # How the graph's drag-and-drop names the top level as a parent: a category there has none.
 TOP_LEVEL_PARENT: Final[str] = ""
 # The read-only field of a change page that shows the ↗ link to the linked record.
-_LINKED_OBJECT_FIELD: Final[str] = "linked_object_url"
+_LINKED_RECORD_FIELD: Final[str] = "linked_record_url"
 # The form field that TaxomeshItemCategoriesMixin adds, and the end of the name of the hidden input
 # that its widget renders beside it.
 _CATEGORIES_FIELD: Final[str] = "categories"
@@ -244,9 +244,9 @@ def _fields_with_link(fields: _FieldGroups, setting_name: str) -> _FieldGroups:
     if _linked_model_label(setting_name) is not None:
         return fields
     return [
-        line if isinstance(line, str) else tuple(name for name in line if name != _LINKED_OBJECT_FIELD)
+        line if isinstance(line, str) else tuple(name for name in line if name != _LINKED_RECORD_FIELD)
         for line in fields
-        if line != _LINKED_OBJECT_FIELD
+        if line != _LINKED_RECORD_FIELD
     ]
 
 
@@ -322,7 +322,7 @@ class TaxomeshAdminMixin:
 
     @admin.display(description="↗")
     # Any: Django hands a display method a row of whichever model the admin lists, a consumer's own included.
-    def linked_object_url(self, obj: Any) -> str:
+    def linked_record_url(self, obj: Any) -> str:
         """Return a ↗ link to the admin page of the linked record, when the setting of this admin is set.
 
         It works with any model that has an ``external_id`` attribute, such as ``CategoryModel`` and
@@ -948,16 +948,16 @@ class HasSlugListFilter(_FilledFilter):
     empty = models.Q(slug="")
 
 
-class HasLinkedObjectListFilter(_FilledFilter):
+class HasLinkedRecordListFilter(_FilledFilter):
     """Filter the categories by whether they have an external id.
 
     The service stores no external id as ``NULL``, and a row that another writer made can hold ``""``.
-    Both mean "No linked object".
+    Both mean "No linked record".
     """
 
-    title = "linked object"
-    parameter_name = "has_linked_object"
-    labels = ("Has linked object", "No linked object")
+    title = "linked record"
+    parameter_name = "has_linked_record"
+    labels = ("Has linked record", "No linked record")
     empty = models.Q(external_id__isnull=True) | models.Q(external_id="")
 
 
@@ -1017,18 +1017,18 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         "updated_at",
     )
     search_fields = ("name", "slug", "category_id")
-    list_filter = ("enabled", HasSlugListFilter, HasLinkedObjectListFilter)
+    list_filter = ("enabled", HasSlugListFilter, HasLinkedRecordListFilter)
     fields = (
         "name",
         "slug",
         "description",
         "enabled",
         TOP_LEVEL_FIELD,
-        ("external_id", _LINKED_OBJECT_FIELD),
+        ("external_id", _LINKED_RECORD_FIELD),
         "metadata",
         ("created_at", "updated_at", "version"),
     )
-    readonly_fields = (TOP_LEVEL_FIELD, _LINKED_OBJECT_FIELD, "created_at", "updated_at", "version")
+    readonly_fields = (TOP_LEVEL_FIELD, _LINKED_RECORD_FIELD, "created_at", "updated_at", "version")
     inlines = [CategoryParentLinkInline, CategoryChildLinkInline, CategoryItemLinkInline]
     formfield_overrides = _JSON_EDITOR_OVERRIDES
     # The sort modes of the graph page. A subclass extends the list to add a mode.
@@ -1244,7 +1244,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
 
             # One snapshot answers both of the page's questions: which categories are at the top
             # level, and whether each has anything under it.
-            root_nodes = svc.graph(enabled=None).roots
+            root_nodes = svc.load_graph(enabled=None).roots
 
             # A top-level category has one link, its link to the implicit root, so this read of
             # those links gives the STORED sort_index values that these entries render. The
@@ -1334,14 +1334,14 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
             # one for the items, and not a query for each item and a subscript for each relation.
             # The read itself logs and skips a relation whose other end is not stored, so this
             # view hides no failure. An item with no relation is not a key of ``related``.
-            related = svc.items.get_many_related([item.item_id for item in items])
+            related = svc.items.get_many_related_items([item.item_id for item in items])
             item_relations = {
                 str(item_id): [
                     RelationEntry(
                         relation_type=relation_type, target_name=target.name, target_uuid=str(target.item_id)
                     )
                     for relation_type in found.relation_types
-                    for target in found.of_type(relation_type)
+                    for target in found.list_items_of_type(relation_type)
                 ]
                 for item_id, found in related.items()
             }
@@ -1575,13 +1575,13 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
     list_filter = ("enabled", HasSlugListFilter)
     fields = (
         "name",
-        ("external_id", _LINKED_OBJECT_FIELD),
+        ("external_id", _LINKED_RECORD_FIELD),
         "slug",
         "enabled",
         "metadata",
         ("created_at", "updated_at", "version"),
     )
-    readonly_fields = (_LINKED_OBJECT_FIELD, "created_at", "updated_at", "version")
+    readonly_fields = (_LINKED_RECORD_FIELD, "created_at", "updated_at", "version")
     inlines = [ItemCategoryLinkInline, OutgoingRelationLinkInline, IncomingRelationLinkInline, ItemTagLinkInline]
     formfield_overrides = _JSON_EDITOR_OVERRIDES
 

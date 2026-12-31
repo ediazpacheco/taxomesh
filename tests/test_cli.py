@@ -118,7 +118,7 @@ def test_category_add_parent() -> None:
     child = svc.categories.create(name="Child")
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(
-            app, ["category", "add-parent", str(child.category_id), "--parent-id", str(parent.category_id)]
+            app, ["category", "add-parent", str(child.category_id), "--parent-category-id", str(parent.category_id)]
         )
     assert result.exit_code == 0
     assert result.output.splitlines() == [
@@ -132,7 +132,9 @@ def test_category_add_parent_not_found() -> None:
     svc = _svc_with_repo(repo)
     child = svc.categories.create(name="Child")
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "add-parent", str(child.category_id), "--parent-id", str(uuid4())])
+        result = runner.invoke(
+            app, ["category", "add-parent", str(child.category_id), "--parent-category-id", str(uuid4())]
+        )
     assert result.exit_code == 1
 
 
@@ -219,7 +221,7 @@ def test_category_remove_parent() -> None:
     svc.categories.add_parent(child.category_id, parent.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(
-            app, ["category", "remove-parent", str(child.category_id), "--parent-id", str(parent.category_id)]
+            app, ["category", "remove-parent", str(child.category_id), "--parent-category-id", str(parent.category_id)]
         )
     assert result.exit_code == 0
     links = repo.list_category_parent_links(category_ids=[child.category_id])
@@ -229,7 +231,7 @@ def test_category_remove_parent() -> None:
 def test_category_remove_parent_not_found() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "remove-parent", str(uuid4()), "--parent-id", str(uuid4())])
+        result = runner.invoke(app, ["category", "remove-parent", str(uuid4()), "--parent-category-id", str(uuid4())])
     assert result.exit_code == 1
 
 
@@ -239,7 +241,7 @@ def test_category_cycle_detection() -> None:
     cat = svc.categories.create(name="Self")
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(
-            app, ["category", "add-parent", str(cat.category_id), "--parent-id", str(cat.category_id)]
+            app, ["category", "add-parent", str(cat.category_id), "--parent-category-id", str(cat.category_id)]
         )
     assert result.exit_code == 1
 
@@ -251,7 +253,7 @@ def test_category_list_with_parent_id() -> None:
     child = svc.categories.create(name="Child")
     svc.categories.add_parent(child.category_id, parent.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "list", "--parent-id", str(parent.category_id)])
+        result = runner.invoke(app, ["category", "list", "--parent-category-id", str(parent.category_id)])
     assert result.exit_code == 0
     # Category.__str__ ends in "(uuid)"; check the child's UUID is in the output
     assert str(child.category_id) in result.output
@@ -260,7 +262,7 @@ def test_category_list_with_parent_id() -> None:
 def test_category_list_parent_not_found() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "list", "--parent-id", str(uuid4())])
+        result = runner.invoke(app, ["category", "list", "--parent-category-id", str(uuid4())])
     assert result.exit_code == 1
 
 
@@ -719,7 +721,9 @@ def test_verbose_block_appears_even_on_command_error() -> None:
     repo = InMemoryRepository()
     br = _verbose_build_result(repo)
     with patch("taxomesh.adapters.cli.main.build", return_value=br):
-        result = runner.invoke(app, ["--verbose", "category", "list", "--parent-id", str(__import__("uuid").uuid4())])
+        result = runner.invoke(
+            app, ["--verbose", "category", "list", "--parent-category-id", str(__import__("uuid").uuid4())]
+        )
     # command fails (parent not found), but verbose block still printed
     assert result.exit_code == 1
     assert "Repository  :" in result.output
@@ -798,7 +802,7 @@ def test_category_list_filtered_footer_reflects_filter_count() -> None:
     svc.categories.add_parent(child1.category_id, parent.category_id)
     svc.categories.add_parent(child2.category_id, parent.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "list", "--parent-id", str(parent.category_id)])
+        result = runner.invoke(app, ["category", "list", "--parent-category-id", str(parent.category_id)])
     assert result.exit_code == 0
     # 3 categories total, but only 2 are children of parent
     assert "--- Total: 2 ---" in result.output
@@ -808,7 +812,7 @@ def test_category_list_filtered_footer_reflects_filter_count() -> None:
 def test_category_list_no_footer_on_error() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "list", "--parent-id", str(__import__("uuid").uuid4())])
+        result = runner.invoke(app, ["category", "list", "--parent-category-id", str(__import__("uuid").uuid4())])
     assert result.exit_code == 1
     assert "--- Total:" not in result.output
 
@@ -1219,7 +1223,7 @@ EXPECTED_TREE: dict[str, set[str]] = {
         "add-relation",
         "remove-relation",
         "list-relation-links",
-        "list-related",
+        "list-related-items",
     },
     "tag": {"list", "create", "update", "delete"},
 }
@@ -1290,12 +1294,12 @@ def test_each_command_help_ends_at_its_summary(group: str, command: str) -> None
 @pytest.mark.parametrize(
     "command",
     [
-        ["category", "create", "--name", "X", "--parent-id", "00000000-0000-0000-0000-000000000001"],
+        ["category", "create", "--name", "X", "--parent-category-id", "00000000-0000-0000-0000-000000000001"],
         [
             "category",
             "update",
             "00000000-0000-0000-0000-000000000001",
-            "--parent-id",
+            "--parent-category-id",
             "00000000-0000-0000-0000-000000000002",
         ],
         ["item", "create", "--name", "X", "--category-id", "00000000-0000-0000-0000-000000000001"],

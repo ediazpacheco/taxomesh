@@ -761,7 +761,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     def list_roots(self, *, enabled: bool | None = True) -> Sequence[Category]:
         """Return the top level: the categories that have no parent.
 
-        The same categories, in the same order, as ``service.graph(enabled=enabled).roots``. The
+        The same categories, in the same order, as ``service.load_graph(enabled=enabled).roots``. The
         method primes each row into the cache of single rows, as :meth:`list` primes it.
 
         Args:

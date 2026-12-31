@@ -108,9 +108,9 @@ class TestAWriteAddressedToTheRootMapsTo404:
 
     def test_a_new_parent(self, service: TaxomeshService) -> None:
         category = service.categories.create(name="Alpha")
-        body = AddCategoryParentRequest(parent_id=category.category_id, sort_index=0)
+        body = AddCategoryParentRequest(parent_category_id=category.category_id, sort_index=0)
         with pytest.raises(TaxomeshCategoryNotFoundError) as raised:
-            service.categories.add_parent(service._root_id, body.parent_id, sort_index=body.sort_index)
+            service.categories.add_parent(service._root_id, body.parent_category_id, sort_index=body.sort_index)
         status, answer = to_status_and_body(raised.value)
         assert status == 404
         assert str(service._root_id) in answer["detail"]

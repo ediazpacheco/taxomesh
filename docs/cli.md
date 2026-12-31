@@ -26,7 +26,7 @@ Each command of the `category`, `item` and `tag` groups is the name of the membe
 with `_` written `-`: `taxomesh item add-to-category` calls `svc.items.add_to_category`. Each option is an
 argument of that member. Three options have their own names: `--state` and `--enable`/`--disable`
 are `enabled`, and `--relation-type`, repeated, is `relation_types`. An option that names an entity
-ends in `-id`, as HTTP names it: `--parent-id`, `--category-id`, `--item-id`, `--tag-id`. `graph`
+ends in `-id`, as HTTP names it: `--parent-category-id`, `--category-id`, `--item-id`, `--tag-id`. `graph`
 and `version` stand alone, and every command takes `--help`.
 
 `item list` and `category list` take `--limit` and `--offset`, the member's `limit` and `offset`,
@@ -55,7 +55,7 @@ live (id: <tag-id>)
 $ taxomesh item add-tag <item-id> --tag-id <tag-id>
 Added tag <tag-id> to item <item-id>
 $ taxomesh item add-relation <item-id> <other-item-id> same-artist
-Stored relation: <item-id> --[same-artist]--> <other-item-id>
+Added relation: <item-id> --[same-artist]--> <other-item-id>
 $ taxomesh category list-roots
 --- Categories ---
 Music (id: <music-id>)
@@ -79,11 +79,11 @@ A script generates these tables from the application, and a test fails when they
 |---|---|
 | `taxomesh version` | Print the taxomesh package version and exit. |
 | `taxomesh graph [--show-relations/--no-show-relations] [--max-depth INTEGER] [--state enabled\|disabled\|all]` | Draw the category graph as a tree, from the top-level categories down. |
-| `taxomesh category list [--parent-id UUID] [--item-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List categories: every one, the children of a parent, or the categories an item is in. |
+| `taxomesh category list [--parent-category-id UUID] [--item-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List categories: every one, the children of a parent, or the categories an item is in. |
 | `taxomesh category list-roots [--state enabled\|disabled\|all]` | List the top level: the categories that have no parent. |
 | `taxomesh category create --name TEXT [--description TEXT] [--slug TEXT] [--external-id TEXT]` | Create a category at the top level. |
-| `taxomesh category add-parent CATEGORY_ID --parent-id UUID [--sort-index INTEGER]` | Add a parent to a category. A category with a parent is not at the top level. |
-| `taxomesh category remove-parent CATEGORY_ID --parent-id UUID` | Remove one parent from a category. Its other parents stay (idempotent). |
+| `taxomesh category add-parent CATEGORY_ID --parent-category-id UUID [--sort-index INTEGER]` | Add a parent to a category. A category with a parent is not at the top level. |
+| `taxomesh category remove-parent CATEGORY_ID --parent-category-id UUID` | Remove one parent from a category. Its other parents stay (idempotent). |
 | `taxomesh category update CATEGORY_ID [--name TEXT] [--description TEXT] [--slug TEXT] [--enable/--disable]` | Update a category's name, description, slug or enabled state. An omitted option keeps the stored value. |
 | `taxomesh category delete CATEGORY_ID` | Delete a category, and every link that names it. |
 | `taxomesh item list [--category-id UUID] [--recursive] [--tag-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List items: every one, the items in a category, the items with a tag, or both. |
@@ -97,7 +97,7 @@ A script generates these tables from the application, and a test fails when they
 | `taxomesh item add-relation SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE [--sort-index INTEGER] [--metadata TEXT ...]` | Create or update a directed relation between two items. |
 | `taxomesh item remove-relation SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE` | Remove a directed relation between two items (idempotent). |
 | `taxomesh item list-relation-links ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both]` | List an item's relations. |
-| `taxomesh item list-related ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both] [--state enabled\|disabled\|all]` | List the items related to an item. |
+| `taxomesh item list-related-items ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both] [--state enabled\|disabled\|all]` | List the items related to an item. |
 | `taxomesh tag list [--item-id UUID]` | List tags: every one, or the tags on an item. |
 | `taxomesh tag create --name TEXT` | Create a tag. |
 | `taxomesh tag update TAG_ID [--name TEXT]` | Rename a tag. |
@@ -137,7 +137,7 @@ The outgoing relations of each drawn item are drawn below it, read in one batch 
 drawn. `--no-show-relations` leaves them out. A relation is drawn when its related item passes
 `--state` too.
 
-`svc.graph().walk()` in the [Python API](python-api.md#the-graph) visits every category of the graph
+`svc.load_graph().walk()` in the [Python API](python-api.md#the-graph) visits every category of the graph
 exactly once, whatever the shape.
 
 ← [Back to README](../README.md)

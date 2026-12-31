@@ -85,18 +85,18 @@ READS: list[tuple[str, Read]] = [
     ("items.list(tag=)", lambda s, w, r: s.items.list(tag=tg(w.live, r))),
     ("items.search(category=)", lambda s, w, r: s.items.search("song", category=cat(w.jazz, r))),
     ("items.list_relation_links", lambda s, w, r: s.items.list_relation_links(itm(w.song, r))),
-    ("items.list_related", lambda s, w, r: s.items.list_related(itm(w.song, r))),
-    ("items.get_many_related", lambda s, w, r: s.items.get_many_related([itm(w.song, r)])),
+    ("items.list_related_items", lambda s, w, r: s.items.list_related_items(itm(w.song, r))),
+    ("items.get_many_related_items", lambda s, w, r: s.items.get_many_related_items([itm(w.song, r)])),
     ("tags[x]", lambda s, w, r: s.tags[tg(w.live, r)]),
     ("tags.get(x)", lambda s, w, r: s.tags.get(tg(w.live, r))),
     ("x in tags", lambda s, w, r: tg(w.live, r) in s.tags),
     ("tags.get_many", lambda s, w, r: s.tags.get_many([tg(w.live, r)])),
     ("tags.list(item=)", lambda s, w, r: s.tags.list(item=itm(w.song, r))),
-    ("graph(root=)", lambda s, w, r: [n.category for n in s.graph(root=cat(w.music, r)).walk()]),
-    ("graph[x]", lambda s, w, r: s.graph()[cat(w.jazz, r)].category),
-    ("graph.get(x)", lambda s, w, r: repr(s.graph().get(cat(w.jazz, r)))),
-    ("x in graph", lambda s, w, r: cat(w.jazz, r) in s.graph()),
-    ("graph[x].descendants()", lambda s, w, r: [n.category for n in s.graph()[cat(w.music, r)].descendants()]),
+    ("load_graph(root=)", lambda s, w, r: [n.category for n in s.load_graph(root=cat(w.music, r)).walk()]),
+    ("graph[x]", lambda s, w, r: s.load_graph()[cat(w.jazz, r)].category),
+    ("graph.get(x)", lambda s, w, r: repr(s.load_graph().get(cat(w.jazz, r)))),
+    ("x in graph", lambda s, w, r: cat(w.jazz, r) in s.load_graph()),
+    ("graph[x].descendants", lambda s, w, r: [n.category for n in s.load_graph()[cat(w.music, r)].descendants]),
 ]
 READ_IDS = [label for label, _ in READS]
 
@@ -119,11 +119,11 @@ CACHED: list[tuple[str, Read]] = [
         "items.list(category=)",
         "items.list(tag=)",
         "items.list_relation_links",
-        "items.list_related",
-        "items.get_many_related",
+        "items.list_related_items",
+        "items.get_many_related_items",
         "tags.get_many",
         "tags.list(item=)",
-        "graph(root=)",
+        "load_graph(root=)",
     }
 ]
 CACHED_IDS = [label for label, _ in CACHED]
@@ -280,7 +280,7 @@ class TestOnlyTheIdentifierIsRead:
 
         assert service.categories.get(root) is None
         with pytest.raises(TaxomeshCategoryNotFoundError):
-            service.graph(root=root)
+            service.load_graph(root=root)
 
 
 # Any: a probe passes what the annotations refuse, as an untyped caller can.
@@ -307,10 +307,10 @@ CATEGORY_FORMS: list[tuple[str, Probe]] = [
     ("items.list(category=x)", lambda s, w, x: s.items.list(category=x)),
     ("items.add_to_category(item, x)", lambda s, w, x: s.items.add_to_category(w.tune, x)),
     ("items.move(to_category=x)", lambda s, w, x: s.items.move(w.song, from_category=w.jazz, to_category=x)),
-    ("graph(root=x)", lambda s, w, x: s.graph(root=x)),
-    ("graph[x]", lambda s, w, x: s.graph()[x]),
-    ("graph.get(x)", lambda s, w, x: s.graph().get(x)),
-    ("x in graph", lambda s, w, x: x in s.graph()),
+    ("load_graph(root=x)", lambda s, w, x: s.load_graph(root=x)),
+    ("graph[x]", lambda s, w, x: s.load_graph()[x]),
+    ("graph.get(x)", lambda s, w, x: s.load_graph().get(x)),
+    ("x in graph", lambda s, w, x: x in s.load_graph()),
 ]
 
 ITEM_FORMS: list[tuple[str, Probe]] = [
@@ -329,8 +329,8 @@ ITEM_FORMS: list[tuple[str, Probe]] = [
     ("items.add_relation(x, target)", lambda s, w, x: s.items.add_relation(x, w.tune, "samples")),
     ("items.remove_relation(source, x)", lambda s, w, x: s.items.remove_relation(w.song, x, "covers")),
     ("items.list_relation_links(x)", lambda s, w, x: s.items.list_relation_links(x)),
-    ("items.list_related(x)", lambda s, w, x: s.items.list_related(x)),
-    ("items.get_many_related([x])", lambda s, w, x: s.items.get_many_related([x])),
+    ("items.list_related_items(x)", lambda s, w, x: s.items.list_related_items(x)),
+    ("items.get_many_related_items([x])", lambda s, w, x: s.items.get_many_related_items([x])),
     ("categories.list(item=x)", lambda s, w, x: s.categories.list(item=x)),
     ("tags.list(item=x)", lambda s, w, x: s.tags.list(item=x)),
 ]

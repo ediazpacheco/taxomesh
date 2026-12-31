@@ -4,7 +4,7 @@ This page describes every public member of taxomesh, with examples that run.
 
 `TaxomeshService` is the entry point: apart from a repository, if you choose one, it is the only
 class you construct. You reach everything else through it: three collections (`svc.categories`,
-`svc.items`, `svc.tags`), a graph snapshot (`svc.graph(...)`), and two properties (`svc.info`,
+`svc.items`, `svc.tags`), a graph snapshot (`svc.load_graph(...)`), and two properties (`svc.info`,
 `svc.repository`). One law covers the three collections and the graph:
 
 > **For an absent key, subscript raises. Anything named `get*` does not, unless you pass `strict=True`.**
@@ -142,7 +142,7 @@ svc.categories.update(music, metadata={})
 
 A row carries data and no behavior. What you do with a row is a member of its collection, such
 as `svc.categories.update(row, …)`. What it is connected to is on its graph node, such as
-`svc.graph()[row].parents`. The `help()` of each model lists its fields, under `Attributes:`.
+`svc.load_graph()[row].parents`. The `help()` of each model lists its fields, under `Attributes:`.
 
 | Field | Type | Of | Meaning | Set by |
 |---|---|---|---|---|
@@ -204,8 +204,8 @@ del svc.items[keyed]
 ## The enabled filter
 
 `enabled` is `True` (enabled rows only), `False` (disabled only) or `None` (all). A member that
-finds rows defaults to `True`: `list`, `count`, `list_roots`, `search`, `list_related`,
-`get_many_related` and `svc.graph()`. A member that you give the keys to defaults to `None`: `get_many` and
+finds rows defaults to `True`: `list`, `count`, `list_roots`, `search`, `list_related_items`,
+`get_many_related_items` and `svc.load_graph()`. A member that you give the keys to defaults to `None`: `get_many` and
 `get_many_by_external_id`. Subscript, `get`, `in`, `len`, `get_by_slug` and `get_by_external_id` do
 not filter. `update(enabled=…)` sets the field and is not a filter. `Tag` has no `enabled` field, so
 no tag member takes one.
@@ -221,14 +221,14 @@ assert svc.categories[retired].name == "Retired"
 ## The top level
 
 A category is at the top level exactly when it has no parent. `list_roots()` lists the top level, in
-the same order as `svc.graph().roots`, and `None` stands for it in `move` and `reorder`. `create`
+the same order as `svc.load_graph().roots`, and `None` stands for it in `move` and `reorder`. `create`
 puts a category there, `add_parent` takes it off, and losing its last parent puts it back. Storage
 holds the top level as links to the implicit root, which no signature names. Every member treats the
 identifier of the implicit root as that of a category that is not stored.
 
 ```python
 assert [c.name for c in svc.categories.list_roots()] == ["Music"]
-assert [n.category.name for n in svc.graph().roots] == ["Music"]
+assert [n.category.name for n in svc.load_graph().roots] == ["Music"]
 ```
 
 ## Pages
@@ -489,8 +489,8 @@ else:
 | `add_relation(source, target, relation_type, *, sort_index=None, metadata=None)` | `ItemRelationLink` | Stores a directed, typed relation, or updates that one |
 | `remove_relation(source, target, relation_type)` | `None` | Removes one relation |
 | `list_relation_links(item, *, relation_types=None, direction="outgoing")` | `Sequence[ItemRelationLink]` | The item's relation links |
-| `list_related(item, *, relation_types=None, direction="outgoing", enabled=True)` | `Sequence[Item]` | The items at the other end, in link order |
-| `get_many_related(items, /, *, relation_types=None, direction="outgoing", enabled=True)` | `Mapping[UUID, RelatedItems]` | The same for many items, in two storage reads |
+| `list_related_items(item, *, relation_types=None, direction="outgoing", enabled=True)` | `Sequence[Item]` | The items at the other end, in link order |
+| `get_many_related_items(items, /, *, relation_types=None, direction="outgoing", enabled=True)` | `Mapping[UUID, RelatedItems]` | The same for many items, in two storage reads |
 
 ### Writing and reading
 
@@ -573,15 +573,15 @@ A relation is directed and typed: `add_relation(source, target, relation_type)`.
 - `relation_types` takes one type or a collection of them. `None` or an empty collection reads
   every type.
 
-`list_related` and `get_many_related` filter the related items by `enabled`. They skip a relation
+`list_related_items` and `get_many_related_items` filter the related items by `enabled`. They skip a relation
 whose other end is not stored, and log a `WARNING` on the `taxomesh.application.collections.items`
-logger. In `get_many_related`, the items that you pass are the keys. An item is left out when it is
+logger. In `get_many_related_items`, the items that you pass are the keys. An item is left out when it is
 not stored, or has no related item to return. Each value is a `RelatedItems`:
 
 | Member | Returns |
 |---|---|
 | `item_id` · `by_type` | the `UUID` of the item · a read-only mapping of its related items per relation type, each a tuple |
-| `of_type(t)` | that type's items, `()` for a type not present; `t` is stripped and lowercased |
+| `list_items_of_type(t)` | that type's items, `()` for a type not present; `t` is stripped and lowercased |
 | `relation_types` | the types present, sorted |
 | `iter(related)` · `len(related)` | each related item once, by type · how many that is |
 
@@ -594,14 +594,14 @@ assert svc.items.add_relation(steps, kob, "  Covers  ").relation_type == "covers
 assert [link.target_item_id for link in svc.items.list_relation_links(kob)] == [birth.item_id]
 assert len(svc.items.list_relation_links(kob, direction=Direction.BOTH)) == 2
 assert len(svc.items.list_relation_links(kob, relation_types=["COVERS"], direction="incoming")) == 1
-assert [i.name for i in svc.items.list_related(kob)] == ["Birth of the Cool"]
-assert [i.name for i in svc.items.list_related(kob, direction="incoming")] == ["Giant Steps"]
+assert [i.name for i in svc.items.list_related_items(kob)] == ["Birth of the Cool"]
+assert [i.name for i in svc.items.list_related_items(kob, direction="incoming")] == ["Giant Steps"]
 
-related = svc.items.get_many_related([kob, birth], direction="both")[kob.item_id]
+related = svc.items.get_many_related_items([kob, birth], direction="both")[kob.item_id]
 assert related.relation_types == ("covers", "version_of")
-assert [i.name for i in related.of_type("VERSION_OF")] == ["Birth of the Cool"]
+assert [i.name for i in related.list_items_of_type("VERSION_OF")] == ["Birth of the Cool"]
 assert [i.name for i in related] == ["Giant Steps", "Birth of the Cool"]
-assert svc.items.get_many_related([birth]) == {}  # its one relation is incoming
+assert svc.items.get_many_related_items([birth]) == {}  # its one relation is incoming
 
 svc.items.remove_relation(kob, birth, "VERSION_OF")
 svc.items.remove_relation(steps, kob, "covers")
@@ -677,7 +677,7 @@ del svc.items[magaldi]
 
 ## The graph
 
-`svc.graph(*, root=None, enabled=True, include_items=True)` returns a `TaxomeshGraph`: a read-only
+`svc.load_graph(*, root=None, enabled=True, include_items=True)` returns a `TaxomeshGraph`: a read-only
 snapshot, which a later write does not change. It holds one `CategoryNode` per category, however
 many paths reach it. It costs a constant number of storage reads at any size. `root` limits it to
 that category and its descendants: `roots` then holds that category alone, and a parent outside the
@@ -697,27 +697,27 @@ limit is left out. A `root` that `enabled` leaves out raises its not-found error
 | `node.category` | the `Category` row |
 | `node.children` · `node.parents` | `Sequence[CategoryNode]`, one level: children by sort index, parents by identifier |
 | `node.items` | `Sequence[Item]`, by sort index; `()` in a graph built with `include_items=False` |
-| `node.descendants()` · `node.ancestors()` | `Sequence[CategoryNode]`, every level down or up, depth-first in the order of `children` or `parents`, each once, the node left out |
+| `node.descendants` · `node.ancestors` | `Sequence[CategoryNode]`, every level down or up, depth-first in the order of `children` or `parents`, each once, the node left out |
 
 `walk()` is the only member that visits every node of the graph. It yields every node once,
 including a category that no top-level category reaches. `walk()` and both node walks end on a cycle
 in stored data. The graph itself does not iterate.
 
 ```python
-graph = svc.graph()
+graph = svc.load_graph()
 assert len(graph) == 3  # Retired and Soul are disabled
 assert [n.category.name for n in graph[music].children] == ["Jazz", "Blues"]
 assert [n.category.name for n in graph[jazz].parents] == ["Music"]
 assert [i.name for i in graph[jazz].items] == ["Kind of Blue", "Giant Steps"]
 assert graph[jazz] is graph[jazz.category_id]
 assert graph.get(missing) is None and missing not in graph
-assert [n.category.name for n in graph[music].descendants()] == ["Jazz", "Blues"]
-assert [n.category.name for n in graph[jazz].ancestors()] == ["Music"]
+assert [n.category.name for n in graph[music].descendants] == ["Jazz", "Blues"]
+assert [n.category.name for n in graph[jazz].ancestors] == ["Music"]
 assert len(list(graph.walk())) == len(graph)
 
-assert len(svc.graph(root=jazz)) == 1
-assert svc.graph(include_items=False)[jazz].items == ()
-assert len(svc.graph(enabled=None)) == 5
+assert len(svc.load_graph(root=jazz)) == 1
+assert svc.load_graph(include_items=False)[jazz].items == ()
+assert len(svc.load_graph(enabled=None)) == 5
 ```
 
 ---
@@ -769,7 +769,7 @@ Threads may share a service: its writes are never stale, and its reads may be st
 `cache_ttl`. Another service over the same repository, or over the same Django database from another
 process, sees a write once its own cache entries expire. A listing reads its links, or the
 identifiers of its keys, then the rows that they name. So it may raise the not-found error of a row
-that another writer deletes between the two reads. `list_related` and `get_many_related` skip that
+that another writer deletes between the two reads. `list_related_items` and `get_many_related_items` skip that
 row instead, with a `WARNING`. A recursive page on Django leaves it out. So does a listing given
 `external_ids`, which raises instead given `strict=True`. A `count` given `external_ids` reads only
 the identifiers, which the cache holds within `cache_ttl`. So after another writer changes or deletes
@@ -834,7 +834,7 @@ for call, error in (
 ## Logging
 
 The library logs with the standard `logging` module, on loggers whose names start with `taxomesh`.
-`list_related` and `get_many_related` log a `WARNING` when they skip a relation. The HTTP error
+`list_related_items` and `get_many_related_items` log a `WARNING` when they skip a relation. The HTTP error
 mapping logs an `ERROR` for each error that it maps to 500. The Django admin logs a `WARNING` when it
 cannot build the URL of a record's admin page, and an `ERROR` when a graph view fails. No log record
 is written until your application configures a handler, for example:

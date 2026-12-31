@@ -43,7 +43,7 @@ def _cases(service: TaxomeshService) -> dict[str, tuple[list[str], str, Callable
     assert len(set(ids)) == len(ids)
     return {
         "remove-parent": (
-            ["category", "remove-parent", str(c), "--parent-id", str(p)],
+            ["category", "remove-parent", str(c), "--parent-category-id", str(p)],
             f"Category {c} has no parent {p}",
             lambda: service.categories.add_parent(child, parent),
         ),

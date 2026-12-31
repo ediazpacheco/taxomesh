@@ -118,7 +118,7 @@ def test_loading_writes_nothing_and_the_next_save_writes_the_fix(backend: str, t
 
     service = TaxomeshService(repository=_open(backend, path))
     service.categories.list_roots(enabled=None)
-    service.graph(enabled=None)
+    service.load_graph(enabled=None)
 
     assert path.read_bytes() == written
 
@@ -151,7 +151,7 @@ def test_a_store_that_holds_the_invariant_is_not_rewritten(backend: str, tmp_pat
 
     reopened = TaxomeshService(repository=_open(backend, path))
     reopened.categories.list_roots(enabled=None)
-    reopened.graph(enabled=None)
+    reopened.load_graph(enabled=None)
     reopened.items.list(category=music.category_id)
 
     assert path.read_bytes() == written
@@ -189,7 +189,7 @@ def test_a_file_without_a_root_gets_its_top_level_when_the_service_stores_the_ro
     assert _parents(first, stray.category_id) == {root_id: 0}
     assert _parents(first, jazz.category_id) == {music.category_id: 0}
     assert {c.name for c in first.categories.list_roots()} == {"Music", "Stray"}
-    assert [n.category.name for n in first.graph().roots] == [c.name for c in first.categories.list_roots()]
+    assert [n.category.name for n in first.load_graph().roots] == [c.name for c in first.categories.list_roots()]
 
     links, _ = _on_disk(backend, path)
     assert {(child, parent) for child, parent, _ in links} == {

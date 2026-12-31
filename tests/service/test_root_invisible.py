@@ -132,7 +132,7 @@ class TestTheRootIsNotARow:
     def test_the_graph_excludes_it(self, service: TaxomeshService) -> None:
         service.categories.create("Alpha")
 
-        assert ROOT_CATEGORY_NAME not in {node.category.name for node in service.graph().roots}
+        assert ROOT_CATEGORY_NAME not in {node.category.name for node in service.load_graph().roots}
 
 
 class TestTheRootIsNotALocation:
