@@ -1,7 +1,7 @@
 """The ``TypedDict`` types of the admin's graph views.
 
-They are here, and not in ``admin.py``, because ``admin.py`` and ``graph_sort.py`` both need
-``GraphEntry``, and each one importing the other would be a circular import.
+They are here, and not in ``graph_views.py``, because ``graph_views.py`` and ``graph_sort.py`` both
+need ``GraphEntry``, and each one importing the other would be a circular import.
 """
 
 from typing import TypedDict

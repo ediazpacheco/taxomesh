@@ -1,42 +1,51 @@
 """The Django admin of taxomesh.
 
-It has the admin of each model, with its forms, inlines and filters. It has the graph page and the
-debug page. It also has the mixins for the admin of your own models.
+It has the admin of each model, with its forms, inlines and filters. It has the debug page, and the
+mixins for the admin of your own models. The graph page is in ``graph_views``, and ``CategoryAdmin``
+has its views.
 """
 
 from __future__ import annotations
 
-import json
-import logging
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
 from django import forms
-from django.apps import apps
-from django.conf import settings
 from django.contrib import admin, messages
-from django.contrib.admin.exceptions import NotRegistered
 from django.contrib.admin.utils import flatten_fieldsets
 from django.contrib.admin.widgets import FilteredSelectMultiple
-from django.contrib.auth import get_permission_codename
 from django.db import models
 from django.forms import ModelChoiceField
 from django.forms.renderers import BaseRenderer
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
-from django.template.loader import render_to_string
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
-from django.urls import URLPattern, path, reverse
+from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
 from taxomesh import TaxomeshService
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
-from taxomesh.contrib.api.errors import GENERIC_SERVER_ERROR_DETAIL, to_status_and_body
-from taxomesh.contrib.django.graph_sort import DEFAULT_SORT_MODE_KEY, DEFAULT_SORT_MODES, SortMode, SortModeFunction
-from taxomesh.contrib.django.graph_types import GraphEntry, RelationEntry
+from taxomesh.contrib.django.graph_views import GRAPH_CHILDREN_PATH as GRAPH_CHILDREN_PATH
+from taxomesh.contrib.django.graph_views import GRAPH_CHILDREN_URL_NAME as GRAPH_CHILDREN_URL_NAME
+from taxomesh.contrib.django.graph_views import GRAPH_ENTRY_KIND_CATEGORY as GRAPH_ENTRY_KIND_CATEGORY
+from taxomesh.contrib.django.graph_views import GRAPH_ENTRY_KIND_ITEM as GRAPH_ENTRY_KIND_ITEM
+from taxomesh.contrib.django.graph_views import GRAPH_MOVE_PATH as GRAPH_MOVE_PATH
+from taxomesh.contrib.django.graph_views import GRAPH_MOVE_URL_NAME as GRAPH_MOVE_URL_NAME
+from taxomesh.contrib.django.graph_views import GRAPH_REORDER_PATH as GRAPH_REORDER_PATH
+from taxomesh.contrib.django.graph_views import GRAPH_REORDER_URL_NAME as GRAPH_REORDER_URL_NAME
+from taxomesh.contrib.django.graph_views import GRAPH_URL_NAME as GRAPH_URL_NAME
+from taxomesh.contrib.django.graph_views import NO_PARENT as NO_PARENT
+from taxomesh.contrib.django.graph_views import _category_entry as _category_entry
+from taxomesh.contrib.django.graph_views import _CategoryGraphViewsMixin
+from taxomesh.contrib.django.graph_views import _item_entry as _item_entry
+from taxomesh.contrib.django.linked_records import (
+    TAXOMESH_CATEGORY_LINKED_MODEL_SETTING as TAXOMESH_CATEGORY_LINKED_MODEL_SETTING,
+)
+from taxomesh.contrib.django.linked_records import TAXOMESH_LINKED_MODEL_SETTING as TAXOMESH_LINKED_MODEL_SETTING
+from taxomesh.contrib.django.linked_records import _category_linked_model_setting, _linked_model_label
+from taxomesh.contrib.django.linked_records import _resolve_linked_url as _resolve_linked_url
 from taxomesh.contrib.django.models import (
     CategoryGraphProxy,
     CategoryModel,
@@ -52,14 +61,14 @@ from taxomesh.contrib.django.models import (
 from taxomesh.contrib.django.widgets import JsonEditorWidget, JsonObjectFormField, TaxomeshForeignKeyWidget
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.dag import check_no_cycle
-from taxomesh.domain.models import Category, Item
 from taxomesh.exceptions import (
     TaxomeshCycleError,
     TaxomeshError,
     TaxomeshValidationError,
 )
 
-logger = logging.getLogger(__name__)
+# An import above of the form ``X as X`` makes a name of ``graph_views`` or ``linked_records``
+# importable from this module too.
 
 # django-stubs types the admin and form classes by their models, but Django cannot subscript
 # them at run time. The type checker reads each base below with its models; the running code
@@ -95,21 +104,8 @@ else:
     _ItemRelationLinkFormBase = _TagFormBase = forms.ModelForm
 
 
-TAXOMESH_LINKED_MODEL_SETTING: Final[str] = "TAXOMESH_LINKED_MODEL"
-TAXOMESH_CATEGORY_LINKED_MODEL_SETTING: Final[str] = "TAXOMESH_CATEGORY_LINKED_MODEL"
-GRAPH_URL_NAME: Final[str] = "taxomesh_contrib_django_graph"
-GRAPH_REORDER_URL_NAME: Final[str] = "taxomesh_contrib_django_graph_reorder"
-GRAPH_MOVE_URL_NAME: Final[str] = "taxomesh_contrib_django_graph_move"
-GRAPH_CHILDREN_URL_NAME: Final[str] = "taxomesh_contrib_django_graph_children"
-GRAPH_REORDER_PATH: Final[str] = "graph/reorder/"
-GRAPH_MOVE_PATH: Final[str] = "graph/move/"
-GRAPH_CHILDREN_PATH: Final[str] = "graph/children/"
-GRAPH_ENTRY_KIND_ITEM: Final[str] = "item"
-GRAPH_ENTRY_KIND_CATEGORY: Final[str] = "category"
 # The category page's read-only flag of a root category; CategoryAdmin.is_root_category renders it.
 _ROOT_CATEGORY_FIELD: Final[str] = "is_root_category"
-# How the graph's drag-and-drop names the parent of a root category, which has none.
-NO_PARENT: Final[str] = ""
 # The read-only field of a change page that shows the ↗ link to the linked record.
 _LINKED_RECORD_FIELD: Final[str] = "linked_record_url"
 # The form field that TaxomeshItemCategoriesMixin adds, and the end of the name of the hidden input
@@ -121,115 +117,6 @@ _SHOWN_SUFFIX: Final[str] = "_shown"
 _JSON_EDITOR_OVERRIDES: Final[Mapping[type[models.Field[Any, Any]], Mapping[str, Any]]] = {
     models.JSONField: {"widget": JsonEditorWidget, "form_class": JsonObjectFormField}
 }
-
-
-def _uuid_from_payload(raw: object) -> UUID:
-    """Read an identifier that the graph's drag-and-drop sends as text.
-
-    Args:
-        raw: The identifier as the payload carries it.
-
-    Returns:
-        The identifier.
-
-    Raises:
-        ValueError: If it is text that is not a UUID.
-        TypeError: If it is not a string.
-    """
-    if not isinstance(raw, str):
-        raise TypeError(f"Expected a UUID as a string, not {type(raw).__name__}")
-    return UUID(raw)
-
-
-def _parent_from_payload(raw: object) -> UUID | None:
-    """Read a parent the graph's drag-and-drop sends: the empty string is no parent.
-
-    Args:
-        raw: The parent as the payload carries it.
-
-    Returns:
-        The parent's identifier, or ``None`` for no parent.
-
-    Raises:
-        ValueError: If it is neither empty nor a UUID.
-        TypeError: If it is not a string.
-    """
-    return None if raw == NO_PARENT else _uuid_from_payload(raw)
-
-
-def _graph_view_error(exc: Exception) -> JsonResponse:
-    """Answer an exception of a graph view as the HTTP edge answers it.
-
-    The caller can correct a library error that maps to a client error. Such an error answers 400,
-    with its own message. A library error that maps to 500 answers 500 with one generic text, and so
-    does any other exception. The text is generic because their own text can name a table, a
-    constraint or a path. The function logs the server error.
-
-    Args:
-        exc: The exception that the view caught.
-
-    Returns:
-        The JSON answer, with the key ``error``.
-    """
-    if isinstance(exc, TaxomeshError):
-        status, body = to_status_and_body(exc)  # logs a server error
-        if status != HTTPStatus.INTERNAL_SERVER_ERROR:
-            return JsonResponse({"error": body["detail"]}, status=HTTPStatus.BAD_REQUEST)
-    else:
-        logger.exception("A graph view failed")
-    return JsonResponse({"error": GENERIC_SERVER_ERROR_DETAIL}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
-
-
-def _linked_model_label(setting_name: str) -> str | None:
-    """Return the ``"app_label.ModelName"`` that a linked-model setting holds, or ``None`` when it is not set or empty.
-
-    Args:
-        setting_name: The Django setting.
-    """
-    label: str | None = getattr(settings, setting_name, None)
-    return label or None
-
-
-def _category_linked_model_setting() -> str:
-    """Return the setting that names the linked model of a category.
-
-    It is ``TAXOMESH_CATEGORY_LINKED_MODEL`` when that setting is set, and ``TAXOMESH_LINKED_MODEL``
-    otherwise. The category pages, the category list and the graph use this rule.
-    """
-    if _linked_model_label(TAXOMESH_CATEGORY_LINKED_MODEL_SETTING):
-        return TAXOMESH_CATEGORY_LINKED_MODEL_SETTING
-    return TAXOMESH_LINKED_MODEL_SETTING
-
-
-def _resolve_linked_url(external_id: str | None, setting_name: str = TAXOMESH_LINKED_MODEL_SETTING) -> str | None:
-    """Return the admin change URL of the record that an external id names in the linked model.
-
-    The Django setting ``setting_name`` names the linked model, as ``"app_label.ModelName"``. The
-    function builds the URL of that model's admin change page with the external id as the primary
-    key. It does not check that a record with that key exists. When the setting is not set, it
-    returns ``None``, since the setting is optional. When it cannot build the URL, it logs a warning
-    and returns ``None``.
-
-    Args:
-        external_id: The external id, which the function uses as the primary key in the linked
-            model. An empty value or ``None`` returns ``None``.
-        setting_name: The Django setting that names the linked model. The default is
-            ``TAXOMESH_LINKED_MODEL``.
-
-    Returns:
-        The admin change URL, or ``None``.
-    """
-    linked_model_label = _linked_model_label(setting_name)
-    if not external_id or linked_model_label is None:
-        return None
-    try:
-        linked_model = apps.get_model(linked_model_label)
-        app_label = linked_model._meta.app_label
-        model_name = linked_model._meta.model_name
-        return reverse(f"admin:{app_label}_{model_name}_change", args=[external_id])
-    except Exception as exc:
-        logger.warning("_resolve_linked_url(%r, %r) failed: %s", external_id, setting_name, exc)
-        return None
 
 
 def _fields_with_link(fields: _FieldGroups, setting_name: str) -> _FieldGroups:
@@ -248,44 +135,6 @@ def _fields_with_link(fields: _FieldGroups, setting_name: str) -> _FieldGroups:
         for line in fields
         if line != _LINKED_RECORD_FIELD
     ]
-
-
-def _item_entry(item: Item, *, depth: int, parent_id: str, sort_index: int) -> GraphEntry:
-    """Return the graph entry of an item that is in the category ``parent_id`` names."""
-    return GraphEntry(
-        depth=depth,
-        kind=GRAPH_ENTRY_KIND_ITEM,
-        name=str(item),
-        id=str(item.item_id),
-        enabled=item.enabled,
-        external_id=item.external_id or "",
-        linked_record_url=_resolve_linked_url(item.external_id),
-        has_children=False,
-        depth_limited=False,
-        initially_collapsed=False,
-        sort_index=sort_index,
-        parent_id=parent_id,
-    )
-
-
-def _category_entry(
-    category: Category, *, depth: int, parent_id: str, has_children: bool, sort_index: int
-) -> GraphEntry:
-    """Return the graph entry of a category under ``parent_id``: ``NO_PARENT`` for a root category."""
-    return GraphEntry(
-        depth=depth,
-        kind=GRAPH_ENTRY_KIND_CATEGORY,
-        name=str(category),
-        id=str(category.category_id),
-        enabled=category.enabled,
-        external_id=category.external_id or "",
-        linked_record_url=_resolve_linked_url(category.external_id, _category_linked_model_setting()),
-        has_children=has_children,
-        depth_limited=False,
-        initially_collapsed=True,
-        sort_index=sort_index,
-        parent_id=parent_id,
-    )
 
 
 def _new_service() -> TaxomeshService:
@@ -989,7 +838,7 @@ class CategoryForm(_CategoryFormBase):
 
 
 @admin.register(CategoryModel)
-class CategoryAdmin(_ServiceAdminMixin, _CategoryAdminBase):
+class CategoryAdmin(_ServiceAdminMixin, _CategoryGraphViewsMixin, _CategoryAdminBase):
     """The admin of ``CategoryModel``: the category pages, and the graph page with its views."""
 
     form = CategoryForm
@@ -1019,12 +868,6 @@ class CategoryAdmin(_ServiceAdminMixin, _CategoryAdminBase):
     readonly_fields = (_ROOT_CATEGORY_FIELD, _LINKED_RECORD_FIELD, "created_at", "updated_at", "version")
     inlines = [CategoryParentsInline, CategoryChildrenInline, CategoryItemsInline]
     formfield_overrides = _JSON_EDITOR_OVERRIDES
-    # The sort modes of the graph page. A subclass extends the list to add a mode.
-    graph_sort_modes: list[SortMode] = list(DEFAULT_SORT_MODES)
-
-    def _resolve_sort_fn(self, sort_by: str) -> SortModeFunction:
-        """Return the function of the mode that ``sort_by`` names, or of the first mode in ``graph_sort_modes``."""
-        return next((fn for key, _label, fn in self.graph_sort_modes if key == sort_by), self.graph_sort_modes[0][2])
 
     def _linked_model_setting(self) -> str:
         """Return the setting that names the linked model of a category: see ``_category_linked_model_setting``."""
@@ -1046,305 +889,6 @@ class CategoryAdmin(_ServiceAdminMixin, _CategoryAdminBase):
             request: The current HTTP request.
         """
         return super().get_queryset(request).exclude(_implicit_root())
-
-    def get_urls(self) -> list[URLPattern]:
-        """Add the URLs of the graph page and its views to the URLs of the admin."""
-        urls = super().get_urls()
-        custom = [
-            path(
-                "graph/",
-                self.admin_site.admin_view(self.graph_view),
-                name=GRAPH_URL_NAME,
-            ),
-            path(
-                GRAPH_REORDER_PATH,
-                self.admin_site.admin_view(self.graph_reorder_view),
-                name=GRAPH_REORDER_URL_NAME,
-            ),
-            path(
-                GRAPH_MOVE_PATH,
-                self.admin_site.admin_view(self.graph_move_view),
-                name=GRAPH_MOVE_URL_NAME,
-            ),
-            path(
-                GRAPH_CHILDREN_PATH,
-                self.admin_site.admin_view(self.graph_children_view),
-                name=GRAPH_CHILDREN_URL_NAME,
-            ),
-        ]
-        return custom + urls
-
-    def _may_move(self, request: HttpRequest, kind: str) -> bool:
-        """Return whether the user may move a node of this kind: the change permission of its admin.
-
-        For a category, the method asks this admin. For an item, it asks the admin that the same
-        site registers for items. An override of ``has_change_permission`` therefore decides the
-        answer. When the site has no admin for items, Django's own rule answers: the user's
-        ``change`` permission on the item model.
-        """
-        if kind == GRAPH_ENTRY_KIND_CATEGORY:
-            return self.has_change_permission(request)
-        try:
-            return self.admin_site.get_model_admin(ItemModel).has_change_permission(request)
-        except NotRegistered:
-            opts = ItemModel._meta
-            return request.user.has_perm(f"{opts.app_label}.{get_permission_codename('change', opts)}")
-
-    def _move_refused(self, kind: str) -> JsonResponse:
-        """Answer a move that the user may not make: 403, in the format that the graph page shows."""
-        plural = "categories" if kind == GRAPH_ENTRY_KIND_CATEGORY else "items"
-        return JsonResponse(
-            {"error": f"Moving {plural} needs the permission to change {plural}"}, status=HTTPStatus.FORBIDDEN
-        )
-
-    # Any: the JSON body of the request, whose values the view checks one by one.
-    def _read_move(self, request: HttpRequest, fields: tuple[str, ...]) -> dict[str, Any] | JsonResponse:
-        """Read the body of a move that the graph page sends, or return the answer that refuses it.
-
-        A move is a POST whose JSON object holds ``kind`` and each of ``fields``. ``kind`` names a
-        kind of node that the graph has, and the user may move that kind. A refusal answers 405,
-        400 or 403.
-
-        Args:
-            request: The current HTTP request.
-            fields: The fields the move needs besides ``kind``.
-
-        Returns:
-            The body, or the JSON answer that refuses the request.
-        """
-        if request.method != "POST":
-            return JsonResponse({"error": "Method not allowed"}, status=HTTPStatus.METHOD_NOT_ALLOWED)
-        try:
-            body = json.loads(request.body)
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            body = None
-        if not isinstance(body, dict):
-            return JsonResponse({"error": "Invalid JSON"}, status=HTTPStatus.BAD_REQUEST)
-        for field in ("kind", *fields):
-            if field not in body:
-                return JsonResponse({"error": f"Missing field: {field}"}, status=HTTPStatus.BAD_REQUEST)
-        kind = body["kind"]
-        if kind not in (GRAPH_ENTRY_KIND_ITEM, GRAPH_ENTRY_KIND_CATEGORY):
-            return JsonResponse({"error": f"Invalid kind: {kind}"}, status=HTTPStatus.BAD_REQUEST)
-        if not self._may_move(request, kind):
-            return self._move_refused(kind)
-        return body
-
-    def graph_reorder_view(self, request: HttpRequest) -> HttpResponse:
-        """Reorder the items or the child categories of one parent, as the graph page's drag-and-drop sends them.
-
-        An empty ``parent_id`` names no parent, which only a category can have. The user needs the
-        permission to change the kind that the request reorders.
-        """
-        body = self._read_move(request, ("parent_id", "ordered_ids"))
-        if isinstance(body, JsonResponse):
-            return body
-        kind = body["kind"]
-
-        try:
-            parent_id = _parent_from_payload(body["parent_id"])
-            ordered_ids = [_uuid_from_payload(u) for u in body["ordered_ids"]]
-        except (ValueError, TypeError):
-            return JsonResponse({"error": "Invalid UUID format"}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            svc = self._make_service()
-            if kind == GRAPH_ENTRY_KIND_ITEM:
-                if parent_id is None:
-                    return JsonResponse({"error": "An item cannot be a root category"}, status=HTTPStatus.BAD_REQUEST)
-                svc.items.reorder(parent_id, ordered_ids)
-            else:
-                svc.categories.reorder(parent_id, ordered_ids)
-        except Exception as exc:
-            return _graph_view_error(exc)
-
-        return JsonResponse({"ok": True})
-
-    def graph_move_view(self, request: HttpRequest) -> HttpResponse:  # noqa: PLR0911
-        """Move an item or a category from one parent to another, as the graph page's drag-and-drop sends it.
-
-        An empty ``from_parent_id`` or ``to_parent_id`` names no parent, which only
-        a category can have. The user needs the permission to change the kind that the request moves.
-        """
-        body = self._read_move(request, ("id", "from_parent_id", "to_parent_id", "before_id"))
-        if isinstance(body, JsonResponse):
-            return body
-        kind = body["kind"]
-
-        try:
-            node_id = _uuid_from_payload(body["id"])
-            from_parent_id = _parent_from_payload(body["from_parent_id"])
-            to_parent_id = _parent_from_payload(body["to_parent_id"])
-            raw_insert = body["before_id"]
-            before_id = _uuid_from_payload(raw_insert) if raw_insert is not None else None
-        except (ValueError, TypeError):
-            return JsonResponse({"error": "Invalid UUID format"}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            svc = self._make_service()
-            if kind == GRAPH_ENTRY_KIND_CATEGORY and node_id == svc._root_id:
-                return JsonResponse({"error": "The implicit root cannot be moved"}, status=HTTPStatus.BAD_REQUEST)
-            if kind == GRAPH_ENTRY_KIND_ITEM:
-                if from_parent_id is None or to_parent_id is None:
-                    return JsonResponse({"error": "An item cannot be a root category"}, status=HTTPStatus.BAD_REQUEST)
-                svc.items.move(
-                    node_id,
-                    from_category=from_parent_id,
-                    to_category=to_parent_id,
-                    before=before_id,
-                )
-            else:
-                svc.categories.move(
-                    node_id,
-                    from_parent=from_parent_id,
-                    to_parent=to_parent_id,
-                    before=before_id,
-                )
-        except TaxomeshCycleError as exc:
-            return JsonResponse({"error": f"Cycle detected: {exc}"}, status=HTTPStatus.BAD_REQUEST)
-        except Exception as exc:
-            return _graph_view_error(exc)
-
-        return JsonResponse({"ok": True})
-
-    def graph_view(self, request: HttpRequest) -> HttpResponse:
-        """Return the graph page: the root categories, whose children the page loads when it opens each one.
-
-        The page reads the graph with ``enabled=None``, so the filter leaves out no category. It
-        starts at ``graph.roots``. It therefore does not draw the categories of a stored cycle that
-        no root category reaches. It also does not draw a category that only those categories
-        reach. ``graph.walk()`` yields them all. When the graph holds only such categories, the
-        page says "No categories found."
-
-        Args:
-            request: The current HTTP request.
-
-        Returns:
-            The graph page.
-        """
-
-        error: str | None = None
-        entries: list[GraphEntry] = []
-        sort_by = request.GET.get("sort_by", DEFAULT_SORT_MODE_KEY)
-
-        try:
-            svc = self._make_service()
-
-            # One snapshot answers both of the page's questions: which categories are at the top
-            # level, and whether each has anything under it.
-            root_nodes = svc.load_graph(enabled=None).roots
-
-            # A root category has one link, its link to the implicit root, so this read of
-            # those links gives the STORED sort_index values that these entries render. The
-            # drag-and-drop payload names their parent as the root categories, never by the identifier
-            # of the implicit root.
-            root_ids = [node.category.category_id for node in root_nodes]
-            root_links = svc.repository.list_category_parent_links(category_ids=root_ids) if root_ids else []
-            root_sort_map = {lnk.category_id: lnk.sort_index for lnk in root_links}
-
-            entries = [
-                _category_entry(
-                    node.category,
-                    depth=0,
-                    parent_id=NO_PARENT,
-                    has_children=bool(node.children or node.items),
-                    sort_index=root_sort_map.get(node.category.category_id, idx),
-                )
-                for idx, node in enumerate(root_nodes)
-            ]
-        except TaxomeshError as exc:
-            error = str(exc)
-
-        entries = self._resolve_sort_fn(sort_by)(entries)
-
-        children_url = reverse(f"admin:{GRAPH_CHILDREN_URL_NAME}")
-        context = {
-            **self.admin_site.each_context(request),
-            "title": "Taxonomy Graph",
-            "entries": entries,
-            "error": error,
-            "children_url": children_url,
-            "sort_by": sort_by,
-            "sort_mode_options": [{"key": k, "label": lbl} for k, lbl, _ in self.graph_sort_modes],
-            "opts": self.model._meta,
-        }
-        return TemplateResponse(request, "admin/taxomesh_contrib_django/graph.html", context)
-
-    def graph_children_view(self, request: HttpRequest) -> HttpResponse:
-        """Return an HTML fragment with the direct children of one category: its items and its child categories.
-
-        A refusal or a failure answers as the graph's other views do: JSON with the key ``error``.
-        """
-
-        sort_by = request.GET.get("sort_by", DEFAULT_SORT_MODE_KEY)
-        try:
-            parent_id = UUID(request.GET["parent_id"])
-            depth = int(request.GET.get("depth", 1))
-        except (KeyError, ValueError):
-            return JsonResponse({"error": "Missing or invalid parent_id or depth"}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            svc = self._make_service()
-
-            child_cats = svc.categories.list(parent=parent_id, enabled=None)
-            items = svc.items.list(category=parent_id, enabled=None)
-
-            # Only the links of this category and its children, which is all that these entries
-            # need: the STORED sort_index values that they render, and whether each child has
-            # anything under it. Reading both link tables whole, each time the page opens a
-            # category, would cost more.
-            scope_ids = [parent_id, *(cat.category_id for cat in child_cats)]
-            cat_links = svc.repository.list_category_parent_links(parent_category_ids=scope_ids)
-            item_links = svc.repository.list_item_category_links(category_ids=scope_ids)
-            not_empty = {lnk.parent_category_id for lnk in cat_links} | {lnk.category_id for lnk in item_links}
-            cat_sort_map = {
-                lnk.category_id: lnk.sort_index for lnk in cat_links if lnk.parent_category_id == parent_id
-            }
-            item_sort_map = {lnk.item_id: lnk.sort_index for lnk in item_links if lnk.category_id == parent_id}
-
-            # The items first, then the child categories.
-            parent = str(parent_id)
-            entries = [
-                _item_entry(item, depth=depth, parent_id=parent, sort_index=item_sort_map.get(item.item_id, idx))
-                for idx, item in enumerate(items)
-            ] + [
-                _category_entry(
-                    cat,
-                    depth=depth,
-                    parent_id=parent,
-                    has_children=cat.category_id in not_empty,
-                    sort_index=cat_sort_map.get(cat.category_id, idx),
-                )
-                for idx, cat in enumerate(child_cats)
-            ]
-
-            # The relations of every rendered item in one batch read, one query for the links and
-            # one for the items, and not a query for each item and a subscript for each relation.
-            # The read itself logs and skips a relation whose other end is not stored, so this
-            # view hides no failure. An item with no relation is not a key of ``related``.
-            related = svc.items.get_many_related_items([item.item_id for item in items])
-            item_relations = {
-                str(item_id): [
-                    RelationEntry(
-                        relation_type=relation_type, target_item_name=target.name, target_item_id=str(target.item_id)
-                    )
-                    for relation_type in found.relation_types
-                    for target in found.list_items_by_relation_type(relation_type)
-                ]
-                for item_id, found in related.items()
-            }
-
-        except Exception as exc:
-            return _graph_view_error(exc)
-
-        entries = self._resolve_sort_fn(sort_by)(entries)
-
-        html = render_to_string(
-            "admin/taxomesh_contrib_django/_graph_entry_list.html",
-            {"entries": entries, "item_relations": item_relations},
-            request=request,
-        )
-        return HttpResponse(html, content_type="text/html")
 
     def save_model(
         self,
