@@ -174,10 +174,10 @@ LetrasTango draws its [artist graph](https://letrastango.com/grafo/) from those 
 
 taxomesh uses [Semantic Versioning](https://semver.org/): what `taxomesh`, `taxomesh.repositories`,
 `taxomesh.contrib.api` and `taxomesh.contrib.django` export, and the repository port, change
-incompatibly only in a major release. The [changelog](https://github.com/ediazpacheco/taxomesh/blob/main/CHANGELOG.md)
-names every breaking change.
+incompatibly only in a major release. A minor release adds only optional members to the port, so your
+backend keeps working. The [changelog](https://github.com/ediazpacheco/taxomesh/blob/main/CHANGELOG.md) names every breaking change.
 
-taxomesh supports Python 3.13 and 3.14, and Django 6.x.
+taxomesh supports Python 3.13 and 3.14, and Django 6.x on SQLite and PostgreSQL.
 
 ## Development
 

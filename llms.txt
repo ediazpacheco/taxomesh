@@ -42,6 +42,7 @@ svc.categories.get_by_external_id(external_id: ExternalId, /) -> Category | None
 svc.categories.get_by_slug(slug: str, /) -> Category | None
 svc.categories.get_many(categories: CategoryRef | Collection[CategoryRef], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[UUID, Category]
 svc.categories.get_many_by_external_id(external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Category]
+svc.categories.get_many_by_slug(slugs: str | Collection[str], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Category]
 svc.categories.list(*, parent: CategoryRef | None = None, item: ItemRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Category]
 svc.categories.list_roots(*, enabled: bool | None = True) -> Sequence[Category]
 svc.categories.move(category: CategoryRef, *, from_parent: CategoryRef | None, to_parent: CategoryRef | None, before: CategoryRef | None = None) -> None
@@ -61,6 +62,7 @@ svc.items.get_by_external_id(external_id: ExternalId, /) -> Item | None
 svc.items.get_by_slug(slug: str, /) -> Item | None
 svc.items.get_many(items: ItemRef | Collection[ItemRef], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[UUID, Item]
 svc.items.get_many_by_external_id(external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Item]
+svc.items.get_many_by_slug(slugs: str | Collection[str], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Item]
 svc.items.get_many_related_items(items: ItemRef | Collection[ItemRef], /, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Mapping[UUID, RelatedItems]
 svc.items.list(*, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Item]
 svc.items.list_related_items(item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Sequence[Item]
@@ -138,10 +140,12 @@ list_items(*, enabled: bool | None = True) -> Sequence[Item]
 list_tags() -> Sequence[Tag]
 map_categories_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]
 map_categories_by_id(category_ids: Collection[UUID], *, enabled: bool | None = None) -> Mapping[UUID, Category]
+map_categories_by_slug(slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]
 map_category_ids_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, UUID]
 map_item_ids_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, UUID]
 map_items_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]
 map_items_by_id(item_ids: Collection[UUID], *, enabled: bool | None = None) -> Mapping[UUID, Item]
+map_items_by_slug(slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]
 map_tags_by_id(tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]
 save_category(category: Category, *, expected_version: int | None = None) -> Category
 save_category_parent_link(link: CategoryParentLink) -> None

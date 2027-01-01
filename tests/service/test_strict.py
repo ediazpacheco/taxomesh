@@ -71,7 +71,7 @@ def _raises[E: Exception](error: type[E], text: str) -> AbstractContextManager[p
 
 
 class TestTheDefaultChangesNothing:
-    """``strict=False`` answers as a call without the flag, on each of the nine members."""
+    """``strict=False`` answers as a call without the flag, on each of the eleven members."""
 
     def test_each_member(self, service: TaxomeshService) -> None:
         s = _store(service)
@@ -83,6 +83,8 @@ class TestTheDefaultChangesNothing:
             lambda **flag: service.categories.count(external_ids=["c", ROOT_KEY, "a"], **flag),
             lambda **flag: service.items.get_many([s.item_a, absent], **flag),
             lambda **flag: service.items.get_many_by_external_id(["a", "zz"], **flag),
+            lambda **flag: service.items.get_many_by_slug(["zz"], **flag),
+            lambda **flag: service.categories.get_many_by_slug(["zz"], **flag),
             lambda **flag: service.categories.get_many([s.category_a, absent, service._root_id], **flag),
             lambda **flag: service.categories.get_many_by_external_id(["a", ROOT_KEY], **flag),
             lambda **flag: service.tags.get_many([s.live, s.deleted], **flag),

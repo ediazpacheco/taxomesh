@@ -73,8 +73,8 @@ The three collections share the forms below. Only the error differs:
 
 A `list*` member or `search` returns a `Sequence`: a tuple. A `get_many*` member returns a
 `Mapping`: a new dict on every call, without the keys that find nothing. Given `strict=True`,
-`get_many` and `get_many_by_external_id` raise for such a key instead. `get_by_slug` and
-`get_by_external_id` return the row or `None`.
+`get_many`, `get_many_by_slug` and `get_many_by_external_id` raise for such a key instead.
+`get_by_slug` and `get_by_external_id` return the row or `None`.
 
 A collection does not iterate ([why](design.md#the-law-subscript-raises-get-never-does)): `iter()`
 and `reversed()` raise `TypeError`, and `coll.list(...)` lists the rows. `len()` reads storage on
@@ -117,24 +117,22 @@ A row never changes in place. The seven models are frozen: assigning to a field 
 `ValidationError`, a `ValueError`. `metadata` is frozen at every level: its dicts and lists raise
 `TypeError` on any change. `update` stores a new row and returns it, and a category or an item comes
 back one `version` higher. A row read before the update keeps the values it was read with. No row is
-hashable, since each holds `metadata`.
+hashable, since each holds `metadata`. `row.model_dump()["metadata"]` is a copy to edit, of plain
+dicts and lists at every level.
 
 ```python
 held = svc.categories[music]
-try:
-    held.name = "Musica"
-except ValueError:
-    pass
-else:
-    raise AssertionError("a row refuses assignment")
-try:
-    held.metadata["era"] = "any"
-except TypeError:
-    pass
-else:
-    raise AssertionError("metadata refuses a change in place")
+for change in (lambda: setattr(held, "name", "Musica"), lambda: held.metadata.update(era="any")):
+    try:
+        change()
+    except (ValueError, TypeError):
+        pass
+    else:
+        raise AssertionError("a row refuses a change in place")
 
-tagged = svc.categories.update(music, metadata={**held.metadata, "era": "any"})
+notes = held.model_dump()["metadata"]
+notes["era"] = "any"
+tagged = svc.categories.update(music, metadata=notes)
 assert (held.metadata, tagged.metadata) == ({}, {"era": "any"})
 assert tagged.version == held.version + 1
 svc.categories.update(music, metadata={})
@@ -205,8 +203,8 @@ del svc.items[keyed]
 
 `enabled` is `True` (enabled rows only), `False` (disabled only) or `None` (all). A member that
 finds rows defaults to `True`: `list`, `count`, `list_roots`, `search`, `list_related_items`,
-`get_many_related_items` and `svc.load_graph()`. A member that you give the keys to defaults to `None`: `get_many` and
-`get_many_by_external_id`. Subscript, `get`, `in`, `len`, `get_by_slug` and `get_by_external_id` do
+`get_many_related_items` and `svc.load_graph()`. A member that you give the keys to defaults to `None`: `get_many`,
+`get_many_by_slug` and `get_many_by_external_id`. Subscript, `get`, `in`, `len`, `get_by_slug` and `get_by_external_id` do
 not filter. `update(enabled=…)` sets the field and is not a filter. `Tag` has no `enabled` field, so
 no tag member takes one.
 
@@ -292,7 +290,7 @@ is left out. A repeated key keeps its first place, and `None` adds nothing.
   or, with `recursive`, a read of the identifiers of the listing. A backend that does not
   [count rows in storage](repositories.md#count-rows-in-storage) lists them instead.
 - `strict=True` raises the not-found error for a key that the member was given and does not return: no row holds
-  it, or `enabled` leaves the row out. `list`, `count`, `get_many` and `get_many_by_external_id` take it. A call
+  it, or `enabled` leaves the row out. `list`, `count` and the three lookups by key take it. A call
   that is given no keys, such as `list(category=…)`, ignores it.
 
 ```python
@@ -318,6 +316,7 @@ else:
 | `update(category, *, name, description, slug, external_id, enabled, metadata, expected_version=None)` | `Category` | Stores a new row with the fields given |
 | `delete(key, /)` | `None` | Deletes it, and every link that names it |
 | `get_by_slug(slug, /)` | `Category \| None` | The category with that slug; `""` is no slug |
+| `get_many_by_slug(slugs, /, *, enabled=None, strict=False)` | `Mapping[str, Category]` | The categories found, in one read, keyed by slug |
 | `get_by_external_id(external_id, /)` | `Category \| None` | The category with that external id |
 | `get_many(categories, /, *, enabled=None, strict=False)` | `Mapping[UUID, Category]` | The categories found, in one read |
 | `get_many_by_external_id(external_ids, /, *, enabled=None, strict=False)` | `Mapping[str, Category]` | The same, keyed by stored external id |
@@ -354,8 +353,8 @@ external id are at most 256 characters, as the table above shows, and a descript
   the row again, and retry with its version.
 - If the row is no longer stored, the update raises its not-found error, conditional or not.
 
-Every `metadata` argument takes plain JSON: dicts with text keys, lists or tuples, text, finite
-numbers, booleans and `None`. A tuple is stored as a list, and a `StrEnum` or `IntEnum` member as its
+Every `metadata` argument takes plain JSON, nested at most 100 levels deep (`MAX_METADATA_DEPTH`): dicts
+with text keys, lists or tuples, text, finite numbers, booleans and `None`. A tuple is stored as a list, and a `StrEnum` or `IntEnum` member as its
 value. For another `Enum`, pass `.value`. Any other value inside it, such as a `datetime` or a
 `UUID`, raises `TaxomeshValidationError`. A `metadata` that is not a mapping raises `TypeError`.
 
@@ -476,6 +475,7 @@ else:
 | `update(item, *, name, slug, external_id, enabled, metadata, expected_version=None)` | `Item` | Stores a new row with the fields given, as `categories.update` |
 | `delete(key, /)` | `None` | Deletes it, with its category links, tags and relations |
 | `get_by_slug(slug, /)` | `Item \| None` | The item with that slug; `""` is no slug |
+| `get_many_by_slug(slugs, /, *, enabled=None, strict=False)` | `Mapping[str, Item]` | The items found, in one read, keyed by slug |
 | `get_by_external_id(external_id, /)` | `Item \| None` | The item with that external id |
 | `get_many(items, /, *, enabled=None, strict=False)` | `Mapping[UUID, Item]` | The items found, in one read |
 | `get_many_by_external_id(external_ids, /, *, enabled=None, strict=False)` | `Mapping[str, Item]` | The same, keyed by stored external id |
@@ -511,6 +511,7 @@ del svc.items[blue_train]
 assert blue_train not in svc.items
 
 assert svc.items.get_by_slug("kind-of-blue").item_id == kob.item_id
+assert set(svc.items.get_many_by_slug(["kind-of-blue", "giant-steps", "no-such-slug"])) == {"kind-of-blue", "giant-steps"}
 assert svc.items.get_by_external_id(42).item_id == kob.item_id
 assert set(svc.items.get_many([kob, missing])) == {kob.item_id}
 assert sorted(svc.items.get_many_by_external_id([42, "catalog:99", None, " 42"])) == ["42", "catalog:99"]
@@ -658,8 +659,9 @@ the filter is checked.
 
 An unfiltered search ranks a corpus: the rows that the service reads at the first search, and holds
 for `cache_ttl`. A write to a category drops the category corpus, and a write to an item drops the
-item corpus. A write to a link drops neither. A search with `category` or `parent` ranks the rows of
-that listing instead.
+item corpus. A write to a link drops neither. To hold a corpus longer, and through writes, search with
+a second service on the same repository, such as `TaxomeshService(svc.repository, cache_ttl=3600)`. A
+search with `category` or `parent` ranks the rows of that listing instead.
 
 ```python
 assert [i.name for i in svc.items.search("kind of blue")] == ["Kind of Blue"]

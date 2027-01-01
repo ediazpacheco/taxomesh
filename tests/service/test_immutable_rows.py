@@ -293,8 +293,10 @@ class TestAGraph:
 MAPPING_MEMBERS = [
     "categories.get_many",
     "categories.get_many_by_external_id",
+    "categories.get_many_by_slug",
     "items.get_many",
     "items.get_many_by_external_id",
+    "items.get_many_by_slug",
     "items.get_many_related_items",
     "tags.get_many",
 ]
@@ -302,16 +304,18 @@ MAPPING_MEMBERS = [
 
 def _mapping_calls(service: TaxomeshService) -> dict[str, Callable[[], object]]:
     """Store one row for each mapping member to find, and return a call to each member."""
-    category = service.categories.create("Tango", external_id="c-1")
-    item = service.items.create("Percanta", external_id="i-1")
+    category = service.categories.create("Tango", slug="tango", external_id="c-1")
+    item = service.items.create("Percanta", slug="percanta", external_id="i-1")
     other = service.items.create("Mina")
     service.items.add_relation(item.item_id, other.item_id, "covers")
     tag = service.tags.create("lunfardo")
     return {
         "categories.get_many": lambda: service.categories.get_many([category.category_id]),
         "categories.get_many_by_external_id": lambda: service.categories.get_many_by_external_id(["c-1"]),
+        "categories.get_many_by_slug": lambda: service.categories.get_many_by_slug(["tango"]),
         "items.get_many": lambda: service.items.get_many([item.item_id]),
         "items.get_many_by_external_id": lambda: service.items.get_many_by_external_id(["i-1"]),
+        "items.get_many_by_slug": lambda: service.items.get_many_by_slug(["percanta"]),
         "items.get_many_related_items": lambda: service.items.get_many_related_items([item.item_id]),
         "tags.get_many": lambda: service.tags.get_many([tag.tag_id]),
     }

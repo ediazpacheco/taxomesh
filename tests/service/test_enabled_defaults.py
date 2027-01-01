@@ -55,8 +55,10 @@ FILTERING: list[Member] = [
 BULK_LOOKUPS: list[Member] = [
     ("CategoryCollection.get_many", CategoryCollection.get_many),
     ("CategoryCollection.get_many_by_external_id", CategoryCollection.get_many_by_external_id),
+    ("CategoryCollection.get_many_by_slug", CategoryCollection.get_many_by_slug),
     ("ItemCollection.get_many", ItemCollection.get_many),
     ("ItemCollection.get_many_by_external_id", ItemCollection.get_many_by_external_id),
+    ("ItemCollection.get_many_by_slug", ItemCollection.get_many_by_slug),
 ]
 
 # Single-row lookups and the container builtins: the container is the whole store.
@@ -98,10 +100,12 @@ STRICT: list[Member] = [
     ("CategoryCollection.count", CategoryCollection.count),
     ("CategoryCollection.get_many", CategoryCollection.get_many),
     ("CategoryCollection.get_many_by_external_id", CategoryCollection.get_many_by_external_id),
+    ("CategoryCollection.get_many_by_slug", CategoryCollection.get_many_by_slug),
     ("ItemCollection.list", ItemCollection.list),
     ("ItemCollection.count", ItemCollection.count),
     ("ItemCollection.get_many", ItemCollection.get_many),
     ("ItemCollection.get_many_by_external_id", ItemCollection.get_many_by_external_id),
+    ("ItemCollection.get_many_by_slug", ItemCollection.get_many_by_slug),
     ("TagCollection.get_many", TagCollection.get_many),
 ]
 

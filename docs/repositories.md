@@ -46,7 +46,7 @@ database, behind a remote API or in memory, if it keeps the contract below. The 
 `typing.Protocol`, declared in `taxomesh/ports/repository.py` and exported from `taxomesh`, so a
 backend inherits nothing.
 
-The docstring of each of the 38 members of the port states its contract. It gives the arguments,
+The docstring of each of the 40 members of the port states its contract. It gives the arguments,
 what the member returns, and, for a lookup or a delete, what absence looks like. The service looks
 for each member by its name when it is built, so a member that `__getattr__` gives counts. For a
 repository that lacks one, it raises `TypeError`, and the message names the missing members.
@@ -54,7 +54,7 @@ repository that lacks one, it raises `TypeError`, and the message names the miss
 | Group | Members |
 |---|---|
 | Single-row lookups, `X \| None` | `find_category_by_id`, `find_category_by_slug`, `find_category_by_external_id`, `find_item_by_id`, `find_item_by_slug`, `find_item_by_external_id`, `find_tag_by_id` |
-| Keyed batch lookups, `Mapping` | `map_categories_by_id`, `map_categories_by_external_id`, `map_category_ids_by_external_id`, `map_items_by_id`, `map_items_by_external_id`, `map_item_ids_by_external_id`, `map_tags_by_id` |
+| Keyed batch lookups, `Mapping` | `map_categories_by_id`, `map_categories_by_slug`, `map_categories_by_external_id`, `map_category_ids_by_external_id`, `map_items_by_id`, `map_items_by_slug`, `map_items_by_external_id`, `map_item_ids_by_external_id`, `map_tags_by_id` |
 | Listings, `Sequence` | `list_categories`, `list_items`, `list_tags`, `list_category_parent_links`, `list_item_category_links`, `list_item_tag_links`, `list_item_relation_links` |
 | Writes | `save_category`, `save_item`, `save_tag`, `save_category_parent_link`, `save_item_category_link`, `save_item_relation_link`, `save_item_tag_link` |
 | Deletes, `bool` | `delete_category`, `delete_item`, `delete_tag`, `delete_category_parent_link`, `delete_item_category_link`, `delete_item_relation_link`, `delete_item_tag_link` |

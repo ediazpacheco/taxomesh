@@ -361,6 +361,14 @@ class InMemoryRepository:
         """Return categories whose external_id is in external_ids."""
         return bulk_lookup_by_external_id(self._categories, external_ids, enabled)
 
+    def map_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+        """Return items whose slug is in slugs."""
+        return {r.slug: r for r in self._items.values() if r.slug in slugs and enabled in (None, r.enabled)}
+
+    def map_categories_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]:
+        """Return categories whose slug is in slugs."""
+        return {r.slug: r for r in self._categories.values() if r.slug in slugs and enabled in (None, r.enabled)}
+
     def map_item_ids_by_external_id(
         self,
         external_ids: Collection[str],

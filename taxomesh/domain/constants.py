@@ -36,6 +36,11 @@ ROOT_CATEGORY_NAME: Final[str] = "__root__"
 # Maximum character length for an item name.
 MAX_ITEM_NAME_LENGTH: Final[int] = 256
 
+# Maximum number of levels of metadata: the metadata itself is the first, and each dict or list inside
+# it is one more. Python's JSON encoder fails on a deeper value, at a depth that the caller's own stack
+# decides. This limit is far below that depth, so every backend stores what the service accepts.
+MAX_METADATA_DEPTH: Final[int] = 100
+
 # Maximum character length for a slug, a text key for URLs.
 MAX_SLUG_LENGTH: Final[int] = 256
 

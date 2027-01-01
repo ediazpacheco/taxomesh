@@ -137,6 +137,11 @@ READS: dict[str, tuple[Read, type[ModelBase], "models.QuerySet[models.Model]"]] 
         Category,
         CATEGORIES.exclude(external_id=None),
     ),
+    "map_categories_by_slug": (
+        lambda r: by_key(r.map_categories_by_slug([f"category-{n}" for n in range(SIZE)]), "slug"),
+        Category,
+        CATEGORIES.exclude(slug=""),
+    ),
     "list_items": (lambda r: r.list_items(enabled=None), Item, ITEMS),
     "list_items-disabled": (lambda r: r.list_items(enabled=False), Item, ITEMS.filter(enabled=False)),
     "list_items_page": (lambda r: r.list_items_page(enabled=None, offset=1, limit=2), Item, ITEMS[1:3]),
@@ -145,6 +150,11 @@ READS: dict[str, tuple[Read, type[ModelBase], "models.QuerySet[models.Model]"]] 
         lambda r: by_key(r.map_items_by_external_id([f"item-{n}" for n in range(SIZE)]), "external_id"),
         Item,
         ITEMS.exclude(external_id=None),
+    ),
+    "map_items_by_slug": (
+        lambda r: by_key(r.map_items_by_slug([f"item-{n}" for n in range(SIZE)]), "slug"),
+        Item,
+        ITEMS.exclude(slug=""),
     ),
     "list_tags": (lambda r: r.list_tags(), Tag, TagModel.objects.all()),
     "map_tags_by_id": (lambda r: by_key(r.map_tags_by_id(ids(TagModel)), "tag_id"), Tag, TagModel.objects.all()),

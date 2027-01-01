@@ -47,10 +47,13 @@ class Scene:
 def scene() -> Scene:
     svc = TaxomeshService(DjangoRepository(), cache_ttl=0)
     top = svc.categories.create("All", external_id="c-top").category_id
-    children = [svc.categories.create(f"child {n}", external_id=f"c-{n}").category_id for n in range(LIMIT + 2)]
+    children = [
+        svc.categories.create(f"child {n}", slug=f"child-{n}", external_id=f"c-{n}").category_id
+        for n in range(LIMIT + 2)
+    ]
     for n, child in enumerate(children):
         svc.categories.add_parent(child, top, sort_index=LIMIT + 2 - n)
-    items = [svc.items.create(f"item {n}", external_id=f"i-{n}").item_id for n in range(ITEMS)]
+    items = [svc.items.create(f"item {n}", slug=f"item-{n}", external_id=f"i-{n}").item_id for n in range(ITEMS)]
     for n, item in enumerate(items):
         svc.items.add_to_category(item, top, sort_index=ITEMS - n)
         svc.items.add_to_category(item, children[n % len(children)], sort_index=n)
@@ -75,6 +78,8 @@ READS: dict[str, Read] = {
     "map_categories_by_external_id": lambda r, s: r.map_categories_by_external_id(
         ["c-top", *(f"c-{n}" for n in range(LIMIT + 2))], enabled=True
     ),
+    "map_items_by_slug": lambda r, s: r.map_items_by_slug([f"item-{n}" for n in range(ITEMS)]),
+    "map_categories_by_slug": lambda r, s: r.map_categories_by_slug([f"child-{n}" for n in range(LIMIT + 2)]),
     "map_item_ids_by_external_id": lambda r, s: r.map_item_ids_by_external_id([f"i-{n}" for n in range(ITEMS)]),
     "map_category_ids_by_external_id": lambda r, s: r.map_category_ids_by_external_id(
         ["c-top", *(f"c-{n}" for n in range(LIMIT + 2))], enabled=True

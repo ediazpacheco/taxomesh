@@ -28,10 +28,12 @@ TaxomeshRepositoryBase.list_items(self, *, enabled: bool | None = True) -> colle
 TaxomeshRepositoryBase.list_tags(self) -> collections.abc.Sequence[taxomesh.domain.models.tag.Tag]
 TaxomeshRepositoryBase.map_categories_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.category.Category]
 TaxomeshRepositoryBase.map_categories_by_id(self, category_ids: collections.abc.Collection[uuid.UUID], *, enabled: bool | None = None) -> collections.abc.Mapping[uuid.UUID, taxomesh.domain.models.category.Category]
+TaxomeshRepositoryBase.map_categories_by_slug(self, slugs: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.category.Category]
 TaxomeshRepositoryBase.map_category_ids_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, uuid.UUID]
 TaxomeshRepositoryBase.map_item_ids_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, uuid.UUID]
 TaxomeshRepositoryBase.map_items_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.item.Item]
 TaxomeshRepositoryBase.map_items_by_id(self, item_ids: collections.abc.Collection[uuid.UUID], *, enabled: bool | None = None) -> collections.abc.Mapping[uuid.UUID, taxomesh.domain.models.item.Item]
+TaxomeshRepositoryBase.map_items_by_slug(self, slugs: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.item.Item]
 TaxomeshRepositoryBase.map_tags_by_id(self, tag_ids: collections.abc.Collection[uuid.UUID]) -> collections.abc.Mapping[uuid.UUID, taxomesh.domain.models.tag.Tag]
 TaxomeshRepositoryBase.save_category(self, category: taxomesh.domain.models.category.Category, *, expected_version: int | None = None) -> taxomesh.domain.models.category.Category
 TaxomeshRepositoryBase.save_category_parent_link(self, link: taxomesh.domain.models.category_parent_link.CategoryParentLink) -> None
@@ -60,6 +62,7 @@ CategoryCollection.get_by_external_id(self, external_id: ExternalId, /) -> Categ
 CategoryCollection.get_by_slug(self, slug: str, /) -> Category | None
 CategoryCollection.get_many(self, categories: CategoryRef | Collection[CategoryRef], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[UUID, Category]
 CategoryCollection.get_many_by_external_id(self, external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Category]
+CategoryCollection.get_many_by_slug(self, slugs: str | Collection[str], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Category]
 CategoryCollection.list(self, *, parent: CategoryRef | None = None, item: ItemRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Category]
 CategoryCollection.list_roots(self, *, enabled: bool | None = True) -> Sequence[Category]
 CategoryCollection.move(self, category: CategoryRef, *, from_parent: CategoryRef | None, to_parent: CategoryRef | None, before: CategoryRef | None = None) -> None
@@ -78,6 +81,7 @@ ItemCollection.get_by_external_id(self, external_id: ExternalId, /) -> Item | No
 ItemCollection.get_by_slug(self, slug: str, /) -> Item | None
 ItemCollection.get_many(self, items: ItemRef | Collection[ItemRef], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[UUID, Item]
 ItemCollection.get_many_by_external_id(self, external_ids: ExternalId | Collection[ExternalId], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Item]
+ItemCollection.get_many_by_slug(self, slugs: str | Collection[str], /, *, enabled: bool | None = None, strict: bool = False) -> Mapping[str, Item]
 ItemCollection.get_many_related_items(self, items: ItemRef | Collection[ItemRef], /, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Mapping[UUID, RelatedItems]
 ItemCollection.list(self, *, category: CategoryRef | None = None, recursive: bool = False, tag: TagRef | None = None, external_ids: Sequence[ExternalId] | None = None, enabled: bool | None = True, strict: bool = False, limit: int | None = None, offset: int = 0) -> Sequence[Item]
 ItemCollection.list_related_items(self, item: ItemRef, *, relation_types: str | Collection[str] | None = None, direction: Direction | Literal['outgoing', 'incoming', 'both'] = 'outgoing', enabled: bool | None = True) -> Sequence[Item]

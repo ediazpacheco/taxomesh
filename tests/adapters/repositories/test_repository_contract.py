@@ -372,6 +372,29 @@ class TestBulkExternalIdLookups:
         assert set(stored.map_items_by_external_id(["a", "b"], enabled=enabled)) == expected
 
 
+class TestBulkSlugLookups:
+    """``map_categories_by_slug`` and ``map_items_by_slug``, keyed by slug."""
+
+    @pytest.mark.parametrize(
+        ("enabled", "expected"),
+        [(True, {"a": 1}), (False, {"b": 2}), (None, {"a": 1, "b": 2})],
+        ids=["true", "false", "none"],
+    )
+    def test_each_found_row_is_keyed_by_its_slug(
+        self, repo: TaxomeshRepositoryBase, enabled: bool | None, expected: dict[str, int]
+    ) -> None:
+        for n, slug, state in ((1, "a", True), (2, "b", False), (3, "", True), (4, "d", True)):
+            repo.save_category(_category(n, enabled=state).model_copy(update={"slug": slug}))
+            repo.save_item(_item(n, enabled=state).model_copy(update={"slug": slug}))
+        slugs = ["b", "a", "missing"]
+        ids = {slug: _uuid(n) for slug, n in expected.items()}
+        categories = repo.map_categories_by_slug(slugs, enabled=enabled)
+        items = repo.map_items_by_slug(slugs, enabled=enabled)
+        assert {slug: row.category_id for slug, row in categories.items()} == ids
+        assert {slug: row.item_id for slug, row in items.items()} == ids
+        assert repo.map_categories_by_slug([]) == {} and repo.map_items_by_slug([]) == {}
+
+
 type IdentifierMap = Callable[..., Mapping[str, UUID]]
 
 

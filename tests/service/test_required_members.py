@@ -90,8 +90,8 @@ class TestAMissingMemberIsNamed:
 
 
 class TestThePortHasNoDuplicate:
-    def test_the_port_has_38_members(self) -> None:
-        assert len(REQUIRED) == 38
+    def test_the_port_has_40_members(self) -> None:
+        assert len(REQUIRED) == 40
         assert not {"config_summary", "list_item_relation_links_batch", "add_item_tag_link"} & set(REQUIRED)
         assert {"describe", "list_item_relation_links", "save_item_tag_link"} <= set(REQUIRED)
 

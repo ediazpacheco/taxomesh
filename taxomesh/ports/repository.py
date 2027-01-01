@@ -731,6 +731,42 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
+    def map_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+        """Return the items whose slug is in ``slugs``, keyed by slug.
+
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled items, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching item.
+
+        Returns:
+            A mapping from the slug of each stored item to its row. The mapping leaves out a slug that no
+            stored item has, and the member raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+    def map_categories_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]:
+        """Return the categories whose slug is in ``slugs``, keyed by slug.
+
+        The service leaves out the implicit root, and the repository does not.
+
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled categories, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching category.
+
+        Returns:
+            A mapping from the slug of each stored category to its row. The mapping leaves out a slug that no
+            stored category has, and the member raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
     # --- Configuration introspection ---
 
     def describe(self) -> RepositoryInfo:

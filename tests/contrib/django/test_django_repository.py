@@ -152,6 +152,19 @@ class TestOneQuery:
         assert len(ctx.captured_queries) == 1
         assert set(result) == set(external_ids)
 
+    def test_rows_by_slug(self) -> None:
+        repo = DjangoRepository()
+        slugs = [f"slug-{n}" for n in range(25)]
+        for slug in slugs:
+            repo.save_item(Item(name="Item", slug=slug))
+            repo.save_category(Category(name=f"Category {slug}", slug=slug))
+
+        for member in (repo.map_items_by_slug, repo.map_categories_by_slug):
+            with CaptureQueriesContext(connection) as ctx:
+                result = member(slugs)
+            assert len(ctx.captured_queries) == 1
+            assert set(result) == set(slugs)
+
     def test_the_relation_links_of_many_items(self) -> None:
         repo = DjangoRepository()
         source, first, second = Item(name="src"), Item(name="t1"), Item(name="t2")

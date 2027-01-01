@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, ValidationError
 
 from taxomesh.application.optional_members import OptionalMembers
+from taxomesh.domain.constants import MAX_METADATA_DEPTH
 from taxomesh.domain.types import UNSET, ExternalId, normalise_external_id
 from taxomesh.exceptions import (
     TaxomeshDuplicateExternalIdError,
@@ -51,6 +52,23 @@ def _normalise_external_ids(external_ids: ExternalId | Collection[ExternalId]) -
         external_ids = (external_ids,)
     _require_collection("external_ids", external_ids)
     return _unique_stored_forms(external_ids)
+
+
+def _unique_slugs(slugs: str | Collection[str], /) -> tuple[str, ...]:
+    """Return each slug once, at its first place, and leave out the empty one, which is no slug.
+
+    A ``str`` is one slug, never the collection of its letters.
+
+    Raises:
+        TypeError: If ``slugs`` is neither a slug nor a collection, or if one of them is not a ``str``.
+    """
+    if isinstance(slugs, str):
+        slugs = (slugs,)
+    _require_collection("slugs", slugs)
+    unique = dict.fromkeys(slugs)
+    for slug in unique:
+        _require_text("slug", slug)
+    return tuple(slug for slug in unique if slug)
 
 
 def _ordered_external_ids(external_ids: object, /) -> tuple[str, ...]:
@@ -139,8 +157,8 @@ def _require_plain_json(metadata: object, /) -> None:
     """Refuse metadata that is not plain JSON, before a member builds or writes anything.
 
     Plain JSON is a dict with ``str`` keys, a list or tuple, a ``str``, an ``int``, a finite
-    ``float``, a ``bool`` or ``None``. The same holds at any depth. Every backend can store these
-    values, a tuple as a list.
+    ``float``, a ``bool`` or ``None``. The same holds at each of the levels that
+    ``MAX_METADATA_DEPTH`` allows. Every backend can store these values, a tuple as a list.
 
     The model takes any mapping as a dict, so the function checks a mapping's contents as it checks
     a dict's. A ``metadata`` that is no mapping at all is the wrong type, which the model refuses.
@@ -148,7 +166,8 @@ def _require_plain_json(metadata: object, /) -> None:
     another value still loads.
 
     Raises:
-        TaxomeshValidationError: Naming the first value, or key, that is not plain JSON.
+        TaxomeshValidationError: Naming the first value, or key, that is not plain JSON. Also if the
+            metadata is nested deeper than the limit.
     """
     if isinstance(metadata, Mapping):
         problem = _not_json(dict(metadata), "metadata", {})
@@ -156,7 +175,7 @@ def _require_plain_json(metadata: object, /) -> None:
             raise TaxomeshValidationError(problem)
 
 
-def _not_json(value: object, where: str, open_containers: dict[int, str], /) -> str | None:
+def _not_json(value: object, where: str, open_containers: dict[int, str], /) -> str | None:  # noqa: PLR0911
     """Return why ``value``, found at ``where``, is not plain JSON, or ``None`` when it is.
 
     ``open_containers`` maps each dict, list and tuple on the path down to ``value`` to where the
@@ -169,6 +188,8 @@ def _not_json(value: object, where: str, open_containers: dict[int, str], /) -> 
         return f"{where} is {value!r}, which JSON cannot hold"
     if isinstance(value, dict | list | tuple) and id(value) in open_containers:
         return f"{open_containers[id(value)]} contains itself, which JSON cannot hold"
+    if isinstance(value, dict | list | tuple) and len(open_containers) >= MAX_METADATA_DEPTH:
+        return f"metadata is nested deeper than {MAX_METADATA_DEPTH} levels"
     if isinstance(value, dict):
         for key, item in value.items():
             if not isinstance(key, str):
@@ -552,21 +573,28 @@ class EntityCollectionBase[T, K](ABC):
         """Return the not-found error of this kind for this identifier."""
         return self._not_found(f"{self._kind.capitalize()} not found: {key_id}")
 
-    def _left_out(self, key: UUID | str, enabled: bool | None, /) -> TaxomeshNotFoundError:
+    def _left_out(
+        self, key: UUID | str, enabled: bool | None, /, key_name: str = "external id"
+    ) -> TaxomeshNotFoundError:
         """Return the not-found error of this kind for a key that an answer given ``strict=True`` leaves out.
 
-        The message names the key: an identifier, or an external id, as stored, by its ``repr``. It
-        also names the ``enabled`` filter that the answer applied, so it never says that a stored
-        row is not found without saying which filter left it out.
+        The message names the key: an identifier as it is, and a text key by ``key_name`` and the
+        ``repr`` of its stored form. It also names the ``enabled`` filter that the answer applied, so
+        it never says that a stored row is not found without saying which filter left it out.
         """
-        named = str(key) if isinstance(key, UUID) else f"external id {key!r}"
+        named = str(key) if isinstance(key, UUID) else f"{key_name} {key!r}"
         if enabled is None:
             return self._not_found(f"{self._kind.capitalize()} not found: {named}")
         state = "Enabled" if enabled else "Disabled"
         return self._not_found(f"{state} {self._kind} not found: {named}")
 
     def _require_answered(
-        self, keys: Iterable[UUID | str], answered: Container[UUID | str], enabled: bool | None, /
+        self,
+        keys: Iterable[UUID | str],
+        answered: Container[UUID | str],
+        enabled: bool | None,
+        /,
+        key_name: str = "external id",
     ) -> None:
         """Raise for the first key, in the caller's order, that the answer leaves out: the check of ``strict=True``.
 
@@ -575,7 +603,7 @@ class EntityCollectionBase[T, K](ABC):
         """
         for key in keys:
             if key not in answered:
-                raise self._left_out(key, enabled)
+                raise self._left_out(key, enabled, key_name)
 
     def _kept_ids(
         self, keys: tuple[str, ...], ordered_ids: Sequence[UUID | None], enabled: bool | None, strict: bool, /

@@ -6,7 +6,7 @@ in the Django admin. Your models get no taxonomy fields or tables: they reach ta
 
 ## Enable the app
 
-1. Install the `django` extra. It needs Django 6.
+1. Install the `django` extra. It needs Django 6, on SQLite or PostgreSQL. MySQL, MariaDB and Oracle are not supported.
 2. Add the app to `INSTALLED_APPS`.
 3. Run the migrations.
 
@@ -85,6 +85,26 @@ no setting applies to its rows.
 2. taxomesh registers `CategoryAdmin`, which serves the graph view. Unregister it with
    `admin.site.unregister(CategoryModel)`.
 3. Register yours with `admin.site.register(CategoryModel, YourAdmin)`.
+
+## Read the models with the ORM
+
+Your code may read the models of `taxomesh.contrib.django.models` with the ORM, for a query that the
+service does not have. The names of the models, of their fields and of their `related_name`s change only
+in a major release. The names of tables and indexes, and the two proxy models, are not part of that.
+
+- **Write through the service only.** It makes the checks that the tables do not, such as the one
+  against cycles, and it clears its cache.
+- **Leave out the implicit root.** It is a row of `CategoryModel`, and the parent of each root category
+  in `CategoryParentLinkModel`.
+
+```python
+from taxomesh.contrib.django.models import CategoryModel, CategoryParentLinkModel, ItemModel
+from taxomesh.domain.constants import ROOT_CATEGORY_NAME
+
+names = ItemModel.objects.filter(category_links__category__slug="jazz", metadata__has_key="year").values_list("name")
+categories = CategoryModel.objects.exclude(name=ROOT_CATEGORY_NAME)
+parent_links = CategoryParentLinkModel.objects.exclude(parent_category__name=ROOT_CATEGORY_NAME)
+```
 
 ## Connect your models to items
 

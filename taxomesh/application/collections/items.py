@@ -28,6 +28,7 @@ from taxomesh.application.collections.base import (
     _require_text,
     _require_version,
     _selects,
+    _unique_slugs,
     _UniqueKeysCollection,
 )
 from taxomesh.application.optional_members import OptionalMembers
@@ -226,6 +227,44 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     def _by_slug(self, slug: str, /) -> Item | None:
         """The cached read behind :meth:`get_by_slug`, for a slug that is not empty."""
         return self._repo.find_item_by_slug(slug)
+
+    def get_many_by_slug(
+        self, slugs: str | Collection[str], /, *, enabled: bool | None = None, strict: bool = False
+    ) -> Mapping[str, Item]:
+        """Return the items for these slugs, keyed by slug, in one read.
+
+        The method counts a duplicate once, and leaves out an empty slug, which is no slug.
+
+        Args:
+            slugs: The slug to look up, or a collection of them. The method leaves a slug that no
+                item has out of the result, unless ``strict`` is true.
+            enabled: ``True`` enabled only, ``False`` disabled only, ``None`` (the default) all.
+            strict: When it is true, the method raises for the first slug, in the order given, that
+                the result leaves out: no item has it, or ``enabled`` leaves the item out.
+                Read as ``if strict:``. ``False`` (the default) raises nothing.
+
+        Returns:
+            A mapping of slug to ``Item``, with only the items that the method found.
+
+        Raises:
+            TaxomeshItemNotFoundError: When ``strict`` is true and the result leaves a slug out.
+            TypeError: If a slug is not a ``str``, or ``slugs`` is neither one slug nor a collection.
+                Also if ``enabled`` is neither a ``bool`` nor ``None``.
+            TaxomeshRepositoryError: If the repository raises it.
+        """
+        _require_enabled(enabled)
+        wanted = _unique_slugs(slugs)
+        if not wanted:
+            return {}
+        found = dict(self._fetch_by_slugs(frozenset(wanted), enabled))
+        if strict:
+            self._require_answered(wanted, found, enabled, key_name="slug")
+        return found
+
+    @memoize
+    def _fetch_by_slugs(self, slugs: frozenset[str], enabled: bool | None, /) -> dict[str, Item]:
+        """The cached read behind :meth:`get_many_by_slug`, keyed by the set of slugs."""
+        return dict(self._repo.map_items_by_slug(slugs, enabled=enabled))
 
     def get_by_external_id(self, external_id: ExternalId, /) -> Item | None:
         """Return the item with this external id, or ``None``.

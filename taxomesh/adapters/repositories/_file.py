@@ -156,6 +156,14 @@ def _rows_by_id[R: (Category, Item)](
     return result
 
 
+def _rows_by_slug[R: (Category, Item)](
+    rows: Mapping[UUID, R], slugs: Collection[str], enabled: bool | None
+) -> dict[str, R]:
+    """Return the rows whose slug is in ``slugs`` and that ``enabled`` keeps, as in ``_rows_by_id``, by slug."""
+    wanted = set(slugs)
+    return {row.slug: row for row in rows.values() if row.slug in wanted and enabled in (None, row.enabled)}
+
+
 # The order of a relation read, by direction.
 _RELATION_ORDER: Final[dict[str, Callable[[ItemRelationLink], tuple[object, ...]]]] = {
     "outgoing": lambda lnk: (str(lnk.source_item_id), lnk.relation_type, lnk.sort_index, str(lnk.target_item_id)),
@@ -1278,6 +1286,38 @@ class FileRepositoryBase(ABC):
             The category row, or ``None`` when no category has this slug.
         """
         return next((c for c in self._categories.values() if c.slug == slug), None)
+
+    @_reading
+    def map_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+        """Return the items whose slug is in ``slugs``, keyed by slug.
+
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled items, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching item.
+
+        Returns:
+            A dict from the slug of each stored item to its row. The dict leaves out a slug that no
+            stored item has, and the method raises no error.
+        """
+        return _rows_by_slug(self._items, slugs, enabled)
+
+    @_reading
+    def map_categories_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]:
+        """Return the categories whose slug is in ``slugs``, keyed by slug.
+
+        The service leaves out the implicit root, and the repository does not.
+
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled categories, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching category.
+
+        Returns:
+            A dict from the slug of each stored category to its row. The dict leaves out a slug that no
+            stored category has, and the method raises no error.
+        """
+        return _rows_by_slug(self._categories, slugs, enabled)
 
     # ------------------------------------------------------------------
     # The counts: optional members of the port

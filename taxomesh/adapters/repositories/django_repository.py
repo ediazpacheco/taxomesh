@@ -1181,6 +1181,42 @@ class DjangoRepository:
         """
         return self._first(Category, self._categories, slug=slug)
 
+    def map_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+        """Return the items whose slug is in ``slugs``, keyed by slug.
+
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled items, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching item.
+
+        Returns:
+            A dict from the slug of each stored item to its row. The dict leaves out a slug that no
+            stored item has, and the method raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        return {row.slug: row for row in self._matching(_ITEMS, self._items, "slug__in", slugs, enabled)}
+
+    def map_categories_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]:
+        """Return the categories whose slug is in ``slugs``, keyed by slug.
+
+        The service leaves out the implicit root, and the repository does not.
+
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled categories, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching category.
+
+        Returns:
+            A dict from the slug of each stored category to its row. The dict leaves out a slug that no
+            stored category has, and the method raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        return {row.slug: row for row in self._matching(_CATEGORIES, self._categories, "slug__in", slugs, enabled)}
+
     # ------------------------------------------------------------------
     # Item relation links
     # ------------------------------------------------------------------

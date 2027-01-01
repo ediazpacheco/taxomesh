@@ -26,6 +26,7 @@ from uuid import uuid4
 import pytest
 
 from taxomesh.application.service import TaxomeshService
+from taxomesh.domain.constants import MAX_METADATA_DEPTH
 from taxomesh.domain.models import Category, Item, ItemRelationLink, Tag
 from taxomesh.domain.types import FrozenDict, FrozenList
 from taxomesh.exceptions import TaxomeshValidationError
@@ -270,6 +271,38 @@ def test_a_value_held_twice_is_not_a_value_that_contains_itself(service: Taxomes
     item = service.items.create("I", metadata={"a": shared, "b": {"c": shared}})
 
     assert _read_afresh(service).items[item].metadata == {"a": [1, 2], "b": {"c": [1, 2]}}
+
+
+def _nested(depth: int) -> dict[str, Any]:
+    """Return metadata whose deepest container is at this depth, where the metadata itself is at 1."""
+    value: Any = "leaf"
+    for level in range(depth - 1):
+        value = [value] if level % 2 else {"k": value}
+    return {"k": value}
+
+
+@pytest.mark.parametrize("write", WRITES.values(), ids=WRITES.keys())
+def test_metadata_nested_past_the_limit_is_refused(service: TaxomeshService, write: Write) -> None:
+    write(service, _nested(MAX_METADATA_DEPTH))
+    message = f"^metadata is nested deeper than {MAX_METADATA_DEPTH} levels$"
+    for depth in (MAX_METADATA_DEPTH + 1, 5_000):
+        with pytest.raises(TaxomeshValidationError, match=message):
+            write(service, _nested(depth))
+
+
+def test_metadata_at_the_limit_is_read_back_as_it_was_given(service: TaxomeshService) -> None:
+    item = service.items.create("I", metadata=_nested(MAX_METADATA_DEPTH))
+    fresh = TaxomeshService(service.repository)
+    assert fresh.items[item].model_dump()["metadata"] == _nested(MAX_METADATA_DEPTH)
+
+
+@pytest.mark.parametrize("backend", [YamlRepository, JsonRepository])
+def test_a_stored_value_nested_past_the_limit_still_loads(
+    tmp_path: Path, backend: type[YamlRepository | JsonRepository]
+) -> None:
+    item = Item(name="I", metadata=_nested(MAX_METADATA_DEPTH + 1))
+    backend(tmp_path / "store").save_item(item)
+    assert TaxomeshService(backend(tmp_path / "store")).items[item].metadata == item.metadata
 
 
 def test_a_stored_value_that_is_not_json_still_loads(tmp_path: Path) -> None:
