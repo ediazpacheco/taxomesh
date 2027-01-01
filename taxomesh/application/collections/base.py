@@ -57,12 +57,13 @@ def _normalise_external_ids(external_ids: ExternalId | Collection[ExternalId]) -
 def _unique_slugs(slugs: str | Collection[str], /) -> tuple[str, ...]:
     """Return each slug once, at its first place, and leave out the empty one, which is no slug.
 
-    A ``str`` is one slug, never the collection of its letters.
+    A ``str`` is one slug, never the collection of its letters. So is ``bytes``, which is then refused
+    under its own name, and not under that of the integers in it.
 
     Raises:
         TypeError: If ``slugs`` is neither a slug nor a collection, or if one of them is not a ``str``.
     """
-    if isinstance(slugs, str):
+    if isinstance(slugs, (str, bytes)):
         slugs = (slugs,)
     _require_collection("slugs", slugs)
     unique = dict.fromkeys(slugs)

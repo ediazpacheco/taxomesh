@@ -356,7 +356,8 @@ collections it builds. A `@memoize` method reaches its owner's cache at call tim
 - Each member that writes clears the cache when its own block ends. Inside a caller's
   `svc.atomic()` block that is before the commit, and another thread can then cache a row as it was
   before the block. So `svc.atomic()` clears the cache and both search corpora again when it ends,
-  whether it raises or not. Inside a Django transaction that the caller opened around the block, the
+  whether it raises or not. A read that started before the commit and stores its row after the clear
+  still leaves the old row for up to `cache_ttl`. Inside a Django transaction that the caller opened around the block, the
   commit comes later still, and the service does not see it: such a row can be served for up to
   `cache_ttl`. `tests/contrib/django/test_atomic_block.py` asserts the first case.
 - Code never builds a collection directly. A collection built another way would hold its own cache,

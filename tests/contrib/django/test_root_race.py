@@ -32,3 +32,8 @@ def test_two_services_built_in_the_forced_order_store_one_root(outcomes: Printed
 @pytest.mark.parametrize("alias", ALIASES)
 def test_two_services_built_at_once_store_one_root_every_time(outcomes: Printed, alias: str) -> None:
     assert outcomes[alias]["natural"] == {"one root": ROUNDS}
+
+
+@pytest.mark.parametrize("alias", ALIASES)
+def test_a_block_that_waited_for_the_root_keeps_out_the_next_block(outcomes: Printed, alias: str) -> None:
+    assert outcomes[alias]["next block waits"] is True

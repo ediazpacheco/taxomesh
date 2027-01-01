@@ -37,6 +37,10 @@ uv run mypy --strict .
 uv run pytest
 ```
 
+No test runs the scripts of the Django admin. After a change to `graph.js` or `json_editor.js`, try the
+page in a browser: open a branch, reorder, move an entry to another category, and try a move that is
+refused.
+
 `uv run pre-commit install` installs a hook that runs `ruff check --fix`, `ruff format` and mypy
 before each commit. The hook's ruff is the lowest version that the `dev` group allows.
 

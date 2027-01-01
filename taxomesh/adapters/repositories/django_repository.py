@@ -265,8 +265,8 @@ class DjangoRepository:
 
         The block is ``django.db.transaction.atomic`` on this repository's database. Its first
         statement is an ``UPDATE`` of the implicit root's row that changes nothing. The statement
-        takes a lock that the transaction holds until it ends. On PostgreSQL and MySQL, it is the
-        lock of the row. On SQLite, where ``select_for_update()`` takes no lock, it is the write
+        takes a lock that the transaction holds until it ends. On PostgreSQL, it is the lock of
+        the row. On SQLite, where ``select_for_update()`` takes no lock, it is the write
         lock of the database.
 
         So a block that another thread or another worker opens on the same database waits at its
@@ -274,8 +274,13 @@ class DjangoRepository:
         SQLite, a block that waits longer than the connection's timeout, 5 seconds by default,
         raises. Migration ``0012`` stores the implicit root. The service also stores it when it is
         built, if it is absent, as after ``manage.py flush``. While the row is absent, PostgreSQL has
-        no row to lock, so the block takes an advisory lock that the transaction holds instead. So
-        two services that start at the same moment store one implicit root.
+        no row to lock, so the block takes an advisory lock that the transaction holds instead, and then
+        the lock of the row if another block stored it meanwhile. So two services that start at the
+        same moment store one implicit root.
+
+        On PostgreSQL, this needs the isolation level ``READ COMMITTED``, the default of PostgreSQL and
+        Django. At a stricter level, a block that waited still reads what was stored before it waited:
+        its write can fail with a serialization error, and two services can each store a root.
 
         When a collection runs one member inside the block and the body raises, the whole
         transaction rolls back. The database commits no write of the block.
@@ -299,10 +304,13 @@ class DjangoRepository:
         body_raised = False
         try:
             with transaction.atomic(using=self._using):
-                locked = self._categories.filter(_implicit_root()).update(name=ROOT_CATEGORY_NAME)
+                root = self._categories.filter(_implicit_root())
+                locked = root.update(name=ROOT_CATEGORY_NAME)
                 if not locked and connections[self._using].vendor == "postgresql":
                     with connections[self._using].cursor() as cursor:
                         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_NO_ROOT_LOCK])
+                    # The block that held the advisory lock may have stored the root: later blocks lock its row.
+                    root.update(name=ROOT_CATEGORY_NAME)
                 try:
                     yield
                 except BaseException:
@@ -352,7 +360,7 @@ class DjangoRepository:
         """Insert each link, or update the ``sort_index`` of the stored link with the same two ``ends``.
 
         PostgreSQL refuses a statement that names one link twice, so the method keeps the last link of
-        each pair of ends. MySQL takes no conflict target: there, any unique key of the table is one.
+        each pair of ends. A database that takes no conflict target uses any unique key of the table.
         """
         from django.db import connections  # noqa: PLC0415
 
@@ -1388,7 +1396,7 @@ class DjangoRepository:
         only the rows of the page. The implicit root is the category named ``__root__`` that holds
         no parent link: every other category holds one, to a parent or to the root. The name alone
         is not enough. A database compares names under its collation, and under one that ignores
-        case, such as MySQL's default, ``__ROOT__`` matches the root's name: a valid category that
+        case, ``__ROOT__`` matches the root's name: a valid category that
         holds a parent link. A child holds a parent link too, so the form by parent never meets the
         root.
 
@@ -1590,8 +1598,8 @@ class DjangoRepository:
     def list_categories_by_name(self, name: str) -> list[Category]:
         """Return the stored categories with this name, ordered by identifier, read in one query.
 
-        The database compares the names under its collation. So under one that ignores case, such as
-        MySQL's default, the result can hold a category named ``Jazz`` for ``jazz``.
+        The database compares the names under its collation. So under one that ignores case,
+        the result can hold a category named ``Jazz`` for ``jazz``.
 
         Args:
             name: The name to look up.

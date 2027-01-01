@@ -93,7 +93,9 @@ result and its errors. A renamed error keeps its base classes, its message and i
 
 - **Breaking.** `TaxomeshItemCategoriesMixin` no longer gives `linked_record_url` and
   `external_id_with_linked_record_url`: take `TaxomeshLinkedRecordMixin` for them. `GraphEntry` has no
-  `depth_limited` and no `initially_collapsed`.
+  `depth_limited` and no `initially_collapsed`, its `name` is the name alone, and `parent_count` is new.
+  Two log messages of the admin come from `taxomesh.contrib.django.graph_views` and
+  `taxomesh.contrib.django.linked_records`, no longer from `taxomesh.contrib.django.admin`.
 
 ### Changed
 
@@ -120,7 +122,7 @@ result and its errors. A renamed error keeps its base classes, its message and i
 - On YAML and JSON, `atomic()` was a lock alone. Now the outermost block writes the file once, when it
   ends, and a block that raises leaves memory and file as they were. So a member that fails leaves
   nothing behind, where `categories.create`, `add_parent` and `move` could leave half of their change.
-  A load of 1,000 items in one block took 16 seconds on a JSON file, and takes 0.7.
+  A load of 1,000 items into one category, in one block, took 16 seconds on a JSON file, and takes 0.7.
 - The graph page of the Django admin is a list with the name, the position and a short identifier of
   each row. A category with several parents says so on each of its rows. After a move, the page reads the
   graph again and keeps the open branches. It has drag handles only in ascending sort index order,
@@ -159,7 +161,8 @@ The results, their order and the errors stay the same. The effects that a progra
 - On PostgreSQL, two services that started at the same moment on a database with no implicit root, as
   after `manage.py flush`, each stored one.
 - On Django, a service could serve, for up to `cache_ttl`, a row as it was before a block that changed
-  it, when another thread read the row during the block. `svc.atomic()` clears the cache when it ends.
+  it, when another thread read the row during the block. `svc.atomic()` clears the cache when it ends,
+  so only a read that is still running then can leave such a row.
 
 ## [1.2.0] — 2026-12-13
 

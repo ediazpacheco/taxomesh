@@ -308,8 +308,8 @@ def _implicit_root(path: str = "") -> models.Q:
 
     Every other category holds a parent link, to a parent or to the root, so the two conditions
     together match the root alone. The name alone is not enough: the database compares names under
-    its collation, and under one that ignores case, such as MySQL's default, a valid category named
-    ``__ROOT__`` matches the root's name too.
+    its collation, and under one that ignores case, a valid category named ``__ROOT__``
+    matches the root's name too.
 
     Args:
         path: The path from the queried model to the category, ending in ``__``: ``""`` (the

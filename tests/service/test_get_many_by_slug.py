@@ -61,9 +61,19 @@ def test_strict_raises_for_the_first_slug_left_out(kind: Members) -> None:
         collection.get_many_by_slug(["off"], enabled=True, strict=True)
 
 
-@pytest.mark.parametrize("wrong", [[1], ["a", None], 5, None, b"ab"], ids=repr)
-def test_a_slug_is_text(kind: Members, wrong: object) -> None:
-    with pytest.raises(TypeError, match="slug"):
+@pytest.mark.parametrize(
+    ("wrong", "named"),
+    [
+        ([1], "slug .* int"),
+        (["a", None], "slug .* None"),
+        (5, "slugs .* int"),
+        (None, "slugs .* None"),
+        (b"ab", "bytes"),
+    ],
+    ids=repr,
+)
+def test_a_slug_is_text(kind: Members, wrong: object, named: str) -> None:
+    with pytest.raises(TypeError, match=named):
         kind[0].get_many_by_slug(wrong)
 
 

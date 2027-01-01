@@ -999,6 +999,23 @@ class TestJsonEditorWidgetValidation:
         with pytest.raises(ValidationError, match="object"):
             field.clean(raw)
 
+    @pytest.mark.parametrize(
+        ("raw", "reason"),
+        [
+            ('{"a":' * 101 + "1" + "}" * 101, "metadata is nested deeper than 100 levels"),
+            ('{"a": NaN}', r"metadata\['a'\] is nan, which JSON cannot hold"),
+        ],
+        ids=["too deep", "nan"],
+    )
+    def test_clean_refuses_what_the_service_refuses(self, raw: str, reason: str) -> None:
+        """The error belongs to the field, so the form comes back with the text that the user typed."""
+        from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+        from taxomesh.contrib.django.widgets import JsonObjectFormField  # noqa: PLC0415
+
+        with pytest.raises(ValidationError, match=reason):
+            JsonObjectFormField(required=False).clean(raw)
+
 
 class TestCategoryChildrenInline:
     def test_category_children_inline_registered_on_category_admin(self) -> None:

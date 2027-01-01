@@ -177,10 +177,13 @@ class TaxomeshService:
         from storage, never from the cache, so it sees the writes of the block.
 
         When the block ends or raises, the service forgets its cached reads and both search
-        corpora. So it serves no row that another thread read while the block was open. Inside a
-        Django transaction that the caller opened around the block, the database commits later,
-        when that transaction ends. A row that another thread reads before then is the row as it
-        was, and the service can serve it for up to ``cache_ttl``.
+        corpora. So it drops a row that another thread read and cached while the block was open. A
+        read that is still running at that moment can cache the row as it was, and the service can
+        serve it for up to ``cache_ttl``. Inside a Django transaction that the caller opened around
+        the block, the same holds for every read before that transaction commits.
+
+        Do not ``yield`` or ``await`` inside the block. It belongs to the thread, so every write that
+        the thread makes before the block ends is part of it, and goes if the block raises.
 
         Example::
 

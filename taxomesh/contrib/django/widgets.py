@@ -10,6 +10,9 @@ from django.urls import NoReverseMatch, reverse
 from django.utils.html import format_html
 from django.utils.safestring import SafeString, mark_safe
 
+from taxomesh.application.collections.base import _require_plain_json
+from taxomesh.exceptions import TaxomeshValidationError
+
 ACE_EDITOR_CDN_URL: Final[str] = "https://cdn.jsdelivr.net/npm/ace-builds@1.43.3/src-min-noconflict/ace.js"
 ACE_EDITOR_BASE_PATH: Final[str] = "https://cdn.jsdelivr.net/npm/ace-builds@1.43.3/src-min-noconflict/"
 
@@ -62,19 +65,24 @@ class JsonEditorWidget(forms.Textarea):
 
 
 class JsonObjectFormField(forms.JSONField):
-    """The form field of ``metadata``: an empty submission is ``{}``, and the field accepts only a JSON object."""
+    """The form field of ``metadata``: an empty submission is ``{}``, and it accepts what the service stores."""
 
     def clean(self, value: object) -> object:
-        """Convert an empty or blank submission to ``{}``, and refuse JSON that is not an object.
+        """Convert an empty or blank submission to ``{}``, and refuse JSON that the service would refuse.
 
-        Metadata is a dict, so ``null``, a list, a number or a string is a form error here rather
-        than a ``TypeError`` from the service.
+        Metadata is a dict, so ``null``, a list, a number or a string is an error of the field. So is
+        ``NaN``, which Python reads although JSON has no such number, and an object nested deeper than
+        ``MAX_METADATA_DEPTH``. The form then comes back with the text that the user typed.
         """
         if value is None or (isinstance(value, str) and not value.strip()):
             value = "{}"
         cleaned = super().clean(value)
         if not isinstance(cleaned, dict):
             raise forms.ValidationError('Metadata must be a JSON object, such as {"key": "value"}.')
+        try:
+            _require_plain_json(cleaned)
+        except TaxomeshValidationError as exc:
+            raise forms.ValidationError(str(exc)) from exc
         return cleaned
 
 

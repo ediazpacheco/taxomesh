@@ -343,9 +343,9 @@ external id are at most 256 characters, as the table above shows, and a descript
   external id. `None` for any other field is the wrong type and raises `TypeError`.
 - It reads the stored row, not a cached copy. So it keeps a change made through another service on
   the same repository, or on Django.
-- It replaces `metadata`, and does not merge it. To change some keys, read the row and update it
-  inside `with svc.atomic():`, as the last lines below do. A read in the block comes from storage, and
-  no other block runs until it ends. Its writes are stored together or not at all, on every backend.
+- It replaces `metadata`, and does not merge it. To change some keys, use `with svc.atomic():`, as the
+  last lines below do. The block reads storage, keeps out every other block and stores its writes together
+  or not at all. Do not `yield` or `await` in it: other code of the thread would then write inside it.
 - `expected_version` makes the update conditional. Pass the `version` of the row you read. If a
   write stored a newer row since, the update raises `TaxomeshVersionConflictError` and stores
   nothing. The repository compares and writes in one step. So of two writers that hold the same
@@ -353,10 +353,10 @@ external id are at most 256 characters, as the table above shows, and a descript
   the row again, and retry with its version.
 - If the row is no longer stored, the update raises its not-found error, conditional or not.
 
-Every `metadata` argument takes plain JSON, nested at most 100 levels deep (`MAX_METADATA_DEPTH`): dicts
-with text keys, lists or tuples, text, finite numbers, booleans and `None`. A tuple is stored as a list, and a `StrEnum` or `IntEnum` member as its
-value. For another `Enum`, pass `.value`. Any other value inside it, such as a `datetime` or a
-`UUID`, raises `TaxomeshValidationError`. A `metadata` that is not a mapping raises `TypeError`.
+Every `metadata` argument takes plain JSON, at most 100 levels deep (`MAX_METADATA_DEPTH`): dicts with text
+keys, lists or tuples, text, finite numbers, booleans and `None`. A tuple is stored as a list, and a `StrEnum`
+or `IntEnum` member as its value: for another `Enum`, pass `.value`. Any other value in it, such as a `UUID`,
+raises `TaxomeshValidationError`. A `metadata` that is not a mapping raises `TypeError`.
 
 `delete` also deletes the links of the category: the links to its parents and children, and the
 category links of its items. The items and the child categories stay stored.
