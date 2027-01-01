@@ -2,7 +2,7 @@
 
 The database commits when the outermost block ends, and the service then forgets what it cached. So
 a row that another thread read during the block, as it was before the block, is not served after it.
-The cases run in ``_atomic_block.py``, in a process of its own, on a SQLite file.
+The cases run in ``_atomic_block.py``, in a process of its own, on a database of its own.
 """
 
 import pytest

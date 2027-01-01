@@ -1,6 +1,6 @@
 """Run a helper module of the Django tests in a process of its own, and return the JSON it prints.
 
-A helper configures Django itself, with SQLite files of its own, so the test's settings module is left
+A helper configures Django itself, with databases of its own, so the test's settings module is left
 out of its environment. A process of its own keeps those databases away from the settings that the
 other Django tests share, and lets a transaction commit for real, or a second writer wait.
 """

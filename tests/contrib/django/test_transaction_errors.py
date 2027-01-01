@@ -13,7 +13,7 @@ import pytest
 
 pytest.importorskip("django", reason="Django is not installed")
 
-from django.db import OperationalError, connection
+from django.db import DatabaseError, connection
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
 from taxomesh.exceptions import TaxomeshValidationError
@@ -64,5 +64,5 @@ def test_an_error_that_the_body_of_a_block_raises_keeps_its_type(raised: BaseExc
 
 @pytest.mark.django_db
 def test_a_database_error_of_the_callers_own_query_inside_a_block_keeps_its_type() -> None:
-    with pytest.raises(OperationalError), DjangoRepository().atomic(), connection.cursor() as cursor:
+    with pytest.raises(DatabaseError), DjangoRepository().atomic(), connection.cursor() as cursor:
         cursor.execute("SELECT * FROM a_table_that_is_not_there")

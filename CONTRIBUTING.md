@@ -152,8 +152,11 @@ Each term has one meaning in the project's text.
 ## Tests
 
 The suite lives in `tests/`, and its folders follow the package layout. `pytest` fails when the
-tests cover less than 80% of the package (`--cov-fail-under=80` in `pyproject.toml`). The measure
-leaves out the Django integration, which has its own tests under `tests/contrib/django/`.
+tests cover less than 80% of the package (`--cov-fail-under=80` in `pyproject.toml`).
+
+The suite runs on SQLite. CI also runs `tests/contrib/django/` on PostgreSQL, where writers wait for
+one row and not for the whole database. To do the same, set `TAXOMESH_TEST_DATABASE=postgresql` and
+the variables that `psql` reads, such as `PGHOST`, `PGUSER` and `PGPASSWORD`.
 
 `tests/docs/test_doc_examples.py` runs every `python` block of `README.md` and of the pages under
 `docs/`, so an example that stops working fails the suite. Tag a block that does not run

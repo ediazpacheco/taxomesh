@@ -4,7 +4,7 @@
 through that connection, not through ``default``. The external-id migration also takes rows that
 hold no external id: its column accepts NULL before their empty ids become NULL, and turns unique
 after. The migration that renames the model of a category link renames its permissions there too.
-Each case runs ``_two_databases.py`` in a process of its own, with two SQLite files, so the second
+Each case runs ``_two_databases.py`` in a process of its own, with two databases of its own, so the second
 database stays out of the other Django tests.
 """
 

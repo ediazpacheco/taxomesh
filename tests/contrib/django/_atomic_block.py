@@ -1,7 +1,7 @@
 """Run ``svc.atomic()`` blocks on a Django database that two threads share, and print what they leave as JSON.
 
-``python -m tests.contrib.django._atomic_block <directory>`` builds one SQLite database, a file in
-``<directory>``, and migrates it. It runs in a process of its own: the suite's test database is
+``python -m tests.contrib.django._atomic_block <directory>`` builds a database of its own and
+migrates it. It runs in a process of its own: the suite's test database can be
 SQLite in memory, which refuses a second writer at once instead of making it wait.
 
 - ``cached during the block``: thread A updates an item inside its block; thread B, which shares the
@@ -23,6 +23,7 @@ from django.db import connections
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
 from taxomesh.application.service import TaxomeshService
+from tests.contrib.django._database import own_databases
 from tests.service.test_atomic_block import KEYS, add_key
 
 # How long a thread waits for the other one.
@@ -32,13 +33,7 @@ WAIT: Final[float] = 10.0
 def _configure(directory: Path) -> None:
     settings.configure(
         INSTALLED_APPS=["django.contrib.contenttypes", "taxomesh.contrib.django"],
-        DATABASES={
-            "default": {
-                "ENGINE": "django.db.backends.sqlite3",
-                "NAME": str(directory / "taxomesh.sqlite3"),
-                "OPTIONS": {"transaction_mode": "IMMEDIATE"},
-            }
-        },
+        DATABASES=own_databases(directory, "default", sqlite_options={"transaction_mode": "IMMEDIATE"}),
         DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
         USE_TZ=True,
     )

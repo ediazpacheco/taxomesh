@@ -3,7 +3,7 @@
 Each worker builds its own service over its own ``DjangoRepository``. A build that finds no implicit
 root reads again inside one ``atomic()`` block, whose first statement takes the database's lock, and
 stores the root only if it is still absent. So the second build waits, then finds the root that the
-first one stored. The races run in ``_root_race.py``, in a process of its own, on SQLite files, on the
+first one stored. The races run in ``_root_race.py``, in a process of its own, on databases of its own, on the
 ``default`` alias and on another one.
 """
 

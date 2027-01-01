@@ -1,7 +1,7 @@
-"""Migrate one of two SQLite databases, and print what each holds as one JSON object.
+"""Migrate one of two databases, and print what each holds as one JSON object.
 
 ``python -m tests.contrib.django._two_databases <directory> <case>`` builds ``default`` and
-``other`` as two files in ``<directory>``, prepares both, migrates ``other`` alone and prints both.
+``other`` as databases of its own, prepares both, migrates ``other`` alone and prints both.
 It runs in a process of its own, so its second database never reaches the settings the other
 Django tests share. Rows are written and read through the migration state's historical models.
 """
@@ -21,6 +21,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.recorder import MigrationRecorder
 
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
+from tests.contrib.django._database import own_databases
 
 APP = "taxomesh_contrib_django"
 ALIASES = ("default", "other")
@@ -42,10 +43,7 @@ def _configure(directory: Path, *, with_auth: bool = False) -> None:
             *(["django.contrib.auth"] if with_auth else []),
             "taxomesh.contrib.django",
         ],
-        DATABASES={
-            alias: {"ENGINE": "django.db.backends.sqlite3", "NAME": str(directory / f"{alias}.sqlite3")}
-            for alias in ALIASES
-        },
+        DATABASES=own_databases(directory, *ALIASES),
         DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
         USE_TZ=True,
     )

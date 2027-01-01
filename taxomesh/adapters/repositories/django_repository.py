@@ -60,6 +60,10 @@ DJANGO_REPO_TYPE: Final[str] = "django"
 # holds that many rows, so a larger offset is past the end, and a larger limit is no limit.
 MAX_SQL_INTEGER: Final[int] = 2**63 - 1
 
+# The key of the PostgreSQL advisory lock that a block takes while no implicit root is stored: the
+# letters of "taxomesh" as one integer. An advisory lock has a number and no name.
+_NO_ROOT_LOCK: Final[int] = int.from_bytes(b"taxomesh")
+
 
 def django_import_error(exc: ImportError) -> TaxomeshRepositoryError:
     """Return the error for an ``ImportError`` that setting up Django raised: Django, or its settings module.
@@ -269,7 +273,9 @@ class DjangoRepository:
         first statement until this block ends. Then that block reads what this block stored. On
         SQLite, a block that waits longer than the connection's timeout, 5 seconds by default,
         raises. Migration ``0012`` stores the implicit root. The service also stores it when it is
-        built, if it is absent. So the row is stored.
+        built, if it is absent, as after ``manage.py flush``. While the row is absent, PostgreSQL has
+        no row to lock, so the block takes an advisory lock that the transaction holds instead. So
+        two services that start at the same moment store one implicit root.
 
         When a collection runs one member inside the block and the body raises, the whole
         transaction rolls back. The database commits no write of the block.
@@ -286,14 +292,17 @@ class DjangoRepository:
                 takes the lock or commits. An exception that the body raises, a database error of
                 the caller's own query included, leaves the block as it is.
         """
-        from django.db import DatabaseError, transaction  # noqa: PLC0415
+        from django.db import DatabaseError, connections, transaction  # noqa: PLC0415
 
         from taxomesh.contrib.django.models import _implicit_root  # noqa: PLC0415
 
         body_raised = False
         try:
             with transaction.atomic(using=self._using):
-                self._categories.filter(_implicit_root()).update(name=ROOT_CATEGORY_NAME)
+                locked = self._categories.filter(_implicit_root()).update(name=ROOT_CATEGORY_NAME)
+                if not locked and connections[self._using].vendor == "postgresql":
+                    with connections[self._using].cursor() as cursor:
+                        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_NO_ROOT_LOCK])
                 try:
                     yield
                 except BaseException:

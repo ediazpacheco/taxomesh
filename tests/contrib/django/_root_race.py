@@ -1,11 +1,11 @@
 """Build two services at the same moment on a Django database that holds no implicit root, and print the outcomes.
 
-``python -m tests.contrib.django._root_race <directory>`` builds two SQLite databases, ``default`` and
-``other``, as files in ``<directory>``, and migrates both. On each alias it deletes the implicit root
+``python -m tests.contrib.django._root_race <directory>`` builds two databases of its own, ``default`` and
+``other``, and migrates both. On each alias it deletes the implicit root
 that the migrations stored, runs the forced schedule of ``tests/service/_root_race.py`` with two
 ``DjangoRepository`` on that alias, and then the natural race ``ROUNDS`` times, each round on a store
 with no root. Each thread opens a connection of its own and closes it at its end. It runs in a
-process of its own: the suite's test database is SQLite in memory, which refuses a second writer at
+process of its own: the suite's test database can be SQLite in memory, which refuses a second writer at
 once instead of making it wait. It prints one JSON object, by alias.
 """
 
@@ -21,6 +21,7 @@ from django.core.management import call_command
 from django.db import connections
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
+from tests.contrib.django._database import own_databases
 from tests.service._root_race import race_naturally, start_together
 
 ALIASES: Final[tuple[str, ...]] = ("default", "other")
@@ -32,10 +33,7 @@ ROUNDS: Final[int] = 20
 def _configure(directory: Path) -> None:
     settings.configure(
         INSTALLED_APPS=["django.contrib.contenttypes", "taxomesh.contrib.django"],
-        DATABASES={
-            alias: {"ENGINE": "django.db.backends.sqlite3", "NAME": str(directory / f"{alias}.sqlite3")}
-            for alias in ALIASES
-        },
+        DATABASES=own_databases(directory, *ALIASES),
         DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
         USE_TZ=True,
     )

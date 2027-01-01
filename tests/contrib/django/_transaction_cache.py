@@ -1,7 +1,7 @@
 """Read through a shared service inside a transaction that is rolled back, and print what it serves as JSON.
 
-``python -m tests.contrib.django._transaction_cache <directory>`` builds one SQLite database, a file in
-``<directory>``, migrates it, and runs each case on a new service with the default cache lifetime.
+``python -m tests.contrib.django._transaction_cache <directory>`` builds a database of its own,
+migrates it, and runs each case on a new service with the default cache lifetime.
 It runs in a process of its own, so that a read outside the caller's transaction is a read outside
 any transaction, as in a view: each test of the suite runs inside a transaction of its own.
 
@@ -30,6 +30,7 @@ from django.db import connections, transaction
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
 from taxomesh.application.service import TaxomeshService
+from tests.contrib.django._database import own_databases
 from tests.service.conftest import CountingRepository
 
 # How long a thread waits for the other one.
@@ -43,7 +44,7 @@ class RolledBack(Exception):
 def _configure(directory: Path) -> None:
     settings.configure(
         INSTALLED_APPS=["django.contrib.contenttypes", "taxomesh.contrib.django"],
-        DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": str(directory / "taxomesh.sqlite3")}},
+        DATABASES=own_databases(directory, "default"),
         DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
         USE_TZ=True,
     )
