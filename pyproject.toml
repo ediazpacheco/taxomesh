@@ -95,12 +95,6 @@ markers = [
     "django_db: mark test as requiring Django database access (provided by pytest-django when installed)",
 ]
 
-[tool.coverage.run]
-omit = [
-    "taxomesh/contrib/django/*",
-    "taxomesh/adapters/repositories/django_repository.py",
-]
-
 [dependency-groups]
 dev = [
     "django-stubs>=6.0",
