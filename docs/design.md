@@ -72,8 +72,11 @@ backend gets no path argument and that `_config.py` writes no file path.
 - A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, a listing
   is `list_*`, and a count is `count_*`. No name means one thing on the port and another on the service.
 - `save_category` and `save_item` return the stored row.
-- `atomic()` groups writes that belong together. On Django they roll back together. A file backend
-  writes each one to disk on its own.
+- `atomic()` stores the writes of its block together, or none of them when the block raises. Django
+  runs the block as one transaction. A file backend writes its file once, when the outermost block
+  ends, and puts its memory back when a block raises. `svc.atomic()` is the same block for a caller.
+  `tests/adapters/repositories/test_repository_contract.py` and `tests/service/test_atomic_block.py`
+  assert it.
 - A block keeps out every other block of the same repository object. On Django, it keeps out every
   block on the database: its first statement locks the implicit root's row, or on SQLite the whole
   database.
@@ -347,9 +350,15 @@ collections it builds. A `@memoize` method reaches its owner's cache at call tim
   storage, never from the cache. So threads may share a service.
 - A read inside a transaction is not cached and not served from the cache, whether the caller or the
   repository opened the transaction. The read sees the transaction's writes before they commit, and
-  a rollback takes them back. The port's `in_transaction` says when a transaction is open on the
-  calling thread. Only Django has transactions, and with `ATOMIC_REQUESTS` every read of a view is
-  inside one. `tests/contrib/django/test_transaction_cache.py` asserts it.
+  a rollback takes them back. The port's `in_transaction` says when an `atomic()` block, or a
+  transaction of the database, is open on the calling thread. With Django's `ATOMIC_REQUESTS`, every
+  read of a view is inside one. `tests/contrib/django/test_transaction_cache.py` asserts it.
+- Each member that writes clears the cache when its own block ends. Inside a caller's
+  `svc.atomic()` block that is before the commit, and another thread can then cache a row as it was
+  before the block. So `svc.atomic()` clears the cache and both search corpora again when it ends,
+  whether it raises or not. Inside a Django transaction that the caller opened around the block, the
+  commit comes later still, and the service does not see it: such a row can be served for up to
+  `cache_ttl`. `tests/contrib/django/test_atomic_block.py` asserts the first case.
 - Code never builds a collection directly. A collection built another way would hold its own cache,
   and miss every entry that the service's collections primed.
 
@@ -499,6 +508,7 @@ modules. No test checks the imports of `contrib/api`.
 | An index that serves an ordered listing ends in its identifier | `tests/contrib/django/test_django_ordering_indexes.py` |
 | `strict` raises for a key that the answer leaves out | `tests/service/test_strict.py`, `tests/surface/test_api_law.py` |
 | Cascades on delete | `tests/service/test_delete_cascade.py` |
+| A block stores its writes together or not at all, and ends with no cached read | `tests/adapters/repositories/test_repository_contract.py`, `tests/adapters/repositories/test_file_blocks.py`, `tests/service/test_atomic_block.py`, `tests/contrib/django/test_atomic_block.py` |
 | A write's checks and writes are one step | `tests/service/test_concurrent_writes.py`, `tests/contrib/django/test_concurrent_writes.py` |
 | A request schema carries the arguments of its member | `tests/contrib/test_api_schema_service_parity.py` |
 

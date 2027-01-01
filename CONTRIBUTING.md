@@ -144,8 +144,9 @@ Each term has one meaning in the project's text.
 | `UNSET` | The default of each `update` field. It keeps the stored value. | `UNSET` is not `None`: `external_id=None` clears the external id. |
 | default | The value that a parameter takes when the call omits it, as the signature shows. | |
 | omitted argument | An argument that a call does not give, so that it takes its default. An HTTP update request keeps the stored value of an omitted field. | "Omit", "omitted". |
-| atomic file replacement | How a file repository writes: the whole store goes to a temporary file, and `os.replace` puts it over the old file. The file is never partly written. | "Writes atomically". Not "transaction": it does not group writes. |
-| transaction | Writes that succeed together or roll back together. Only `DjangoRepository` has them: its `atomic()` block is one database transaction. The `atomic()` of a file repository holds its lock and rolls nothing back. | Only for Django. |
+| atomic file replacement | How a file repository writes: the whole store goes to a temporary file, and `os.replace` puts it over the old file. The file is never partly written. | "Writes atomically". Not "transaction". |
+| block | The body of `with svc.atomic():`, or of the port's `with repository.atomic():`. Its writes are stored together, or none of them when it raises, on every backend. Each member that writes runs in one. | "A block", "the outermost block". |
+| transaction | A transaction of a database. The `atomic()` block of `DjangoRepository` is one, and a block inside it is a savepoint. A file repository has none: its block writes the file once, and puts memory back when it raises. | Only for a database, and for the port's `in_transaction`. |
 | conditional update | An `update` given `expected_version`. The repository compares the stored version and writes `version + 1` in one step. When the stored version is different, the update raises `TaxomeshVersionConflictError` and stores nothing. When the row is no longer stored, it raises the not-found error of its kind. This is optimistic concurrency. | "Conditional update". |
 
 ## Tests

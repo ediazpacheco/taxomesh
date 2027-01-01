@@ -1,10 +1,11 @@
 """A failed write to a file store raises ``TaxomeshRepositoryError`` and leaves no trace.
 
 A file store changes memory, then writes the whole store to a temporary file and renames it into
-place. When any step of that write fails, the file still holds the last good state, so the store
-puts back the copy of memory it took before the write: memory and file agree again, even when the
-clean-up fails too, and the next write cannot carry the failed change to disk. The error is
-``TaxomeshRepositoryError``, whichever public write met it.
+place, once for each member of a collection. When any step of that write fails, the file still
+holds the last good state, so the store puts back the copy of memory it took before the member
+started: memory and file agree again, even when the clean-up fails too, and the next write cannot
+carry the failed change to disk. The error is ``TaxomeshRepositoryError``, whichever public write
+met it.
 """
 
 import errno
@@ -99,17 +100,12 @@ WRITES: Final[dict[str, Callable[[World], object]]] = {
     "tags.delete": lambda w: w.svc.tags.delete(w.spare),
 }
 
-# The writes that make more than one file write: a failure after the first leaves that one on disk.
-MULTI_WRITES: Final[tuple[str, ...]] = (
-    "categories.add_parent",
-    "categories.remove_parent",
-    "categories.move",
-    "items.move",
-)
-
-# The writes that run inside ``atomic()``: a failure after their first file write leaves that one on disk.
-ATOMIC_WRITES: Final[dict[str, Callable[[World], object]]] = {
-    **{write: WRITES[write] for write in MULTI_WRITES},
+# The writes that call more than one write of the port, which reach the file together.
+SEVERAL_WRITES: Final[dict[str, Callable[[World], object]]] = {
+    "categories.add_parent": WRITES["categories.add_parent"],
+    "categories.remove_parent": WRITES["categories.remove_parent"],
+    "categories.move": WRITES["categories.move"],
+    "items.move": WRITES["items.move"],
     "categories.create": WRITES["categories.create"],
     "categories.delete, with children": lambda w: w.svc.categories.delete(w.p),
 }
@@ -178,19 +174,9 @@ def _unreachable(directory: Path) -> Iterator[None]:
         directory.chmod(mode)
 
 
-def _failing_replace(failing_call: int) -> Callable[[str | os.PathLike[str], str | os.PathLike[str]], None]:
-    """An ``os.replace`` that fails on its ``failing_call``-th call and renames on the others."""
-    real_replace = os.replace
-    calls = 0
-
-    def replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
-        nonlocal calls
-        calls += 1
-        if calls == failing_call:
-            raise OSError(errno.ENOSPC, "No space left on device")
-        real_replace(src, dst)
-
-    return replace
+def _failing_replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+    """An ``os.replace`` that fails as a full disk does."""
+    raise OSError(errno.ENOSPC, "No space left on device")
 
 
 def _replace_failing_after(
@@ -271,24 +257,21 @@ class TestAWriteThatCannotReachTheDisk:
 
 
 class TestAFailedRename:
-    """A rename that fails partway through an operation leaves memory equal to the file."""
+    """A rename that fails leaves memory and the file as they were before the operation."""
 
-    @pytest.mark.parametrize("failing_call", [1, 2])
-    @pytest.mark.parametrize("write", MULTI_WRITES)
-    def test_memory_equals_the_file(
-        self, kind: FileKind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write: str, failing_call: int
+    @pytest.mark.parametrize("write", sorted(SEVERAL_WRITES))
+    def test_memory_and_the_file_are_as_before(
+        self, kind: FileKind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write: str
     ) -> None:
         world = _world(kind, tmp_path)
         before = _snapshot(world.repo)
 
         with monkeypatch.context() as patch:
-            patch.setattr(REPLACE, _failing_replace(failing_call))
+            patch.setattr(REPLACE, _failing_replace)
             with pytest.raises(TaxomeshRepositoryError, match="No space left on device"):
-                WRITES[write](world)
+                SEVERAL_WRITES[write](world)
 
-        assert _snapshot(world.repo) == _snapshot(_open(kind, world.path))
-        if failing_call == 1:
-            assert _snapshot(world.repo) == before
+        assert _snapshot(world.repo) == _snapshot(_open(kind, world.path)) == before
 
     def test_a_category_moved_off_the_top_level_stays_listed(
         self, kind: FileKind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -296,7 +279,7 @@ class TestAFailedRename:
         world = _world(kind, tmp_path)
 
         with monkeypatch.context() as patch:
-            patch.setattr(REPLACE, _failing_replace(1))
+            patch.setattr(REPLACE, _failing_replace)
             with pytest.raises(TaxomeshRepositoryError):
                 world.svc.categories.move(world.q, from_parent=None, to_parent=world.p)
 
@@ -369,9 +352,9 @@ class TestAFailedCleanUp:
 
 
 class TestAFailedOperationAndTheCache:
-    """An operation whose later file write fails leaves its service reading what storage kept."""
+    """An operation whose file write fails leaves its service reading what storage kept."""
 
-    @pytest.mark.parametrize("write", sorted(ATOMIC_WRITES))
+    @pytest.mark.parametrize("write", sorted(SEVERAL_WRITES))
     def test_the_service_reads_what_storage_kept(
         self, kind: FileKind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write: str
     ) -> None:
@@ -379,8 +362,8 @@ class TestAFailedOperationAndTheCache:
         _seen(world.svc, world)
 
         with monkeypatch.context() as patch:
-            patch.setattr(REPLACE, _failing_replace(2))
+            patch.setattr(REPLACE, _failing_replace)
             with pytest.raises(TaxomeshRepositoryError):
-                ATOMIC_WRITES[write](world)
+                SEVERAL_WRITES[write](world)
 
         assert _seen(world.svc, world) == _seen(TaxomeshService(_open(kind, world.path), cache_ttl=0), world)

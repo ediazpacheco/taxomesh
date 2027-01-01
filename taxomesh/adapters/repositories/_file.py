@@ -1,4 +1,4 @@
-"""The file repository: the whole store in one file, read once and written whole on every write.
+"""The file repository: the whole store in one file, read once and written whole when a block of writes ends.
 
 ``JsonRepository`` and ``YamlRepository`` are this one store with two formats. Each says only how
 its file's text becomes data and back. :class:`FileRepositoryBase` holds the rest of the port.
@@ -81,33 +81,18 @@ def _reading[S: FileRepositoryBase, **P, R](method: Callable[Concatenate[S, P], 
 
 
 def _writing[S: FileRepositoryBase, **P, R](method: Callable[Concatenate[S, P], R]) -> Callable[Concatenate[S, P], R]:
-    """Run a write whole while holding the store's lock, so its checks and its write are one step.
+    """Run a write as an ``atomic()`` block of its own, so its checks and its change are one step.
 
-    The repository refuses the write before it starts when another writer changed the file.
-
-    When the write fails before its new file is in place, memory gets back a copy of what it held
-    before. That copy is what the file still holds, so a later write does not write the failed change
-    to disk.
-
-    Once the new file is in place, memory keeps the write and the repository records the file's stamp.
-    The file then holds the write, so an interrupt that arrives before the method returns loses
-    nothing.
+    A write called outside a block therefore writes the file when it returns. A write called inside
+    a block changes memory, and the outermost block writes the file.
     """
 
     @functools.wraps(method)
-    def locked(self: S, /, *args: P.args, **kwargs: P.kwargs) -> R:
-        with self._lock:
-            self._require_unchanged()
-            before, stamp = self._contents(), self._stamp
-            self._pending_stamp = None
-            try:
-                return method(self, *args, **kwargs)
-            except BaseException:
-                if self._stamp == stamp:
-                    self._settle(before)
-                raise
+    def block(self: S, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        with self.atomic():
+            return method(self, *args, **kwargs)
 
-    return locked
+    return block
 
 
 # The key of each kind of link: the fields that name one link of the kind.
@@ -147,8 +132,8 @@ def _upsert_all[L](links: list[L], new: Collection[L], key: Callable[[L], object
 def _discard[L](links: list[L], key: Callable[[L], object], wanted: object) -> bool:
     """Remove each link whose key is ``wanted``, and return whether one was there.
 
-    The list changes in place. A write takes a copy of memory before it starts, and that copy holds
-    other lists. So a failed write still puts back the links (see ``_writing``).
+    The list changes in place. A block takes a copy of memory before it starts, and that copy holds
+    other lists. So a block that fails still puts back the links (see ``atomic``).
     """
     kept = [link for link in links if key(link) != wanted]
     removed = len(kept) < len(links)
@@ -195,17 +180,17 @@ class FileRepositoryBase(ABC):
     """The repository port over one file that holds the whole store.
 
     The repository reads the file once, when it is built. Every read answers from memory. Every
-    write changes memory and then writes the whole store back to the file. A subclass names the
-    format: :meth:`_parse` turns the file's text into a document, and :meth:`_render` turns a
-    document into text.
+    write changes memory, and the ``atomic()`` block that it runs in writes the whole store back to
+    the file. A subclass names the format: :meth:`_parse` turns the file's text into a document, and
+    :meth:`_render` turns a document into text.
 
     Threads may share one repository. Each member runs whole, holding the repository's lock, before
     another thread's member starts.
 
     A file has one writer. A repository records the file it read, and refuses to write once
-    another writer has changed it. A new repository reads the change. The check runs before each
-    write. So when two repositories write at the same moment, in one process or in two, one write can
-    still be lost.
+    another writer has changed it. A new repository reads the change. The check runs when a block
+    starts and before it writes. So when two repositories write at the same moment, in one process
+    or in two, one write can still be lost.
 
     Args:
         path: The path of the storage file. The repository creates the parent directories that do
@@ -228,6 +213,8 @@ class FileRepositoryBase(ABC):
         """
         self._path = Path(path)
         self._lock = threading.RLock()
+        # The thread whose ``atomic()`` block is open, or ``None``.
+        self._block_thread: int | None = None
         self._stamp: FileStamp | None = None
         # The stamp of the file a write is putting in place, from just before its rename.
         self._pending_stamp: FileStamp | None = None
@@ -287,20 +274,51 @@ class FileRepositoryBase(ABC):
 
     @contextmanager
     def atomic(self) -> Iterator[None]:
-        """Hold the repository's lock for the block, so no other thread reads or writes while it runs.
+        """Run the block alone, and store its writes together when it ends, or not at all.
 
-        A file has no transactions. Each write writes the whole store to disk on its own, so the
-        block rolls **nothing** back. When an operation that writes more than once fails, the
-        writes made before the failure stay on disk. Use ``DjangoRepository`` where the writes of
-        one operation must roll back together.
+        The block holds the repository's lock, so no other thread reads or writes while it runs. A
+        write inside the block changes memory alone. When the outermost block ends, it writes the
+        whole store to the file once, or not at all when the block changed nothing.
+
+        When the block raises, memory gets back a copy of what it held before the block. A block
+        inside another one puts back only its own changes, and the outer block goes on. When the
+        write to the file fails, the outermost block puts memory back and raises, so memory and file
+        are as they were before it.
+
+        Once the new file is in place, memory keeps the block and the repository records the file's
+        stamp. The file then holds the block, so an interrupt that arrives before the block returns
+        loses nothing.
+
+        A process that stops inside a block loses the block: the file holds what it held before.
+
+        Raises:
+            TaxomeshRepositoryError: If another writer changed the file since this repository read
+                it, when the outermost block starts or when it is about to write. Also if the file
+                cannot be written.
         """
         with self._lock:
-            yield
+            outer = self._block_thread
+            if outer is None:
+                self._require_unchanged()
+            before, stamp = self._contents(), self._stamp
+            try:
+                if outer is None:
+                    self._block_thread, self._pending_stamp = threading.get_ident(), None
+                yield
+                if outer is None and self._contents() != before:
+                    self._require_unchanged()
+                    self._flush()
+            except BaseException:
+                if self._stamp == stamp:
+                    self._settle(before)
+                raise
+            finally:
+                self._block_thread = outer
 
     @property
     def in_transaction(self) -> bool:
-        """``False``: a file has no transactions, so no read sees a write that a rollback could undo."""
-        return False
+        """Whether an ``atomic()`` block of this repository is open on the calling thread."""
+        return self._block_thread == threading.get_ident()
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -308,6 +326,9 @@ class FileRepositoryBase(ABC):
 
     def _load(self) -> None:
         """Read what the file holds into memory, and record the file's stamp.
+
+        The method drops each link that names a row that is not stored, and links each category
+        that holds no parent link to the implicit root.
 
         Raises:
             TaxomeshRepositoryError: If the file cannot be read or parsed.
@@ -340,6 +361,10 @@ class FileRepositoryBase(ABC):
             raise TaxomeshRepositoryError(f"Could not load repository from {self._path}: {exc}") from exc
         self._stamp = stamp
         self._put(contents)
+        self._drop_dangling_links()
+        self._category_parent_links, self._item_category_links = normalise_root_links(
+            self._categories, self._category_parent_links, self._item_category_links
+        )
 
     def _contents(self) -> _Contents:
         """Return a copy of what memory holds, which no later write changes.
@@ -358,21 +383,12 @@ class FileRepositoryBase(ABC):
         )
 
     def _put(self, contents: _Contents) -> None:
-        """Make memory hold ``contents`` as a load of a file that holds them does.
-
-        The method drops each link that names a row that is not stored, and normalizes the top
-        level. So contents taken between two writes of one operation read as a new repository would
-        read them.
-        """
+        """Make memory hold ``contents``."""
         self._categories, self._items, self._tags = contents.categories, contents.items, contents.tags
         self._item_tag_links = contents.item_tag_links
         self._category_parent_links = contents.category_parent_links
         self._item_category_links = contents.item_category_links
         self._item_relation_links = contents.item_relation_links
-        self._drop_dangling_links()
-        self._category_parent_links, self._item_category_links = normalise_root_links(
-            self._categories, self._category_parent_links, self._item_category_links
-        )
 
     def _stat(self) -> os.stat_result | None:
         """Return the status of the store file, or ``None`` when there is no file.
@@ -389,15 +405,15 @@ class FileRepositoryBase(ABC):
             raise TaxomeshRepositoryError(f"Could not read {self._path}: {exc}") from exc
 
     def _settle(self, before: _Contents) -> None:
-        """After a write that failed with no new stamp recorded, make memory hold what the file holds.
+        """Put memory back after a block that failed with no new stamp recorded, unless the file holds the block.
 
-        The file holds the write when its stamp is the pending one. In that case the rename was done,
-        and the repository had not yet recorded the stamp. Memory then keeps the write, and the
+        The file holds the block when its stamp is the pending one. In that case the rename was done,
+        and the repository had not yet recorded the stamp. Memory then keeps the block, and the
         repository records the stamp. Otherwise memory gets back ``before``. A status that cannot be
-        read counts as the old file, so the caller gets the write's own error.
+        read counts as the old file, so the caller gets the block's own error.
 
         Args:
-            before: What memory held before the write.
+            before: What memory held before the block.
         """
         try:
             status = self._stat()
@@ -470,7 +486,7 @@ class FileRepositoryBase(ABC):
         ``os.replace`` puts the temporary file over the storage file, which is an atomic rename on
         POSIX. When a step fails, the storage file still holds what it held before, and the method
         removes the temporary file when it can. The new file has the mode of the file that it
-        replaces. After a failure, the write that called this puts memory back (see ``_writing``).
+        replaces. After a failure, the block that called this puts memory back (see ``atomic``).
 
         Raises:
             TaxomeshRepositoryError: If the store cannot be written.
@@ -542,7 +558,6 @@ class FileRepositoryBase(ABC):
             self._category_parent_links, self._item_category_links = normalise_root_links(
                 self._categories, self._category_parent_links, self._item_category_links
             )
-        self._flush()
         return stored
 
     @_reading
@@ -595,7 +610,6 @@ class FileRepositoryBase(ABC):
             return False
         del self._categories[category_id]
         self._drop_dangling_links()
-        self._flush()
         return True
 
     # ------------------------------------------------------------------
@@ -635,7 +649,6 @@ class FileRepositoryBase(ABC):
         )
         check_external_id_unique(item.item_id, item.external_id, self._items, "item")
         self._items[item.item_id] = stored
-        self._flush()
         return stored
 
     @_reading
@@ -688,7 +701,6 @@ class FileRepositoryBase(ABC):
             return False
         del self._items[item_id]
         self._drop_dangling_links()
-        self._flush()
         return True
 
     # ------------------------------------------------------------------
@@ -707,7 +719,6 @@ class FileRepositoryBase(ABC):
                 it, or the file cannot be written. The repository writes nothing.
         """
         self._tags[tag.tag_id] = tag
-        self._flush()
 
     @_reading
     def find_tag_by_id(self, tag_id: UUID) -> Tag | None:
@@ -763,7 +774,6 @@ class FileRepositoryBase(ABC):
             return False
         del self._tags[tag_id]
         self._drop_dangling_links()
-        self._flush()
         return True
 
     # ------------------------------------------------------------------
@@ -784,7 +794,6 @@ class FileRepositoryBase(ABC):
         already_linked = any(_tag_link_key(lnk) == _tag_link_key(link) for lnk in self._item_tag_links)
         if not already_linked:
             self._item_tag_links.append(link)
-            self._flush()
 
     @_writing
     def delete_item_tag_link(self, item_id: UUID, tag_id: UUID) -> bool:
@@ -801,10 +810,7 @@ class FileRepositoryBase(ABC):
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        if not _discard(self._item_tag_links, _tag_link_key, (item_id, tag_id)):
-            return False
-        self._flush()
-        return True
+        return _discard(self._item_tag_links, _tag_link_key, (item_id, tag_id))
 
     @_reading
     def list_item_tag_links(
@@ -853,11 +859,10 @@ class FileRepositoryBase(ABC):
                 it, or the file cannot be written. The repository writes nothing.
         """
         _upsert(self._category_parent_links, link, _parent_link_key)
-        self._flush()
 
     @_writing
     def save_category_parent_links(self, links: Collection[CategoryParentLink]) -> None:
-        """Store each parent link as ``save_category_parent_link`` does, and write the file once.
+        """Store each parent link as ``save_category_parent_link`` does, in one walk of the stored links.
 
         Args:
             links: The parent links to store. When it is empty, the repository writes nothing. Of two with
@@ -867,9 +872,7 @@ class FileRepositoryBase(ABC):
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        if links:
-            _upsert_all(self._category_parent_links, links, _parent_link_key)
-            self._flush()
+        _upsert_all(self._category_parent_links, links, _parent_link_key)
 
     @_reading
     def list_category_parent_links(
@@ -923,11 +926,10 @@ class FileRepositoryBase(ABC):
                 it, or the file cannot be written. The repository writes nothing.
         """
         _upsert(self._item_category_links, link, _item_category_link_key)
-        self._flush()
 
     @_writing
     def save_item_category_links(self, links: Collection[ItemCategoryLink]) -> None:
-        """Store each category link as ``save_item_category_link`` does, and write the file once.
+        """Store each category link as ``save_item_category_link`` does, in one walk of the stored links.
 
         Args:
             links: The category links to store. When it is empty, the repository writes nothing. Of two with
@@ -937,9 +939,7 @@ class FileRepositoryBase(ABC):
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        if links:
-            _upsert_all(self._item_category_links, links, _item_category_link_key)
-            self._flush()
+        _upsert_all(self._item_category_links, links, _item_category_link_key)
 
     @_reading
     def list_item_category_links(
@@ -986,10 +986,7 @@ class FileRepositoryBase(ABC):
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        if not _discard(self._category_parent_links, _parent_link_key, (category_id, parent_category_id)):
-            return False
-        self._flush()
-        return True
+        return _discard(self._category_parent_links, _parent_link_key, (category_id, parent_category_id))
 
     @_writing
     def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
@@ -1006,10 +1003,7 @@ class FileRepositoryBase(ABC):
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        if not _discard(self._item_category_links, _item_category_link_key, (item_id, category_id)):
-            return False
-        self._flush()
-        return True
+        return _discard(self._item_category_links, _item_category_link_key, (item_id, category_id))
 
     # ------------------------------------------------------------------
     # Item relation links
@@ -1031,7 +1025,6 @@ class FileRepositoryBase(ABC):
                 it, or the file cannot be written. The repository writes nothing.
         """
         _upsert(self._item_relation_links, link, _relation_key)
-        self._flush()
 
     @_reading
     def list_item_relation_links(
@@ -1105,10 +1098,7 @@ class FileRepositoryBase(ABC):
             TaxomeshRepositoryError: If another writer changed the file since this repository read
                 it, or the file cannot be written. The repository writes nothing.
         """
-        if not _discard(self._item_relation_links, _relation_key, (source_item_id, target_item_id, relation_type)):
-            return False
-        self._flush()
-        return True
+        return _discard(self._item_relation_links, _relation_key, (source_item_id, target_item_id, relation_type))
 
     # ------------------------------------------------------------------
     # External-ID lookup

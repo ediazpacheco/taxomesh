@@ -168,18 +168,9 @@ def test_a_batch_that_fails_on_django_leaves_the_old_order(write: str) -> None:
     assert (scene.repository.list_item_category_links(), scene.repository.list_category_parent_links()) == links
 
 
-# The file writes of each member: one for the links, and one for each link that a move deletes.
-FILE_WRITES = {
-    "items.reorder": 1,
-    "items.move": 2,
-    "categories.reorder": 1,
-    "categories.move": 2,
-}
-
-
 @pytest.mark.parametrize("backend", [JsonRepository, YamlRepository])
 @pytest.mark.parametrize("write", WRITES)
-def test_a_file_backend_writes_its_file_once_for_the_links(
+def test_a_file_backend_writes_its_file_once(
     write: str,
     backend: type[JsonRepository] | type[YamlRepository],
     tmp_path: Path,
@@ -196,7 +187,7 @@ def test_a_file_backend_writes_its_file_once_for_the_links(
     monkeypatch.setattr("taxomesh.adapters.repositories._file.os.replace", counted)
     WRITES[write][0](scene)
 
-    assert len(writes) == FILE_WRITES[write]
+    assert len(writes) == 1
     reopened = backend(tmp_path / "store")
     assert reopened.list_item_category_links() == scene.repository.list_item_category_links()
     assert reopened.list_category_parent_links() == scene.repository.list_category_parent_links()

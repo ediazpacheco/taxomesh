@@ -1,9 +1,10 @@
 """Shared pytest fixtures for the service test suite."""
 
-import contextlib
+import copy
+import threading
 from collections import Counter
-from collections.abc import Collection, Mapping, Sized
-from contextlib import AbstractContextManager
+from collections.abc import Collection, Iterator, Mapping, Sized
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Literal, get_protocol_members
@@ -51,17 +52,32 @@ class InMemoryRepository:
         self._category_parent_links: list[CategoryParentLink] = []
         self._item_category_links: list[ItemCategoryLink] = []
         self._item_relation_links: list[ItemRelationLink] = []
+        self._lock = threading.RLock()
+        self._block_thread: int | None = None
 
     # --- Atomicity boundary ---
 
-    def atomic(self) -> AbstractContextManager[None]:
-        """Return a best-effort no-op boundary (in-memory has no transaction)."""
-        return contextlib.nullcontext()
+    @contextmanager
+    def atomic(self) -> Iterator[None]:
+        """Keep every other block out, and put back what the store held before the block when it raises.
+
+        A read outside a block does not wait, so another thread reads the writes of an open block.
+        """
+        with self._lock:
+            before = {name: copy.copy(held) for name, held in vars(self).items() if isinstance(held, (dict, list))}
+            outer, self._block_thread = self._block_thread, threading.get_ident()
+            try:
+                yield
+            except BaseException:
+                vars(self).update(before)
+                raise
+            finally:
+                self._block_thread = outer
 
     @property
     def in_transaction(self) -> bool:
-        """``False``: memory has no transaction."""
-        return False
+        """Whether a block is open on the calling thread."""
+        return self._block_thread == threading.get_ident()
 
     # --- Category ---
 

@@ -343,10 +343,10 @@ external id are at most 256 characters, as the table above shows, and a descript
 - Each field defaults to `UNSET`, which keeps the stored value. `external_id=None` clears the
   external id. `None` for any other field is the wrong type and raises `TypeError`.
 - It reads the stored row, not a cached copy. So it keeps a change made through another service on
-  the same repository, or on Django. On a file, a change made through another repository makes the
-  update raise `TaxomeshRepositoryError` ([File backends](repositories.md#file-backends)).
-- It replaces `metadata`, and does not merge it.
-- Every check runs before the save, so a refused update stores nothing.
+  the same repository, or on Django.
+- It replaces `metadata`, and does not merge it. To change some keys, read the row and update it
+  inside `with svc.atomic():`, as the last lines below do. A read in the block comes from storage, and
+  no other block runs until it ends. Its writes are stored together or not at all, on every backend.
 - `expected_version` makes the update conditional. Pass the `version` of the row you read. If a
   write stored a newer row since, the update raises `TaxomeshVersionConflictError` and stores
   nothing. The repository compares and writes in one step. So of two writers that hold the same
@@ -359,9 +359,8 @@ numbers, booleans and `None`. A tuple is stored as a list, and a `StrEnum` or `I
 value. For another `Enum`, pass `.value`. Any other value inside it, such as a `datetime` or a
 `UUID`, raises `TaxomeshValidationError`. A `metadata` that is not a mapping raises `TypeError`.
 
-`delete` also deletes the links of the category, in the same write, on every backend. These are the
-links to its parents and children, and the category links of its items. The items and the child
-categories stay stored.
+`delete` also deletes the links of the category: the links to its parents and children, and the
+category links of its items. The items and the child categories stay stored.
 
 ```python
 from taxomesh import TaxomeshValidationError, TaxomeshVersionConflictError
@@ -388,6 +387,9 @@ doomed = svc.categories.create(name="Doomed")
 svc.items.add_to_category(kob, doomed)
 del svc.categories[doomed]  # svc.categories.delete(doomed) is the same
 assert [c.name for c in svc.categories.list(item=kob)] == ["Jazz"]  # the category link went too
+with svc.atomic():
+    item = svc.items[kob]
+    svc.items.update(item, metadata={**item.metadata, "color": "red"})
 ```
 
 ### Reading
@@ -428,8 +430,7 @@ for wrong, error in ((dict(parent=missing), TaxomeshCategoryNotFoundError), (dic
 - `move` removes the link to `from_parent`, if there is one, and adds `to_parent`, before the sibling
   `before` or last. A `before` that is not stored raises its not-found error. `move` raises
   `TaxomeshValidationError` for a `before` that is not a sibling there, the category itself included,
-  and for `to_parent=None` while the category keeps another parent. Every check runs before the
-  first write, so a refused move changes nothing.
+  and for `to_parent=None` while the category keeps another parent.
 - `reorder` gives the categories passed positions 0, 1, 2… in that order. Pass every child: one left
   out keeps its position, which another may then share. A category that is not a child of that
   parent raises `TaxomeshValidationError`, and so does a category that the list names twice.
@@ -754,9 +755,8 @@ by category with `recursive=True`, and the rows of an item page given `external_
 of a recursive page, so that the page is no older than its identifiers.
 
 A write through a service clears the cache of that service, and of no other. A write reads what it
-changes from storage, never from the cache. Inside a transaction, which only Django has, a read is
-neither cached nor served from the cache. The [design notes](design.md#the-per-service-cache) say
-why the cache works this way.
+changes from storage, never from the cache, and so does a read inside `svc.atomic()` or a Django
+transaction. The [design notes](design.md#the-per-service-cache) say why the cache works this way.
 
 ```python
 uncached = TaxomeshService(svc.repository, cache_ttl=0)

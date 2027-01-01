@@ -1,3 +1,4 @@
+TaxomeshService.atomic(self) -> contextlib.AbstractContextManager[None]
 TaxomeshService.info: property -> taxomesh.domain.info.TaxomeshInfo
 TaxomeshService.load_graph(self, *, root: CategoryRef | None = None, enabled: bool | None = True, include_items: builtins.bool = True) -> taxomesh.domain.graph.TaxomeshGraph
 TaxomeshService.repository: property -> taxomesh.ports.repository.TaxomeshRepositoryBase

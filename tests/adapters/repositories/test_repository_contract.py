@@ -49,6 +49,10 @@ def repo(request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshRepositoryBa
     return repository
 
 
+class _Failed(Exception):
+    """Raised inside a block to make it fail."""
+
+
 def _uuid(n: int) -> UUID:
     """A fixed identifier whose string form sorts in the numeric order of ``n``."""
     return UUID(int=n)
@@ -940,13 +944,11 @@ def test_no_repository_has_a_member_under_a_name_that_it_lost(repo: TaxomeshRepo
 
 
 class TestAtomic:
-    """``atomic()`` is a context manager yielding ``None``, and a write inside it persists.
+    """``atomic()`` is a context manager yielding ``None``, whose writes are stored together or not at all.
 
-    Whether a failure inside it rolls back differs by backend: ``test_atomic_operations.py``
-    asserts each. A block keeps out every other block of its store, which takes two threads to
-    show: ``test_file_threads.py`` and ``tests/service/test_concurrent_writes.py`` assert it for the
-    file stores, and ``tests/contrib/django/test_concurrent_writes.py`` for Django, on a SQLite file.
-    The in-memory test double is used by one thread at a time, so its block does nothing.
+    A block keeps out every other block of its store, which takes two threads to show:
+    ``test_file_threads.py`` and ``tests/service/test_concurrent_writes.py`` assert it for the file
+    stores, and ``tests/contrib/django/test_concurrent_writes.py`` for Django, on a SQLite file.
     """
 
     def test_it_is_a_context_manager(self, repo: TaxomeshRepositoryBase) -> None:
@@ -961,24 +963,43 @@ class TestAtomic:
             stored = repo.save_category(_category(1))
         assert repo.find_category_by_id(_uuid(1)) == stored
 
+    def test_a_block_that_raises_stores_none_of_its_writes(self, repo: TaxomeshRepositoryBase) -> None:
+        kept = repo.save_category(_category(1))
+
+        with pytest.raises(_Failed), repo.atomic():
+            repo.save_category(_category(2))
+            repo.delete_category(_uuid(1))
+            raise _Failed
+
+        assert repo.list_categories(enabled=None) == [kept]
+
+    def test_a_block_inside_another_takes_back_only_its_own_writes(self, repo: TaxomeshRepositoryBase) -> None:
+        with repo.atomic():
+            outer = repo.save_category(_category(1))
+            with pytest.raises(_Failed), repo.atomic():
+                repo.save_category(_category(2))
+                raise _Failed
+            inside = repo.list_categories(enabled=None)
+
+        assert inside == repo.list_categories(enabled=None) == [outer]
+
 
 class TestInTransaction:
-    """``in_transaction`` says whether a read may see a write that a rollback takes back.
+    """``in_transaction`` says whether a block is open on the calling thread.
 
-    Only Django has transactions: it answers ``True`` inside a block, and every other backend answers
-    ``False`` there too. The Django parameter is a transactional test, so outside a block no
-    transaction is open. A caller's own transaction is asserted beside Django's tests, in
+    The Django parameter is a transactional test, so outside a block no transaction is open. A
+    caller's own transaction is asserted beside Django's tests, in
     ``tests/contrib/django/test_transaction_cache.py``.
     """
 
     def test_no_transaction_is_open_outside_a_block(self, repo: TaxomeshRepositoryBase) -> None:
         assert repo.in_transaction is False
 
-    def test_inside_a_block_only_a_backend_with_transactions_is_in_one(self, repo: TaxomeshRepositoryBase) -> None:
+    def test_a_transaction_is_open_inside_a_block(self, repo: TaxomeshRepositoryBase) -> None:
         with repo.atomic():
             inside = repo.in_transaction
 
-        assert inside is (type(repo).__name__ == "DjangoRepository")
+        assert inside is True
         assert repo.in_transaction is False
 
 

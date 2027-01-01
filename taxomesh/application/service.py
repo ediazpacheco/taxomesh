@@ -7,7 +7,8 @@ do not belong to one kind of entity. The service owns the repository and the sta
 collections share, and it holds no storage logic.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -165,6 +166,46 @@ class TaxomeshService:
     def repository(self) -> TaxomeshRepositoryBase:
         """Return the repository that this service reads and writes."""
         return self._repo
+
+    def atomic(self) -> AbstractContextManager[None]:
+        """Store the writes of a ``with svc.atomic():`` block together, or none of them.
+
+        When the block raises, storage holds what it held before the block. A block inside
+        another one takes back only its own writes, and the outer block goes on. The block keeps
+        out every other block of the repository, so no other write comes between a read in the
+        block and the write that builds on it. A read through the service inside the block comes
+        from storage, never from the cache, so it sees the writes of the block.
+
+        When the block ends or raises, the service forgets its cached reads and both search
+        corpora. So it serves no row that another thread read while the block was open. Inside a
+        Django transaction that the caller opened around the block, the database commits later,
+        when that transaction ends. A row that another thread reads before then is the row as it
+        was, and the service can serve it for up to ``cache_ttl``.
+
+        Example::
+
+            with svc.atomic():
+                item = svc.items[item]
+                svc.items.update(item, metadata={**item.metadata, "color": "red"})
+
+        Returns:
+            A context manager for ``with svc.atomic():``, which yields ``None``.
+
+        Raises:
+            TaxomeshRepositoryError: If storage fails when the block starts or when it stores its
+                writes.
+        """
+        return self._block()
+
+    @contextmanager
+    def _block(self) -> Iterator[None]:
+        try:
+            with self._repo.atomic():
+                yield
+        finally:
+            self._cache.clear()
+            self._item_corpus.invalidate()
+            self._category_corpus.invalidate()
 
     @property
     def info(self) -> TaxomeshInfo:

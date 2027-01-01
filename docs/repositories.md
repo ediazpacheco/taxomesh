@@ -27,17 +27,17 @@ svc = TaxomeshService(repository=JsonRepository("data/taxomesh.json"))  # a str 
 ## File backends
 
 - A YAML or JSON repository reads its file once, when it is built, and writes it whole and atomically.
-- So a file has one writer. When another writer changed the file, the repository refuses to write,
-  with a `TaxomeshRepositoryError` that says to build a new repository, which reads the change.
-- The check runs before each write. So two repositories that write at the same moment, in one
-  process or in two, can still lose one write.
+- So a file has one writer, and processes that share a taxonomy use `DjangoRepository`. When another
+  writer changed the file, the repository refuses to write, with a `TaxomeshRepositoryError` that
+  says to build a new repository, which reads the change.
+- The check runs when a block starts and before it writes. So two repositories that write at the
+  same moment, in one process or in two, can still lose one write.
 - Threads may share one repository: each call, and each `atomic()` block, runs whole under its lock.
+- A block writes the file once, when it ends. If it raises, or that write fails, memory and file are as before it.
 - A write keeps the mode of the file, and a new file gets mode `0600`.
 - A write stores a marker under `item_parent_links`: 1.x refuses the file, where it would drop its category links.
 - With 10,000 items, one write took 0.3 s on YAML, with the libyaml of PyYAML's wheels, and 25 ms
   on JSON, on an Apple M5 Max.
-
-Only `DjangoRepository` rolls back writes together. Processes that share a taxonomy use it.
 
 ## Write your own backend
 
@@ -78,14 +78,14 @@ backends.
 - **An external id is unique within its kind.** `save_category` and `save_item` raise
   `TaxomeshDuplicateExternalIdError` when another entity of that kind holds the external id.
 - **A storage failure raises `TaxomeshRepositoryError`**, from a read or a write, and a failed write
-  writes nothing. When a write of a file backend fails before its new file is in place, the backend
-  restores what memory held before the write. So no later write carries that change to disk.
-- **`atomic()` keeps every other block of the store out.** A block that another thread opens on the
-  same repository, or another process on a shared database, waits until this one ends. On SQLite, a
-  block inside a caller's transaction that has read already waits only with the setting that
-  [Django integration](django-integration.md#get-the-service) gives. A backend that only one thread
-  uses at a time may do nothing. Entering a block may wait, and raises only `TaxomeshRepositoryError`.
-  `in_transaction` is `True` only while this thread is in a transaction.
+  writes nothing.
+- **`atomic()` stores the writes of its block together, or none of them when it raises**, and a
+  block inside another one rolls back only its own writes. It keeps every other block of the store
+  out: a block that another thread opens on the same repository, or another process on a shared
+  database, waits until this one ends. On SQLite, a block inside a caller's transaction that has
+  read already waits only with the setting that [Django integration](django-integration.md#get-the-service)
+  gives. Entering a block may wait, and raises only `TaxomeshRepositoryError`. `in_transaction` is
+  `True` only while this thread is in a block, or in a transaction of the database.
 - **`relation_types` is a collection.** The two relation listings raise `TypeError` for a `str`.
 - **The port stores the links it is given.** The implicit root is a `Category` row named `__root__`,
   which the service stores when none is stored. A category holds a link to it exactly when it holds

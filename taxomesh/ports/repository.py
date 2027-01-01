@@ -54,7 +54,7 @@ class TaxomeshRepositoryBase(Protocol):
     # --- Atomicity boundary ---
 
     def atomic(self) -> AbstractContextManager[None]:
-        """Return a context manager that keeps every other block out, and groups writes as far as it can.
+        """Return a context manager that keeps every other block out, and stores its writes together or not at all.
 
         Each member of the collections that writes runs its writes inside one
         ``with repository.atomic():`` block. Inside the block, the member also makes the reads that
@@ -71,24 +71,20 @@ class TaxomeshRepositoryBase(Protocol):
 
         ``DjangoRepository`` starts each block with an ``UPDATE`` of the implicit root's row, which
         the database makes the next block wait for. The file repositories hold their lock for the
-        block. A backend that one thread at a time uses may do nothing, as
-        ``contextlib.nullcontext()`` does.
+        block.
 
-        What the block guarantees for a failure depends on the backend:
-
-        - **A backend with transactions**, such as ``DjangoRepository``, must roll back the whole
-          block. If the body raises, the backend rolls back every write in the block. That
-          includes the inner blocks that the backend's own writes open (Django savepoints). The
-          data is then as it was before the block.
-        - **A backend without transactions**, such as ``JsonRepository``, ``YamlRepository`` or
-          one in memory, does **not roll back**. When the block succeeds, the writes are the same
-          as without the block. After a failure in the block, the writes made before the failure
-          stay.
+        If the body raises, the backend rolls back every write of the block, and the data is then
+        as it was before the block. Blocks nest. A block inside another one that raises rolls back
+        only its own writes, and the outer block goes on. ``DjangoRepository`` runs the block as a
+        database transaction, and a block inside it as a savepoint. The file repositories write
+        their file once, when the outermost block ends, and put their memory back when a block
+        raises or that write fails.
 
         Entering the block may wait for another block, and raises only ``TaxomeshRepositoryError``,
-        when storage fails. On a normal exit, the writes are durable as the backend's writes always
-        are. On an exit by an exception, the context manager must propagate the exception, and a
-        backend with transactions also rolls back.
+        when storage fails. On a normal exit of the outermost block, the writes are durable as the
+        backend's writes always are. A failure to store them raises ``TaxomeshRepositoryError``,
+        and the data is as it was before the block. On an exit by an exception, the context manager
+        must propagate the exception.
 
         Returns:
             A context manager for ``with repo.atomic():``, which yields ``None``.
@@ -101,14 +97,12 @@ class TaxomeshRepositoryBase(Protocol):
 
         A read inside a transaction sees the transaction's own writes before they commit, and a
         rollback undoes them. So while this is ``True``, the service does not cache such a read,
-        and does not answer a read from its cache. The transaction may be the caller's or one that
-        the backend opens for ``atomic()``.
+        and does not answer a read from its cache. The transaction may be an ``atomic()`` block of
+        this repository or, on a database, the caller's own.
 
-        - A backend with transactions answers for the calling thread's connection.
-          ``DjangoRepository`` answers ``True`` inside an ``atomic`` block of its database alias,
-          and while autocommit is off.
-        - A backend without transactions, such as ``JsonRepository``, ``YamlRepository`` or one in
-          memory, answers ``False``, inside its ``atomic()`` too.
+        - ``DjangoRepository`` answers for the calling thread's connection: ``True`` inside an
+          ``atomic`` block of its database alias, and while autocommit is off.
+        - A file repository answers ``True`` on the thread whose ``atomic()`` block is open.
 
         Reading it never raises, and opens no connection.
 

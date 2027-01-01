@@ -140,8 +140,8 @@ The [design notes](https://github.com/ediazpacheco/taxomesh/blob/main/docs/desig
 The three shipped storage backends share a [contract suite](https://github.com/ediazpacheco/taxomesh/blob/main/tests/adapters/repositories/test_repository_contract.py).
 CI also runs [runnable documentation examples](https://github.com/ediazpacheco/taxomesh/blob/main/tests/docs/test_doc_examples.py) and [query-count tests for bulk category links](https://github.com/ediazpacheco/taxomesh/blob/main/tests/contrib/django/test_django_item_category_link_queries.py).
 
-[File backends](https://github.com/ediazpacheco/taxomesh/blob/main/docs/repositories.md#file-backends) have one writer and rewrite the whole store on each write.
-Use the Django backend when processes share a taxonomy or writes need to roll back together.
+[File backends](https://github.com/ediazpacheco/taxomesh/blob/main/docs/repositories.md#file-backends) have one writer and rewrite the whole store on each write, or once for a `svc.atomic()` block.
+Use the Django backend when processes share a taxonomy.
 
 ## Used in production
 

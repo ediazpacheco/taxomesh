@@ -35,10 +35,10 @@ own. So build one for each process, at its first use, and share it, as the bridg
 cache serves no read made inside a transaction, yours or its own. So with `ATOMIC_REQUESTS`, every
 read of a view reaches the database.
 
-Each taxomesh write runs in one transaction on the database alias of the repository. The transaction
-first locks the implicit root's row, or on SQLite the whole database. So two taxomesh writes in two
-workers run one after the other. Inside a transaction that you open, the lock is held until your
-transaction ends, and taxomesh writes in other workers wait.
+Each taxomesh write, and each `svc.atomic()` block, is one transaction on the repository's database. It
+first locks the implicit root's row, or on SQLite the whole database, so two of them run one after the
+other. Inside a transaction of yours, the lock is held until yours ends, and the service clears its cache
+before your commit: for up to `cache_ttl`, it can serve a row that another thread read meanwhile.
 
 On SQLite, give the database `"OPTIONS": {"transaction_mode": "IMMEDIATE"}`. In Django's default
 mode, a taxomesh write inside your transaction fails at once if your transaction has read already

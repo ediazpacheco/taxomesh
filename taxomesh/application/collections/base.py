@@ -643,8 +643,8 @@ class EntityCollectionBase[T, K](ABC):
         other block of the same store, so no other write comes between those reads and the writes.
 
         The method clears the service's cache, and calls ``then``, whether the writes end or fail.
-        A store that cannot roll back keeps the writes made before a failure, and the next read
-        must find them.
+        A read that another thread cached while the block was open may hold a write that the
+        failed block took back.
 
         Args:
             then: The method calls it last. A member that changes rows passes the method that drops

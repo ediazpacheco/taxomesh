@@ -38,7 +38,7 @@ LEDGER = Path(__file__).parent / "public_surface.txt"
 
 # Public members of ``TaxomeshService``. The facade has no public memoized member: the graph's
 # cached read is a private flat loader, and the memoized public reads live on the collections.
-SERVICE_MEMBERS = 3
+SERVICE_MEMBERS = 4
 
 
 class TestPublicSurfaceLedger:
