@@ -10,11 +10,14 @@ from typing import TypedDict
 class GraphEntry(TypedDict):
     """One entry of the graph page, as the template shows it: a category or an item.
 
+    ``name`` is the name of the category or the item, with no identifier.
     ``parent_id`` is the identifier of the entry above this one in the drawn tree. For a category it
     is a parent category, or ``""`` for a root category. For an item it is the category that the
     entry is drawn in: the page draws an item once for each category that it is in. An item has no
     parent in the graph of categories, so "parent" here is only the place of the entry in the tree.
     ``has_children`` tells whether the page draws entries below this one: child categories or items.
+    ``parent_count`` is the number of stored parents of a category, in which the implicit root does
+    not count. The page draws a category once under each parent. For an item it is ``0``.
     """
 
     depth: int
@@ -25,8 +28,7 @@ class GraphEntry(TypedDict):
     external_id: str | None
     linked_record_url: str | None
     has_children: bool
-    depth_limited: bool
-    initially_collapsed: bool
+    parent_count: int
     sort_index: int
     parent_id: str
 

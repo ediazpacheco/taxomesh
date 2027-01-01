@@ -1,0 +1,11 @@
+/* The Ace editor that the taxomesh admin shows in place of a JSON text area. */
+
+.taxomesh-json-editor {
+  width: 100%;
+  border: 1px solid var(--border-color);
+}
+
+/* The text area that the page edits where it has no editor. */
+textarea[data-ace-base-path] {
+  font-family: var(--font-family-monospace);
+}

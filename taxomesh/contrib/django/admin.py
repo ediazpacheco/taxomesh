@@ -37,9 +37,7 @@ from taxomesh.contrib.django.graph_views import GRAPH_REORDER_PATH as GRAPH_REOR
 from taxomesh.contrib.django.graph_views import GRAPH_REORDER_URL_NAME as GRAPH_REORDER_URL_NAME
 from taxomesh.contrib.django.graph_views import GRAPH_URL_NAME as GRAPH_URL_NAME
 from taxomesh.contrib.django.graph_views import NO_PARENT as NO_PARENT
-from taxomesh.contrib.django.graph_views import _category_entry as _category_entry
 from taxomesh.contrib.django.graph_views import _CategoryGraphViewsMixin
-from taxomesh.contrib.django.graph_views import _item_entry as _item_entry
 from taxomesh.contrib.django.linked_records import (
     TAXOMESH_CATEGORY_LINKED_MODEL_SETTING as TAXOMESH_CATEGORY_LINKED_MODEL_SETTING,
 )
@@ -206,7 +204,7 @@ class TaxomeshLinkedRecordMixin:
         url = _resolve_linked_url(external_id, self._linked_model_setting())
         if url and external_id:
             return format_html(
-                '{} <a href="{}" title="View in admin" style="text-decoration:none">&#8599;</a>',
+                '{} <a href="{}" title="View in admin">&#8599;</a>',
                 external_id,
                 url,
             )
@@ -427,7 +425,7 @@ class TaxomeshCategoryListFilter(admin.SimpleListFilter):
 # ---------------------------------------------------------------------------
 
 
-class TaxomeshItemCategoriesMixin(TaxomeshLinkedRecordMixin, _ModelAdminMixinBase):
+class TaxomeshItemCategoriesMixin(_ModelAdminMixinBase):
     """An admin mixin that adds a ``categories`` field, which selects many, to the admin of your model.
 
     Each record of your model stands for the taxomesh item whose external id is the record's
@@ -854,6 +852,7 @@ class CategoryAdmin(_ServiceAdminMixin, _CategoryGraphViewsMixin, _CategoryAdmin
         "updated_at",
     )
     search_fields = ("name", "slug", "category_id")
+    ordering = ("name", "category_id")
     list_filter = ("enabled", HasSlugListFilter, HasLinkedRecordListFilter)
     fields = (
         "name",
@@ -1112,6 +1111,7 @@ class ItemAdmin(_ServiceAdminMixin, _ItemAdminBase):
         "updated_at",
     )
     search_fields = ("name", "external_id", "slug", "item_id")
+    ordering = ("name", "item_id")
     list_filter = ("enabled", HasSlugListFilter)
     fields = (
         "name",
@@ -1291,6 +1291,7 @@ class TagAdmin(_ServiceAdminMixin, _TagAdminBase):
     form = TagForm
     list_display = ("tag_id", "name")
     search_fields = ("name",)
+    ordering = ("name", "tag_id")
     fields = ("name", "metadata")
 
     def save_model(

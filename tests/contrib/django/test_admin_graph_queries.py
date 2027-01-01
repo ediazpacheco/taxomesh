@@ -48,9 +48,10 @@ CORPUS_SIZES = (3, 12)
 EXPECTED_GRAPH_QUERIES = 6
 
 # _ensure_root; the scoped child-category and item listings (two reads apiece); the two
-# scoped link reads behind the sort maps and the has-descendants flags; and the batched
-# relation read (one link query, one bulk item lookup).
-EXPECTED_CHILDREN_QUERIES = 10
+# scoped link reads behind the sort maps and the has-descendants flags; the parent links of
+# the child categories, which give each its number of parents; and the batched relation read
+# (one link query, one bulk item lookup).
+EXPECTED_CHILDREN_QUERIES = 11
 
 
 @dataclass(frozen=True)

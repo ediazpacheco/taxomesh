@@ -1,0 +1,223 @@
+/* The graph page of the taxomesh admin. The colours are the admin's own variables, so the page
+   follows its light and dark themes. */
+
+.taxomesh-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#taxomesh-graph-error {
+  box-sizing: border-box;
+  max-width: 760px;
+}
+
+#taxomesh-graph-error[hidden] {
+  display: none;
+}
+
+.taxomesh-graph {
+  box-sizing: border-box;
+  max-width: 760px;
+  border: 1px solid var(--hairline-color);
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* A row: the head, an entry or a relation of an item. */
+.taxomesh-head,
+.taxomesh-entry,
+.taxomesh-relation {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px 0 8px;
+}
+
+.taxomesh-entry,
+.taxomesh-relation {
+  border-top: 1px solid var(--hairline-color);
+}
+
+.taxomesh-head {
+  background: var(--darkened-bg);
+  color: var(--body-quiet-color);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The cells of a row, from left to right. Each has a fixed width, but the label, so that the
+   names of one depth start at one place, with or without a toggle. */
+.taxomesh-status,
+.taxomesh-slot,
+.taxomesh-drag-handle,
+.taxomesh-guide,
+.taxomesh-position,
+.taxomesh-id {
+  flex-shrink: 0;
+}
+
+.taxomesh-status {
+  width: 20px;
+  text-align: center;
+}
+
+.taxomesh-enabled {
+  color: #28a745;
+}
+
+.taxomesh-disabled {
+  color: var(--error-fg);
+}
+
+/* One guide for each level above the entry: a line under the toggle of that level. */
+.taxomesh-guide {
+  align-self: stretch;
+  width: 26px;
+  margin-left: 13px;
+  border-left: 1px solid var(--border-color);
+}
+
+.taxomesh-slot {
+  display: inline-flex;
+  justify-content: center;
+  width: 26px;
+}
+
+.taxomesh-toggle {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  background: var(--body-bg);
+  color: var(--link-fg);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.taxomesh-toggle::before {
+  content: "\25B8";
+}
+
+.taxomesh-toggle[aria-expanded="true"]::before {
+  content: "\25BE";
+}
+
+.taxomesh-toggle:disabled::before {
+  content: "\2026";
+}
+
+.taxomesh-drag-handle {
+  width: 20px;
+  text-align: center;
+  color: var(--body-quiet-color);
+  opacity: 0.6;
+  user-select: none;
+}
+
+.taxomesh-entry .taxomesh-drag-handle {
+  cursor: grab;
+}
+
+.taxomesh-graph[aria-busy="true"] .taxomesh-drag-handle {
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+.taxomesh-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 4px;
+}
+
+/* The admin underlines each link of the content. Its rule has an identifier, a class and two
+   elements, and these rules have more. */
+#taxomesh-graph .taxomesh-label a:any-link {
+  color: var(--body-fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+#taxomesh-graph [data-kind="item"] .taxomesh-label a:any-link {
+  color: var(--body-quiet-color);
+  font-weight: 400;
+}
+
+#taxomesh-graph .taxomesh-label a:any-link:hover,
+#taxomesh-graph .taxomesh-label a:any-link:focus {
+  text-decoration: underline;
+}
+
+.taxomesh-kind,
+.taxomesh-parents {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.taxomesh-kind {
+  padding: 0 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  color: var(--body-quiet-color);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.taxomesh-parents {
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--message-warning-bg);
+  font-weight: 600;
+}
+
+.taxomesh-position {
+  width: 80px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.taxomesh-id {
+  width: 96px;
+  text-align: right;
+  color: var(--body-quiet-color);
+}
+
+.taxomesh-entry .taxomesh-id {
+  font-family: var(--font-family-monospace);
+  font-size: 12px;
+}
+
+.taxomesh-relation {
+  min-height: 28px;
+  padding-left: 28px;
+  gap: 8px;
+  color: var(--body-quiet-color);
+  font-size: 13px;
+}
+
+/* Drag and drop: the dragged entry, and where a drop puts it. */
+.taxomesh-entry.taxomesh-dragged {
+  opacity: 0.4;
+}
+
+.taxomesh-entry[data-drop="above"] {
+  box-shadow: inset 0 2px 0 var(--link-fg);
+}
+
+.taxomesh-entry[data-drop="below"] {
+  box-shadow: inset 0 -2px 0 var(--link-fg);
+}
+
+.taxomesh-entry[data-drop="into"] {
+  background: var(--selected-row);
+}

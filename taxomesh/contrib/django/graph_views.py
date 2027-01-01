@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import Counter
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
@@ -21,7 +22,13 @@ from django.urls import URLPattern, path, reverse
 
 from taxomesh import TaxomeshService
 from taxomesh.contrib.api.errors import GENERIC_SERVER_ERROR_DETAIL, to_status_and_body
-from taxomesh.contrib.django.graph_sort import DEFAULT_SORT_MODE_KEY, DEFAULT_SORT_MODES, SortMode, SortModeFunction
+from taxomesh.contrib.django.graph_sort import (
+    DEFAULT_SORT_MODE_KEY,
+    DEFAULT_SORT_MODES,
+    SortMode,
+    SortModeFunction,
+    sort_by_sort_index,
+)
 from taxomesh.contrib.django.graph_types import GraphEntry, RelationEntry
 from taxomesh.contrib.django.linked_records import _category_linked_model_setting, _resolve_linked_url
 from taxomesh.contrib.django.models import CategoryModel, ItemModel
@@ -47,6 +54,9 @@ GRAPH_ENTRY_KIND_ITEM: Final[str] = "item"
 GRAPH_ENTRY_KIND_CATEGORY: Final[str] = "category"
 # How the graph's drag-and-drop names the parent of a root category, which has none.
 NO_PARENT: Final[str] = ""
+# The page draws one guide line for each level above an entry, and at most this many: the request
+# of a branch gives its depth.
+_MAX_GUIDES: Final[int] = 50
 
 
 def _uuid_from_payload(raw: object) -> UUID:
@@ -111,34 +121,32 @@ def _item_entry(item: Item, *, depth: int, parent_id: str, sort_index: int) -> G
     return GraphEntry(
         depth=depth,
         kind=GRAPH_ENTRY_KIND_ITEM,
-        name=str(item),
+        name=item.name,
         id=str(item.item_id),
         enabled=item.enabled,
         external_id=item.external_id or "",
         linked_record_url=_resolve_linked_url(item.external_id),
         has_children=False,
-        depth_limited=False,
-        initially_collapsed=False,
+        parent_count=0,
         sort_index=sort_index,
         parent_id=parent_id,
     )
 
 
-def _category_entry(
-    category: Category, *, depth: int, parent_id: str, has_children: bool, sort_index: int
+def _category_entry(  # noqa: PLR0913 - one keyword for each value of the entry that the category does not hold
+    category: Category, *, depth: int, parent_id: str, has_children: bool, parent_count: int, sort_index: int
 ) -> GraphEntry:
     """Return the graph entry of a category under ``parent_id``: ``NO_PARENT`` for a root category."""
     return GraphEntry(
         depth=depth,
         kind=GRAPH_ENTRY_KIND_CATEGORY,
-        name=str(category),
+        name=category.name,
         id=str(category.category_id),
         enabled=category.enabled,
         external_id=category.external_id or "",
         linked_record_url=_resolve_linked_url(category.external_id, _category_linked_model_setting()),
         has_children=has_children,
-        depth_limited=False,
-        initially_collapsed=True,
+        parent_count=parent_count,
         sort_index=sort_index,
         parent_id=parent_id,
     )
@@ -157,6 +165,20 @@ class _CategoryGraphViewsMixin(_CategoryAdminBase):
     def _make_service(self) -> TaxomeshService:
         """Build the service of one view. ``CategoryAdmin`` has the method."""
         raise NotImplementedError
+
+    def _entry_list_context(self, sort_by: str, depth: int) -> dict[str, object]:
+        """Return what the template of the entries needs besides the entries, for entries of one depth.
+
+        ``can_drag`` tells whether the page shows the stored order, which is the ascending sort
+        index. Only then does the place of a drop name a place in the store, so only then do the
+        entries have a drag handle.
+        """
+        return {
+            "children_url": reverse(f"admin:{GRAPH_CHILDREN_URL_NAME}"),
+            "sort_by": sort_by,
+            "can_drag": self._resolve_sort_fn(sort_by) is sort_by_sort_index,
+            "guides": range(min(depth, _MAX_GUIDES)),
+        }
 
     def get_urls(self) -> list[URLPattern]:
         """Add the URLs of the graph page and its views to the URLs of the admin."""
@@ -345,8 +367,8 @@ class _CategoryGraphViewsMixin(_CategoryAdminBase):
             # level, and whether each has anything under it.
             root_nodes = svc.load_graph(enabled=None).roots
 
-            # A root category has one link, its link to the implicit root, so this read of
-            # those links gives the STORED sort_index values that these entries render. The
+            # A root category has one link, its link to the implicit root, which is no parent. So
+            # this read of those links gives the STORED sort_index values that these entries render. The
             # drag-and-drop payload names their parent as the root categories, never by the identifier
             # of the implicit root.
             root_ids = [node.category.category_id for node in root_nodes]
@@ -359,6 +381,7 @@ class _CategoryGraphViewsMixin(_CategoryAdminBase):
                     depth=0,
                     parent_id=NO_PARENT,
                     has_children=bool(node.children or node.items),
+                    parent_count=0,
                     sort_index=root_sort_map.get(node.category.category_id, idx),
                 )
                 for idx, node in enumerate(root_nodes)
@@ -368,14 +391,14 @@ class _CategoryGraphViewsMixin(_CategoryAdminBase):
 
         entries = self._resolve_sort_fn(sort_by)(entries)
 
-        children_url = reverse(f"admin:{GRAPH_CHILDREN_URL_NAME}")
         context = {
             **self.admin_site.each_context(request),
+            **self._entry_list_context(sort_by, depth=0),
             "title": "Taxonomy Graph",
             "entries": entries,
             "error": error,
-            "children_url": children_url,
-            "sort_by": sort_by,
+            "move_url": reverse(f"admin:{GRAPH_MOVE_URL_NAME}"),
+            "reorder_url": reverse(f"admin:{GRAPH_REORDER_URL_NAME}"),
             "sort_mode_options": [{"key": k, "label": lbl} for k, lbl, _ in self.graph_sort_modes],
             "opts": self.model._meta,
         }
@@ -413,6 +436,12 @@ class _CategoryGraphViewsMixin(_CategoryAdminBase):
             }
             item_sort_map = {lnk.item_id: lnk.sort_index for lnk in item_links if lnk.category_id == parent_id}
 
+            # Every parent link of the child categories, in one read: a child with more parents
+            # than this one says so, also while the page shows it only here.
+            child_ids = scope_ids[1:]
+            parent_links = svc.repository.list_category_parent_links(category_ids=child_ids) if child_ids else []
+            parent_counts = Counter(lnk.category_id for lnk in parent_links)
+
             # The items first, then the child categories.
             parent = str(parent_id)
             entries = [
@@ -424,6 +453,7 @@ class _CategoryGraphViewsMixin(_CategoryAdminBase):
                     depth=depth,
                     parent_id=parent,
                     has_children=cat.category_id in not_empty,
+                    parent_count=parent_counts[cat.category_id],
                     sort_index=cat_sort_map.get(cat.category_id, idx),
                 )
                 for idx, cat in enumerate(child_cats)
@@ -452,7 +482,7 @@ class _CategoryGraphViewsMixin(_CategoryAdminBase):
 
         html = render_to_string(
             "admin/taxomesh_contrib_django/_graph_entry_list.html",
-            {"entries": entries, "item_relations": item_relations},
+            {**self._entry_list_context(sort_by, depth), "entries": entries, "item_relations": item_relations},
             request=request,
         )
         return HttpResponse(html, content_type="text/html")

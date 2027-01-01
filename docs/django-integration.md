@@ -47,12 +47,12 @@ and another worker writes.
 ## Use the admin
 
 After the migrations, the Django admin manages categories, items and tags (`CategoryModel`,
-`ItemModel` and `TagModel`), with autocomplete foreign keys. The category and item pages edit
-`metadata` with a JSON editor, Ace, which loads from the jsDelivr CDN. Without access to it, as under
-a strict Content Security Policy, those pages cannot edit `metadata`. The admin also adds:
+`ItemModel` and `TagModel`), with autocomplete foreign keys. `metadata` has the Ace editor where
+the page can load it from jsDelivr, and a text area elsewhere. The admin also adds:
 
-- **A graph view** of the whole taxonomy. Drag and drop reorders the categories and items under a
-  parent, or moves them to another parent. Children load when you open a branch.
+- **A graph view** of the taxonomy. Children load when you open a branch. In ascending sort index
+  order, drag and drop reorders the categories and items under a parent, or moves them to another.
+  ![The graph view: Game consoles is under Video games at position 0 and under Electronics at position 10, and says "2 parents" in both places](images/admin-graph.png)
 - **A debug page** of taxomesh's diagnostic information.
 - **Two mixins for your own `ModelAdmin`s**, in `taxomesh.contrib.django.admin`:
   - `TaxomeshForeignKeyMixin` shows every foreign key to `ItemModel` or `CategoryModel` as an

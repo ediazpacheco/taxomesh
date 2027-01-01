@@ -186,3 +186,12 @@ class TestASaveChangesTheItemCategoryLinksTheFieldOffers:
 
         assert response.status_code == 302
         assert _item_category_links(record) == {"News", "Archive"}
+
+
+def test_the_mixin_gives_no_member_of_the_linked_record_mixin() -> None:
+    """An admin that takes the ``categories`` field takes no display member that it did not ask for."""
+    from taxomesh.contrib.django.admin import TaxomeshItemCategoriesMixin, TaxomeshLinkedRecordMixin  # noqa: PLC0415
+
+    assert not issubclass(TaxomeshItemCategoriesMixin, TaxomeshLinkedRecordMixin)
+    for member in ("linked_record_url", "external_id_with_linked_record_url"):
+        assert not hasattr(TaxomeshItemCategoriesMixin, member)

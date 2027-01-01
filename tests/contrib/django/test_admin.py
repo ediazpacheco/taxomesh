@@ -2,6 +2,7 @@
 
 import json
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -271,7 +272,7 @@ class TestFlattenGraph:
         """The entries carry no slug or indent_em key; external_id is a field."""
         from uuid import uuid4  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import _category_entry, _item_entry  # noqa: PLC0415
+        from taxomesh.contrib.django.graph_views import _category_entry, _item_entry  # noqa: PLC0415
         from taxomesh.domain.models import Category, Item  # noqa: PLC0415
 
         parent_id = str(uuid4())
@@ -279,28 +280,31 @@ class TestFlattenGraph:
         item = Item(name="TestItem", slug="test-item", external_id="EXT-1")
         entries = [
             _item_entry(item, depth=1, parent_id=parent_id, sort_index=0),
-            _category_entry(cat, depth=1, parent_id=parent_id, has_children=False, sort_index=0),
+            _category_entry(cat, depth=1, parent_id=parent_id, has_children=False, parent_count=1, sort_index=0),
         ]
-        forbidden_keys = {"slug", "indent_em"}
+        forbidden_keys = {"slug", "indent_em", "depth_limited", "initially_collapsed"}
         for entry in entries:
             assert not forbidden_keys & entry.keys(), f"Unexpected keys in entry: {entry.keys()}"
 
-    def test_entry_name_equals_str_of_domain_object(self) -> None:
-        """The entry 'name' must equal str(category) or str(item)."""
+    def test_entry_name_is_the_name_alone(self) -> None:
+        """The entry 'name' is the name of the category or the item, with no identifier."""
         from uuid import uuid4  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import _category_entry, _item_entry  # noqa: PLC0415
+        from taxomesh.contrib.django.graph_views import _category_entry, _item_entry  # noqa: PLC0415
         from taxomesh.domain.models import Category, Item  # noqa: PLC0415
 
         parent_id = str(uuid4())
         cat = Category(name="Rock", slug="rock", external_id="genre-rock")
         item = Item(name="Song", external_id="EXT-2")
-        cat_entry = _category_entry(cat, depth=1, parent_id=parent_id, has_children=False, sort_index=0)
+        cat_entry = _category_entry(
+            cat, depth=1, parent_id=parent_id, has_children=False, parent_count=1, sort_index=0
+        )
         item_entry = _item_entry(item, depth=1, parent_id=parent_id, sort_index=0)
         assert cat_entry["kind"] == "category"
         assert item_entry["kind"] == "item"
-        assert cat_entry["name"] == str(cat)
-        assert item_entry["name"] == str(item)
+        assert cat_entry["name"] == "Rock"
+        assert item_entry["name"] == "Song"
+        assert (cat_entry["parent_count"], item_entry["parent_count"]) == (1, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -848,32 +852,38 @@ class TestAutocompleteInlines:
 # ---------------------------------------------------------------------------
 
 
+EDITOR_SCRIPT = (
+    Path(__file__).parents[3]
+    / "taxomesh"
+    / "contrib"
+    / "django"
+    / "static"
+    / "taxomesh_contrib_django"
+    / "json_editor.js"
+).read_text(encoding="utf-8")
+
+
 class TestJsonEditorWidget:
     """Unit tests for JsonEditorWidget in taxomesh/contrib/django/widgets.py."""
 
-    def test_render_contains_hidden_textarea(self) -> None:
+    def test_render_is_one_visible_textarea(self) -> None:
+        """The HTML is a text area that works with no script: nothing hides it, and nothing is inline."""
         from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
 
-        widget = JsonEditorWidget()
-        output = widget.render("metadata", {"key": "val"}, {"id": "id_metadata"})
+        output = JsonEditorWidget().render("metadata", {"key": "val"}, {"id": "id_metadata"})
+        assert output.strip().startswith("<textarea ")
+        assert output.strip().endswith("</textarea>")
         assert 'name="metadata"' in output
-        assert "display:none" in output or "display: none" in output
+        assert 'id="id_metadata"' in output
+        for inline in ("hidden", "style=", "<script", "<div"):
+            assert inline not in output
 
-    def test_render_contains_ace_div(self) -> None:
-        from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
+    def test_render_tells_the_script_where_ace_is_and_how_high_the_editor_is(self) -> None:
+        from taxomesh.contrib.django.widgets import ACE_EDITOR_BASE_PATH, JsonEditorWidget  # noqa: PLC0415
 
-        widget = JsonEditorWidget()
-        output = widget.render("metadata", {}, {"id": "id_metadata"})
-        assert 'id="ace__id_metadata"' in output
-
-    def test_render_contains_init_script(self) -> None:
-        from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
-
-        widget = JsonEditorWidget()
-        output = widget.render("metadata", {}, {"id": "id_metadata"})
-        assert "ace.edit(" in output
-        assert "ace.config.set" in output
-        assert "Metadata is not valid JSON. Correct it, then save." in output
+        output = JsonEditorWidget(height="120px").render("metadata", {}, {"id": "id_metadata"})
+        assert f'data-ace-base-path="{ACE_EDITOR_BASE_PATH}"' in output
+        assert 'data-height="120px"' in output
 
     def test_render_none_value_defaults_to_empty_object(self) -> None:
         from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
@@ -892,20 +902,30 @@ class TestJsonEditorWidget:
         # format_html HTML-escapes quotes; unescape to verify JSON serialisation
         assert '"a"' in html.unescape(output)
 
-    def test_render_unique_ids_for_different_attrs(self) -> None:
+    def test_render_indents_the_compact_json_of_a_form_field(self) -> None:
+        import html  # noqa: PLC0415
+
         from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
 
-        widget = JsonEditorWidget()
-        out1 = widget.render("metadata", {}, {"id": "id_metadata"})
-        out2 = widget.render("metadata", {}, {"id": "id_metadata2"})
-        assert "ace__id_metadata2" in out2
-        assert "ace__id_metadata2" not in out1
+        output = JsonEditorWidget().render("metadata", '{"a": {"b": 1}}', {"id": "id_metadata"})
+        assert '{\n  "a": {\n    "b": 1\n  }\n}' in html.unescape(output)
 
-    def test_media_declares_ace_cdn_url(self) -> None:
+    def test_render_shows_text_that_is_not_json_as_it_is(self) -> None:
+        from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
+
+        assert "{oops" in JsonEditorWidget().render("metadata", "{oops", {"id": "id_metadata"})
+
+    def test_media_loads_ace_and_then_the_script_of_the_widget(self) -> None:
         from taxomesh.contrib.django.widgets import ACE_EDITOR_CDN_URL, JsonEditorWidget  # noqa: PLC0415
 
-        widget = JsonEditorWidget()
-        assert ACE_EDITOR_CDN_URL in str(widget.media)
+        media = str(JsonEditorWidget().media)
+        assert media.index(ACE_EDITOR_CDN_URL) < media.index("taxomesh_contrib_django/json_editor.js")
+        assert "taxomesh_contrib_django/json_editor.css" in media
+
+    def test_the_script_starts_no_editor_without_ace(self) -> None:
+        """With the Ace library blocked, the script leaves the text area as the page shows it."""
+        assert "if (!window.ace) return;" in EDITOR_SCRIPT
+        assert EDITOR_SCRIPT.index("if (!window.ace) return;") < EDITOR_SCRIPT.index("textarea.hidden = true")
 
     def test_value_from_datadict_reads_textarea_name(self) -> None:
         from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
@@ -922,42 +942,23 @@ class TestJsonEditorWidget:
 
 @pytest.mark.django_db
 class TestJsonEditorAdminIntegration:
-    """Integration tests: Category and Item change pages must render the Ace editor."""
+    """Integration tests: the Category and Item change pages edit metadata in the JSON editor."""
 
-    def test_category_change_page_renders_ace_editor(self, admin_client: Client) -> None:
+    @pytest.mark.parametrize("model_name", ["categorymodel", "itemmodel"])
+    def test_change_page_has_the_textarea_and_loads_the_editor(self, admin_client: Client, model_name: str) -> None:
+        from django.apps import apps  # noqa: PLC0415
         from django.urls import reverse  # noqa: PLC0415
 
-        from taxomesh.contrib.django.models import CategoryModel  # noqa: PLC0415
-
-        category = CategoryModel.objects.create(name="Test Category", metadata={"k": "v"})
-        url = reverse("admin:taxomesh_contrib_django_categorymodel_change", args=[category.pk])
-        response = admin_client.get(url)
-        assert response.status_code == 200
-        assert b"ace.edit(" in response.content
-        assert b"ace/mode/json" in response.content
-
-    def test_item_change_page_renders_ace_editor(self, admin_client: Client) -> None:
-        from django.urls import reverse  # noqa: PLC0415
-
-        from taxomesh.contrib.django.models import ItemModel  # noqa: PLC0415
-
-        item = ItemModel.objects.create(name="Test Item", metadata={"genre": "rock"})
-        url = reverse("admin:taxomesh_contrib_django_itemmodel_change", args=[item.pk])
-        response = admin_client.get(url)
-        assert response.status_code == 200
-        assert b"ace.edit(" in response.content
-        assert b"ace/mode/json" in response.content
-
-    def test_category_metadata_textarea_is_hidden(self, admin_client: Client) -> None:
-        from django.urls import reverse  # noqa: PLC0415
-
-        from taxomesh.contrib.django.models import CategoryModel  # noqa: PLC0415
-
-        category = CategoryModel.objects.create(name="Another Category")
-        url = reverse("admin:taxomesh_contrib_django_categorymodel_change", args=[category.pk])
-        response = admin_client.get(url)
-        assert response.status_code == 200
-        assert b"display:none" in response.content
+        row = apps.get_model("taxomesh_contrib_django", model_name).objects.create(name="Row", metadata={"k": "v"})
+        url = reverse(f"admin:taxomesh_contrib_django_{model_name}_change", args=[row.pk])
+        page = admin_client.get(url).content.decode()
+        textarea = re.search(r'<textarea name="metadata"[^>]*>', page)
+        assert textarea is not None
+        assert "data-ace-base-path=" in textarea.group()
+        assert "hidden" not in textarea.group()
+        assert "style=" not in textarea.group()
+        assert 'src="taxomesh_contrib_django/json_editor.js"' in page
+        assert "ace.edit(" not in page, "the page holds no inline script of the editor"
 
 
 # ---------------------------------------------------------------------------
@@ -968,28 +969,16 @@ class TestJsonEditorAdminIntegration:
 class TestJsonEditorWidgetValidation:
     """Real-time validation worker, submit guard and blank guard."""
 
-    def test_render_uses_worker(self) -> None:
-        from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
+    def test_the_script_uses_the_worker(self) -> None:
+        assert "useWorker: true" in EDITOR_SCRIPT
 
-        widget = JsonEditorWidget()
-        output = widget.render("metadata", {}, {"id": "id_metadata"})
-        assert "useWorker" in output
+    def test_the_script_stops_a_submission_of_invalid_json(self) -> None:
+        assert "getAnnotations" in EDITOR_SCRIPT
+        assert "preventDefault" in EDITOR_SCRIPT
+        assert "Metadata is not valid JSON. Correct it, then save." in EDITOR_SCRIPT
 
-    def test_render_contains_submit_guard(self) -> None:
-        from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
-
-        widget = JsonEditorWidget()
-        output = widget.render("metadata", {}, {"id": "id_metadata"})
-        assert "getAnnotations" in output
-        assert "preventDefault" in output
-
-    def test_render_blank_guard_client_side(self) -> None:
-        from taxomesh.contrib.django.widgets import JsonEditorWidget  # noqa: PLC0415
-
-        widget = JsonEditorWidget()
-        output = widget.render("metadata", {}, {"id": "id_metadata"})
-        # The change listener must normalise a blank value to "{}" client-side
-        assert 'textarea.value="{}"' in output or "textarea.value='{}'" in output
+    def test_the_script_submits_an_empty_object_for_an_empty_editor(self) -> None:
+        assert 'textarea.value = editor.getValue().trim() ? editor.getValue() : "{}";' in EDITOR_SCRIPT
 
     def test_clean_empty_string_returns_empty_dict(self) -> None:
         from taxomesh.contrib.django.widgets import JsonObjectFormField  # noqa: PLC0415

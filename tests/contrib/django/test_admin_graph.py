@@ -14,22 +14,16 @@ from pytest_django.fixtures import SettingsWrapper  # noqa: E402
 pytestmark = pytest.mark.django_db
 
 
+STATIC = pathlib.Path(__file__).parents[3] / "taxomesh" / "contrib" / "django" / "static" / "taxomesh_contrib_django"
+GRAPH_SCRIPT = (STATIC / "graph.js").read_text(encoding="utf-8")
+
+
 def test_graph_links_have_no_underline() -> None:
-    """Regression: .taxomesh-label a must have text-decoration: none in graph.html."""
-    template_path = (
-        pathlib.Path(__file__).parent.parent.parent.parent
-        / "taxomesh"
-        / "contrib"
-        / "django"
-        / "templates"
-        / "admin"
-        / "taxomesh_contrib_django"
-        / "graph.html"
-    )
-    template_source = template_path.read_text()
-    assert "text-decoration: none" in template_source, (
-        "Expected '.taxomesh-label a { text-decoration: none; }' in graph.html"
-    )
+    """Regression: the link of a name has no underline in the stylesheet of the graph page."""
+    stylesheet = (STATIC / "graph.css").read_text(encoding="utf-8")
+    rule = re.search(r"#taxomesh-graph \.taxomesh-label a:any-link \{[^}]*\}", stylesheet)
+    assert rule is not None
+    assert "text-decoration: none" in rule.group()
 
 
 class TestExpandCollapse:
@@ -50,7 +44,7 @@ class TestExpandCollapse:
 
         url = reverse("admin:taxomesh_contrib_django_graph")
         response = admin_client.get(url)
-        assert b'<button class="taxomesh-toggle"' in response.content, (
+        assert b'class="taxomesh-toggle"' in response.content, (
             "Expected a taxomesh-toggle button element for a category with items"
         )
 
@@ -67,7 +61,7 @@ class TestExpandCollapse:
 
         url = reverse("admin:taxomesh_contrib_django_graph")
         response = admin_client.get(url)
-        assert b'<button class="taxomesh-toggle"' not in response.content, (
+        assert b'class="taxomesh-toggle"' not in response.content, (
             "Expected no taxomesh-toggle button element for an empty category"
         )
 
@@ -84,19 +78,12 @@ class TestExpandCollapse:
         item = svc.items.create(name="LeafItem")
         svc.items.add_to_category(item.item_id, cat.category_id)
 
-        url = reverse("admin:taxomesh_contrib_django_graph")
-        response = admin_client.get(url)
+        url = reverse("admin:taxomesh_contrib_django_graph_children")
+        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
         content = response.content.decode()
 
-        # The category itself has a toggle (it has items), but the item entry must not
-        # We look for toggle buttons that appear right before item entries
-        # Split by data-kind="item" and check for rel-toggle buttons only in item sections
-        parts = content.split('data-kind="item"')
-        for part in parts[1:]:  # skip text before first item
-            item_section = part[:500]
-            assert "taxomesh-rel-toggle" not in item_section, (
-                "Item without relations must not have a relation toggle button"
-            )
+        assert "LeafItem" in content
+        assert "Relations of" not in content, "Item without relations must not have a relation toggle button"
 
 
 class TestRelationsToggle:
@@ -149,16 +136,6 @@ class TestRelationsToggle:
         assert "covers" in content, "Expected relation type 'covers' to appear in children HTML fragment"
         assert "Beta" in content, "Expected target item name 'Beta' to appear in relation row"
 
-    def test_relation_rows_hidden_by_default(self, admin_client: Client) -> None:
-        """Relation rows CSS (.taxomesh-relations) must have display:none in graph.html."""
-        from django.urls import reverse  # noqa: PLC0415
-
-        self._setup_taxonomy_with_relation()
-        url = reverse("admin:taxomesh_contrib_django_graph")
-        response = admin_client.get(url)
-        # The CSS rule must be present in the page
-        assert b".taxomesh-relations" in response.content
-
     def test_item_with_relations_has_toggle_button_when_relations_loaded(self, admin_client: Client) -> None:
         """An item that has outgoing relations must render a rel-toggle button in children fragment."""
         from django.urls import reverse  # noqa: PLC0415
@@ -177,9 +154,10 @@ class TestRelationsToggle:
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
         response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
-        assert b"taxomesh-rel-toggle" in response.content, (
-            "Expected a taxomesh-rel-toggle button for an item with outgoing relations in children fragment"
+        assert b'aria-label="Relations of AlphaToggle"' in response.content, (
+            "Expected a toggle for an item with outgoing relations in children fragment"
         )
+        assert b'aria-label="Relations of BetaToggle"' not in response.content
 
 
 class TestLinkedModel:
@@ -370,21 +348,20 @@ class TestDepthAndRelations:
 
         url = reverse("admin:taxomesh_contrib_django_graph_children")
         response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "1"})
-        assert b"taxomesh-rel-toggle" in response.content, "Items with relations must have a rel-toggle button"
+        assert b'aria-label="Relations of RelAlpha2"' in response.content, "Items with relations must have a toggle"
 
     def test_admin_graph_relation_rows_hidden_by_default(self, admin_client: Client) -> None:
-        """Relation rows CSS (.taxomesh-relations) must have display:none in graph.html style block."""
+        """The relations of an item are in the fragment, hidden until its toggle shows them."""
         from django.urls import reverse  # noqa: PLC0415
 
+        from taxomesh.contrib.django.models import CategoryModel  # noqa: PLC0415
+
         self._setup_taxonomy_with_relation()
-        url = reverse("admin:taxomesh_contrib_django_graph")
-        response = admin_client.get(url)
-        content = response.content.decode()
-        # The CSS rule must be present in the page
-        assert ".taxomesh-relations {" in content or ".taxomesh-relations{" in content
-        assert "taxomesh-relations-visible" not in content, (
-            "The .taxomesh-relations-visible CSS class and JS must be removed"
-        )
+        url = reverse("admin:taxomesh_contrib_django_graph_children")
+        parent_id = CategoryModel.objects.get(name="RelCat").pk
+        content = admin_client.get(url, {"parent_id": str(parent_id), "depth": "1"}).content.decode()
+        assert '<div class="taxomesh-relations" hidden>' in content
+        assert "RelBeta" in content.split('<div class="taxomesh-relations" hidden>')[1]
 
     def test_admin_graph_depth_limited_category_shows_clickable_expand_button(self, admin_client: Client) -> None:
         """A root category with subcategories must show a [+] toggle button in the initial graph page."""
@@ -971,12 +948,9 @@ class TestGraphMoveViewCategory:
         data = json.loads(response.content)
         assert "error" in data
         assert "ycle" in data["error"]  # "Cycle detected: ..." or similar
-        # The page puts its own prefix before an error that names a cycle: the two together name it once.
-        templates = pathlib.Path(__file__).parents[3] / "taxomesh" / "contrib" / "django" / "templates"
-        page = (templates / "admin" / "taxomesh_contrib_django" / "graph.html").read_text(encoding="utf-8")
-        prefix = re.search(r'msg\.indexOf\("ycle"\) !== -1 \? "([^"]*)"', page)
-        assert prefix is not None
-        assert (prefix.group(1) + data["error"]).count("Cycle detected") == 1
+        # The page shows an error that starts so with no prefix of its own.
+        assert data["error"].startswith("Cycle detected")
+        assert 'error.message.startsWith("Cycle detected") ? error.message : prefix + error.message' in GRAPH_SCRIPT
 
     def test_move_category_not_found_returns_400(self, admin_client: Client) -> None:
         """POST with a non-existent category UUID returns 400."""
@@ -1092,14 +1066,10 @@ class TestExpandCollapseAfterDnd:
 
 
 class TestDragHandleRendering:
-    """Tests for drag handle HTML presence (a single item's handle is hidden by JS)."""
+    """Tests for drag handle HTML presence."""
 
     def test_drag_handle_rendered_for_single_item_category(self, admin_client: Client) -> None:
-        """Graph HTML must contain .taxomesh-drag-handle even when a category has only one item.
-
-        The JS initHandles() hides it at runtime; this test verifies the element is present
-        in the server-rendered HTML so the JS has something to act on.
-        """
+        """An entry has a drag handle, also when it is the only one of its parent: a move takes it elsewhere."""
         from django.urls import reverse  # noqa: PLC0415
 
         from taxomesh import TaxomeshService  # noqa: PLC0415
@@ -1117,7 +1087,7 @@ class TestDragHandleRendering:
         assert b"taxomesh-drag-handle" in response.content
         assert b'title="Drag to reorder or move"' in response.content
         # A failed request names what failed: a move or a reorder, or loading a category's children.
-        assert set(re.findall(r'"(\w+) failed: "', response.content.decode())) == {"Move", "Reorder", "Loading"}
+        assert set(re.findall(r'"(\w+) failed: "', GRAPH_SCRIPT)) == {"Move", "Reorder", "Loading"}
 
 
 class TestGraphChildrenView:
@@ -1162,24 +1132,6 @@ class TestGraphChildrenView:
         response = admin_client.get(url, {"parent_id": str(parent.category_id), "depth": "1"})
         assert response.status_code == 200
         assert b"SubChildCat" in response.content
-
-    def test_entries_carry_correct_depth_attribute(self, admin_client: Client) -> None:
-        """Returned entries must carry data-depth matching the requested depth parameter."""
-        from django.urls import reverse  # noqa: PLC0415
-
-        from taxomesh import TaxomeshService  # noqa: PLC0415
-        from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: PLC0415
-
-        repo = DjangoRepository()
-        svc = TaxomeshService(repository=repo)
-        cat = svc.categories.create(name="DepthCat")
-        item = svc.items.create(name="DepthItem")
-        svc.items.add_to_category(item.item_id, cat.category_id)
-
-        url = reverse("admin:taxomesh_contrib_django_graph_children")
-        response = admin_client.get(url, {"parent_id": str(cat.category_id), "depth": "2"})
-        assert response.status_code == 200
-        assert b'data-depth="2"' in response.content, "Returned entries must carry data-depth=2"
 
     def test_subcategory_with_children_has_toggle_button(self, admin_client: Client) -> None:
         """A subcategory that itself has children must have a toggle button in the fragment."""
@@ -1241,7 +1193,7 @@ class TestGraphChildrenView:
         assert response.status_code == 200
         assert "uses" in content, "Relation type must appear in fragment"
         assert "RelTgt" in content, "Target item name must appear in fragment"
-        assert "taxomesh-rel-toggle" in content, "Rel-toggle button must appear for item with relations"
+        assert 'aria-label="Relations of RelSrc"' in content, "A toggle must appear for an item with relations"
 
     def test_linked_record_url_appears_in_fragment(self, admin_client: Client, settings: SettingsWrapper) -> None:
         """Items with a matching external_id get a ↗ icon in the children fragment."""

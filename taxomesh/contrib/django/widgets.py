@@ -1,7 +1,7 @@
 """The widgets and the form field of the taxomesh admin: the JSON editor and the linked select."""
 
 import json
-from typing import Any, Final
+from typing import Any, ClassVar, Final
 
 from django import forms
 from django.contrib.admin.widgets import AutocompleteSelect
@@ -14,98 +14,51 @@ ACE_EDITOR_CDN_URL: Final[str] = "https://cdn.jsdelivr.net/npm/ace-builds@1.43.3
 ACE_EDITOR_BASE_PATH: Final[str] = "https://cdn.jsdelivr.net/npm/ace-builds@1.43.3/src-min-noconflict/"
 
 
-class JsonEditorWidget(forms.Widget):
-    """The Ace editor for a ``JSONField``: JSON highlighting, and a check of the JSON as you type.
+class JsonEditorWidget(forms.Textarea):
+    """A text area for a ``JSONField`` that becomes the Ace editor where the page has the Ace library.
 
-    Its HTML is a hidden ``<textarea>``, which the form submits, beside a ``<div>`` with the Ace
-    editor. The editor highlights and indents the JSON, and its web worker marks invalid JSON as
+    Its HTML is a ``<textarea>`` with the JSON, indented, which the form submits. The page loads the
+    Ace library from the jsDelivr CDN, so it is not a Python dependency, and then the widget's own
+    script, a static file. Where Ace loaded, the script hides the text area and shows the editor in
+    its place. The editor highlights and indents the JSON, and its web worker marks invalid JSON as
     you type. A ``submit`` listener stops the submission while the editor holds invalid JSON.
 
-    The page loads the Ace library from the jsDelivr CDN, so it is not a Python dependency.
+    Where Ace did not load, the page edits the text area. That is so with no access to the CDN, and
+    under a Content Security Policy that allows no script of another host.
+
+    Args:
+        attrs: The HTML attributes of the text area.
+        height: The height of the editor, as a CSS length.
     """
 
     class Media:
-        js = (ACE_EDITOR_CDN_URL,)
+        css: ClassVar = {"all": ("taxomesh_contrib_django/json_editor.css",)}
+        js = (ACE_EDITOR_CDN_URL, "taxomesh_contrib_django/json_editor.js")
 
     # Any: an override takes what django-stubs' Widget.__init__ takes, whose attrs are dict[str, Any].
     def __init__(self, attrs: dict[str, Any] | None = None, height: str = "300px") -> None:
-        super().__init__(attrs=attrs)
         self.height = height
+        # The script finds the text area by its ``data-ace-base-path``.
+        editor_attrs = {"class": "vLargeTextField", "data-ace-base-path": ACE_EDITOR_BASE_PATH, "data-height": height}
+        super().__init__(attrs={**editor_attrs, **(attrs or {})})
 
-    # Any: an override takes what django-stubs' Widget.render takes, whose attrs are dict[str, Any].
-    def render(
-        self,
-        name: str,
-        value: object,
-        attrs: dict[str, Any] | None = None,
-        renderer: BaseRenderer | None = None,
-    ) -> SafeString:
-        """Return the hidden textarea, the ``<div>`` of the Ace editor and the script that starts it."""
-        # Normalize the value to a JSON string
+    def format_value(self, value: object) -> str:
+        """Return the JSON that the text area shows, indented.
+
+        Args:
+            value: The value of the field: ``None``, JSON text, or a value that JSON can hold.
+
+        Returns:
+            ``{}`` for ``None``. Text that is not JSON as it is, so that the user can correct it.
+        """
         if value is None:
-            json_str = "{}"
-        elif isinstance(value, str):
-            # Django's JSONField.prepare_value() returns compact JSON; re-indent for readability.
-            try:
-                json_str = json.dumps(json.loads(value), indent=2, ensure_ascii=False)
-            except (ValueError, TypeError):
-                json_str = value  # invalid JSON — show as-is so the editor can flag it
-        else:
-            json_str = json.dumps(value, indent=2, ensure_ascii=False)
-
-        # Derive element IDs
-        final_attrs = self.build_attrs(self.attrs, attrs or {})
-        textarea_id = str(final_attrs.get("id", f"id_{name}"))
-        editor_div_id = f"ace__{textarea_id}"
-
-        # Build the HTML elements (format_html escapes user-supplied values)
-        textarea_html = format_html(
-            '<textarea name="{}" id="{}" style="display:none">{}</textarea>',
-            name,
-            textarea_id,
-            json_str,
-        )
-        div_html = format_html(
-            '<div id="{}" style="width:100%;height:{};border:1px solid #ccc"></div>',
-            editor_div_id,
-            self.height,
-        )
-
-        # Build the JS separately — all values are safe (no user input)
-        script = (
-            "<script>(function(){"
-            f'var textarea=document.getElementById("{textarea_id}");'
-            f'ace.config.set("basePath","{ACE_EDITOR_BASE_PATH}");'
-            f'var editor=ace.edit("{editor_div_id}");'
-            "editor.setOptions({"
-            '"mode":"ace/mode/json",'
-            '"theme":"ace/theme/tomorrow",'
-            '"useWorker":true,'
-            '"showPrintMargin":false'
-            "});"
-            'editor.setValue(textarea.value||"{}",-1);'
-            'editor.getSession().on("change",function(){'
-            'if(editor.getValue().trim()===""){'
-            'textarea.value="{}";'
-            "}else{"
-            "textarea.value=editor.getValue();"
-            "}"
-            "});"
-            'var form=textarea.closest("form");'
-            "if(form){"
-            'form.addEventListener("submit",function(event){'
-            "var annotations=editor.getSession().getAnnotations();"
-            'var hasErrors=annotations.some(function(a){return a.type==="error";});'
-            "if(hasErrors){"
-            "event.preventDefault();"
-            'window.alert("Metadata is not valid JSON. Correct it, then save.");'
-            "}"
-            "});"
-            "}"
-            "})();</script>"
-        )
-
-        return mark_safe(str(textarea_html) + str(div_html) + script)
+            return "{}"
+        if not isinstance(value, str):
+            return json.dumps(value, indent=2, ensure_ascii=False)
+        try:
+            return json.dumps(json.loads(value), indent=2, ensure_ascii=False)  # a form field gives compact text
+        except ValueError:
+            return value
 
 
 class JsonObjectFormField(forms.JSONField):
@@ -181,7 +134,7 @@ class TaxomeshForeignKeyWidget(AutocompleteSelect):
             opts = self.field.remote_field.model._meta
             url = reverse(f"admin:{opts.app_label}_{opts.model_name}_change", args=[value])
             link = format_html(
-                ' <a href="{}" title="View in admin" style="margin-left:4px">&#8599;</a>',
+                ' <a href="{}" title="View in admin">&#8599;</a>',
                 url,
             )
             return mark_safe(output + link)

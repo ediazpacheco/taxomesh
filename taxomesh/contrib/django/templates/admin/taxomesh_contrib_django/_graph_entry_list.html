@@ -1,60 +1,60 @@
 {% load taxomesh_tags %}
 {% for entry in entries %}
-  <div
-    class="taxomesh-entry"
-    data-kind="{{ entry.kind }}"
-    data-id="{{ entry.id }}"
-    data-parent-id="{{ entry.parent_id }}"
-    data-sort-index="{{ entry.sort_index }}"
-    data-depth="{{ entry.depth }}"
-    draggable="true"
-    style="--depth: {{ entry.depth }};"
-  >
-    {% if entry.enabled %}
-      <span style="color: #28a745;" title="enabled">&#10003;</span>
-    {% else %}
-      <span style="color: #dc3545;" title="disabled">&#10007;</span>
-    {% endif %}
-
-    {% if entry.has_children %}
-      <button class="taxomesh-toggle">[+]</button>
-    {% endif %}
-
-    {% if entry.kind == "category" %}
-      <span class="taxomesh-drag-handle" title="Drag to reorder or move">⠿</span>
-      <span class="taxomesh-label">
-        <a href="{% url 'admin:taxomesh_contrib_django_categorymodel_change' entry.id %}">{{ entry.name }}</a>
-      </span>
-    {% else %}
-      <span class="taxomesh-drag-handle" title="Drag to reorder or move">⠿</span>
-      {% with entry_rels=item_relations|get_value:entry.id %}
-        {% if entry_rels %}
-          <button class="taxomesh-toggle taxomesh-rel-toggle" data-item-id="{{ entry.id }}">[+]</button>
+  {% with relations=item_relations|get_value:entry.id %}
+  <div class="taxomesh-node">
+    <div
+      class="taxomesh-entry"
+      data-kind="{{ entry.kind }}"
+      data-id="{{ entry.id }}"
+      data-parent-id="{{ entry.parent_id }}"
+    >
+      {% if entry.enabled %}
+        <span class="taxomesh-status taxomesh-enabled" title="enabled">&#10003;</span>
+      {% else %}
+        <span class="taxomesh-status taxomesh-disabled" title="disabled">&#10007;</span>
+      {% endif %}
+      {% for guide in guides %}<span class="taxomesh-guide"></span>{% endfor %}
+      <span class="taxomesh-slot">
+        {% if entry.has_children %}
+          <button type="button" class="taxomesh-toggle" aria-expanded="false" aria-label="Children of {{ entry.name }}"></button>
+        {% elif relations %}
+          <button type="button" class="taxomesh-toggle" aria-expanded="false" aria-label="Relations of {{ entry.name }}"></button>
         {% endif %}
-      {% endwith %}
-      <span class="taxomesh-label">
-        <a href="{% url 'admin:taxomesh_contrib_django_itemmodel_change' entry.id %}">{{ entry.name }}</a>
       </span>
-    {% endif %}
-
-    {% if entry.linked_record_url %}
-      <a href="{{ entry.linked_record_url }}" title="View in admin" style="text-decoration:none; font-size:0.85em;">&#8599;</a>
+      {% if can_drag %}
+        <span class="taxomesh-drag-handle" draggable="true" title="Drag to reorder or move">&#10303;</span>
+      {% endif %}
+      <span class="taxomesh-label">
+        {% if entry.kind == "category" %}
+          <a href="{% url 'admin:taxomesh_contrib_django_categorymodel_change' entry.id %}">{{ entry.name }}</a>
+          {% if entry.parent_count > 1 %}<span class="taxomesh-parents">{{ entry.parent_count }} parents</span>{% endif %}
+        {% else %}
+          <a href="{% url 'admin:taxomesh_contrib_django_itemmodel_change' entry.id %}">{{ entry.name }}</a>
+          <span class="taxomesh-kind">item</span>
+        {% endif %}
+        {% if entry.linked_record_url %}
+          <a href="{{ entry.linked_record_url }}" title="View in admin">&#8599;</a>
+        {% endif %}
+      </span>
+      <span class="taxomesh-position">{{ entry.sort_index }}</span>
+      <span class="taxomesh-id" title="{{ entry.id }}">{{ entry.id|slice:":8" }}</span>
+    </div>
+    {% if entry.has_children %}
+      <div
+        class="taxomesh-children"
+        data-url="{{ children_url }}?parent_id={{ entry.id }}&amp;depth={{ entry.depth|add:1 }}&amp;sort_by={{ sort_by|urlencode }}"
+        hidden
+      ></div>
+    {% elif relations %}
+      <div class="taxomesh-relations" hidden>
+        {% for relation in relations %}
+          <div class="taxomesh-relation">
+            {% for guide in guides %}<span class="taxomesh-guide"></span>{% endfor %}<span class="taxomesh-guide"></span>
+            <span class="taxomesh-kind">{{ relation.relation_type }}</span> &#8594; {{ relation.target_item_name }}
+          </div>
+        {% endfor %}
+      </div>
     {% endif %}
   </div>
-
-  {% if entry.kind == "item" %}
-    {% with entry_rels=item_relations|get_value:entry.id %}
-      {% if entry_rels %}
-        <div
-          class="taxomesh-relations"
-          data-item-id="{{ entry.id }}"
-          style="--item-depth: {{ entry.depth }};"
-        >
-          {% for rel in entry_rels %}
-            <div>[{{ rel.relation_type }}] &#8594; {{ rel.target_item_name }}</div>
-          {% endfor %}
-        </div>
-      {% endif %}
-    {% endwith %}
-  {% endif %}
+  {% endwith %}
 {% endfor %}
