@@ -161,7 +161,8 @@ A Django view makes the same calls. For a row, it returns
 serializers' output. `graph_to_dict` returns a dict, and `items_to_list` and `categories_to_list` a
 list, which needs `JsonResponse(..., safe=False)`.
 
-A request schema refuses bad input with `pydantic.ValidationError`. Neither that error nor a
+A request schema refuses bad input with `pydantic.ValidationError`, and so a field that it does not have:
+a misspelled filter is an error, and never a search without it. Neither that error nor a
 `TypeError` is a `TaxomeshError`, so `errors.to_status_and_body` would answer 500 for them. FastAPI answers 422
 itself when the schema is a parameter of the endpoint: a body, or the query string of `search_items`.
 Where your own code builds the schema, as a Django view does, catch the error and answer 422.

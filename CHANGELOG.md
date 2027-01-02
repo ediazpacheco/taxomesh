@@ -109,6 +109,9 @@ result and its errors. A renamed error keeps its base classes, its message and i
   the `taxomesh.toml` of the working directory need not exist.
 - **Breaking.** `svc.items.add_relation` on a stored relation keeps its metadata when `metadata` is
   left out (`UNSET`), where it stored `{}`. `{}` clears it, and `None` raises `TypeError`.
+- **Breaking.** An HTTP request schema refuses a field that it does not have, with
+  `pydantic.ValidationError`. Before, it ignored the field, so a category search that still sends
+  `parent_id` would search every category. An extra parameter in a query string is refused too.
 - **Breaking.** `metadata` nested deeper than 100 levels raises `TaxomeshValidationError`. Before, it
   failed in JSON with an error about a circular reference, or raised `RecursionError`. A stored value
   still loads.

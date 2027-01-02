@@ -6,6 +6,7 @@ from uuid import UUID
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from taxomesh.contrib.api import schemas
 from taxomesh.contrib.api.schemas import (
     AddCategoryParentRequest,
     AddItemToCategoryRequest,
@@ -405,3 +406,24 @@ class TestUpdateSchemasPublishNoDefault:
     @pytest.mark.parametrize("schema", UPDATE_SCHEMAS, ids=[s.__name__ for s in UPDATE_SCHEMAS])
     def test_an_empty_body_sets_nothing(self, schema: type[BaseModel]) -> None:
         assert schema.model_validate({}).model_fields_set == set()
+
+
+REQUESTS = [schema for name, schema in vars(schemas).items() if name.endswith("Request") and not name.startswith("_")]
+
+
+class TestUnknownField:
+    """A request with a field that its schema does not have is refused, so that a misspelled one is not ignored."""
+
+    def test_every_request_schema_is_covered(self) -> None:
+        assert len(REQUESTS) == 10
+
+    @pytest.mark.parametrize("schema", REQUESTS, ids=lambda schema: schema.__name__)
+    def test_an_unknown_field_is_refused_by_its_name(self, schema: type[BaseModel]) -> None:
+        with pytest.raises(ValidationError) as raised:
+            schema.model_validate({"unknown_field": 1})
+        assert (("unknown_field",), "extra_forbidden") in [(e["loc"], e["type"]) for e in raised.value.errors()]
+
+    def test_a_category_search_with_the_earlier_parent_id_is_refused(self) -> None:
+        """Ignored, it would search every category."""
+        with pytest.raises(ValidationError, match="parent_id"):
+            SearchCategoriesRequest.model_validate({"query": "jazz", "parent_id": str(UUID(int=1))})
