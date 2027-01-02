@@ -123,13 +123,22 @@ delete_item_relation_link(source_item_id: UUID, target_item_id: UUID, relation_t
 delete_item_tag_link(item_id: UUID, tag_id: UUID) -> bool
 delete_tag(tag_id: UUID) -> bool
 describe() -> RepositoryInfo
-find_category_by_external_id(external_id: str) -> Category | None
-find_category_by_id(category_id: UUID) -> Category | None
-find_category_by_slug(slug: str) -> Category | None
-find_item_by_external_id(external_id: str) -> Item | None
-find_item_by_id(item_id: UUID) -> Item | None
-find_item_by_slug(slug: str) -> Item | None
-find_tag_by_id(tag_id: UUID) -> Tag | None
+get_category_by_external_id(external_id: str) -> Category | None
+get_category_by_id(category_id: UUID) -> Category | None
+get_category_by_slug(slug: str) -> Category | None
+get_item_by_external_id(external_id: str) -> Item | None
+get_item_by_id(item_id: UUID) -> Item | None
+get_item_by_slug(slug: str) -> Item | None
+get_many_categories_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]
+get_many_categories_by_id(category_ids: Collection[UUID], *, enabled: bool | None = None) -> Mapping[UUID, Category]
+get_many_categories_by_slug(slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]
+get_many_category_ids_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, UUID]
+get_many_item_ids_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, UUID]
+get_many_items_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]
+get_many_items_by_id(item_ids: Collection[UUID], *, enabled: bool | None = None) -> Mapping[UUID, Item]
+get_many_items_by_slug(slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]
+get_many_tags_by_id(tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]
+get_tag_by_id(tag_id: UUID) -> Tag | None
 in_transaction: property -> bool
 list_categories(*, enabled: bool | None = True) -> Sequence[Category]
 list_category_parent_links(*, category_ids: Collection[UUID] | None = None, parent_category_ids: Collection[UUID] | None = None) -> Sequence[CategoryParentLink]
@@ -138,15 +147,6 @@ list_item_relation_links(item_ids: Collection[UUID], *, relation_types: Collecti
 list_item_tag_links(*, item_ids: Collection[UUID] | None = None, tag_ids: Collection[UUID] | None = None) -> Sequence[ItemTagLink]
 list_items(*, enabled: bool | None = True) -> Sequence[Item]
 list_tags() -> Sequence[Tag]
-map_categories_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]
-map_categories_by_id(category_ids: Collection[UUID], *, enabled: bool | None = None) -> Mapping[UUID, Category]
-map_categories_by_slug(slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]
-map_category_ids_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, UUID]
-map_item_ids_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, UUID]
-map_items_by_external_id(external_ids: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]
-map_items_by_id(item_ids: Collection[UUID], *, enabled: bool | None = None) -> Mapping[UUID, Item]
-map_items_by_slug(slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]
-map_tags_by_id(tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]
 save_category(category: Category, *, expected_version: int | None = None) -> Category
 save_category_parent_link(link: CategoryParentLink) -> None
 save_item(item: Item, *, expected_version: int | None = None) -> Item
@@ -158,8 +158,8 @@ save_tag(tag: Tag) -> None
 count_categories(*, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True) -> int
 count_items(*, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True) -> int
 count_tags() -> int
-find_last_category_parent_link(parent_category_id: UUID) -> CategoryParentLink | None
-find_last_item_category_link(category_id: UUID) -> ItemCategoryLink | None
+get_last_category_parent_link(parent_category_id: UUID) -> CategoryParentLink | None
+get_last_item_category_link(category_id: UUID) -> ItemCategoryLink | None
 list_categories_by_name(name: str) -> Sequence[Category]
 list_categories_page(*, parent_category_id: UUID | None = None, item_id: UUID | None = None, enabled: bool | None = True, offset: int = 0, limit: int | None = None) -> Sequence[Category]
 list_item_ids_in_categories(category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]

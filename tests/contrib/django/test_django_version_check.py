@@ -52,7 +52,7 @@ def test_a_stale_category_version_is_refused_by_the_same_update(repo: DjangoRepo
         repo.save_category(row.model_copy(update={"name": "Vals"}), expected_version=0)
     updates, selects = _statements(captured)
     assert (len(updates), selects) == (1, [])
-    stored = repo.find_category_by_id(row.category_id)
+    stored = repo.get_category_by_id(row.category_id)
     assert stored is not None
     assert (stored.name, stored.version) == ("Milonga", 1)
 
@@ -65,7 +65,7 @@ def test_a_stale_item_version_is_refused_by_one_update(repo: DjangoRepository) -
         repo.save_item(row.model_copy(update={"name": "Paica"}), expected_version=0)
     updates, selects = _statements(captured)
     assert (len(updates), selects) == (1, [])
-    stored = repo.find_item_by_id(row.item_id)
+    stored = repo.get_item_by_id(row.item_id)
     assert stored is not None
     assert (stored.name, stored.version) == ("Mina", 1)
 

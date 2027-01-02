@@ -177,7 +177,7 @@ class TestItemSearchScopedRecursively:
         assert _names(results) == {"Tango On"}
 
     def test_false_returns_disabled_only(self, service: TaxomeshService) -> None:
-        """The same repair on the branch that reached the rows through ``map_items_by_id``."""
+        """The same repair on the branch that reached the rows through ``get_many_items_by_id``."""
         tree = _build(service)
 
         results = service.items.search("tango", category=tree.parent_id, recursive=True, enabled=False)

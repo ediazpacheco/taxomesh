@@ -17,38 +17,38 @@ def repo() -> DjangoRepository:
 
 
 # ---------------------------------------------------------------------------
-# find_item_by_external_id — found/not-found
+# get_item_by_external_id — found/not-found
 # ---------------------------------------------------------------------------
 
 
-def test_find_item_by_external_id_found(repo: DjangoRepository) -> None:
+def test_get_item_by_external_id_found(repo: DjangoRepository) -> None:
     item = Item(name="Item", external_id="django-ext")
     repo.save_item(item)
-    result = repo.find_item_by_external_id("django-ext")
+    result = repo.get_item_by_external_id("django-ext")
     assert result is not None
     assert result.item_id == item.item_id
 
 
-def test_find_item_by_external_id_not_found(repo: DjangoRepository) -> None:
-    result = repo.find_item_by_external_id("no-such-id")
+def test_get_item_by_external_id_not_found(repo: DjangoRepository) -> None:
+    result = repo.get_item_by_external_id("no-such-id")
     assert result is None
 
 
 # ---------------------------------------------------------------------------
-# find_category_by_external_id — found/not-found
+# get_category_by_external_id — found/not-found
 # ---------------------------------------------------------------------------
 
 
-def test_find_category_by_external_id_found(repo: DjangoRepository) -> None:
+def test_get_category_by_external_id_found(repo: DjangoRepository) -> None:
     cat = Category(name="Test", external_id="django-cat-ext")
     repo.save_category(cat)
-    result = repo.find_category_by_external_id("django-cat-ext")
+    result = repo.get_category_by_external_id("django-cat-ext")
     assert result is not None
     assert result.category_id == cat.category_id
 
 
-def test_find_category_by_external_id_not_found(repo: DjangoRepository) -> None:
-    result = repo.find_category_by_external_id("no-such-cat")
+def test_get_category_by_external_id_not_found(repo: DjangoRepository) -> None:
+    result = repo.get_category_by_external_id("no-such-cat")
     assert result is None
 
 
@@ -69,7 +69,7 @@ def test_save_item_resave_same_item_does_not_raise(repo: DjangoRepository) -> No
     item = Item(name="Item", external_id="dj-resave-ext")
     repo.save_item(item)
     repo.save_item(item.model_copy(update={"name": "Updated"}))
-    result = repo.find_item_by_id(item.item_id)
+    result = repo.get_item_by_id(item.item_id)
     assert result is not None
     assert result.name == "Updated"
 
@@ -78,7 +78,7 @@ def test_save_item_none_external_id_does_not_conflict(repo: DjangoRepository) ->
     """Multiple NULL external_ids must not trigger unique constraint violation."""
     items = [repo.save_item(Item(name="Item", external_id=None)) for _ in range(3)]
 
-    assert repo.map_items_by_id([item.item_id for item in items]) == {item.item_id: item for item in items}
+    assert repo.get_many_items_by_id([item.item_id for item in items]) == {item.item_id: item for item in items}
 
 
 # ---------------------------------------------------------------------------
@@ -98,7 +98,7 @@ def test_save_category_resave_same_category_does_not_raise(repo: DjangoRepositor
     cat = Category(name="Original", external_id="dj-resave-cat-ext")
     repo.save_category(cat)
     repo.save_category(cat.model_copy(update={"name": "Updated"}))
-    result = repo.find_category_by_id(cat.category_id)
+    result = repo.get_category_by_id(cat.category_id)
     assert result is not None
     assert result.name == "Updated"
 
@@ -107,7 +107,7 @@ def test_save_category_none_external_id_does_not_conflict(repo: DjangoRepository
     """Multiple NULL external_ids must not trigger unique constraint violation."""
     categories = [repo.save_category(Category(name="NullCat", external_id=None)) for _ in range(3)]
 
-    stored = repo.map_categories_by_id([category.category_id for category in categories])
+    stored = repo.get_many_categories_by_id([category.category_id for category in categories])
     assert stored == {category.category_id: category for category in categories}
 
 
@@ -119,7 +119,7 @@ def test_save_category_none_external_id_does_not_conflict(repo: DjangoRepository
 def test_item_none_external_id_round_trip(repo: DjangoRepository) -> None:
     item = Item(name="Item", external_id=None)
     repo.save_item(item)
-    result = repo.find_item_by_id(item.item_id)
+    result = repo.get_item_by_id(item.item_id)
     assert result is not None
     assert result.external_id is None
 
@@ -127,6 +127,6 @@ def test_item_none_external_id_round_trip(repo: DjangoRepository) -> None:
 def test_category_none_external_id_round_trip(repo: DjangoRepository) -> None:
     cat = Category(name="Test", external_id=None)
     repo.save_category(cat)
-    result = repo.find_category_by_id(cat.category_id)
+    result = repo.get_category_by_id(cat.category_id)
     assert result is not None
     assert result.external_id is None

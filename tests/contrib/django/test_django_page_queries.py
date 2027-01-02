@@ -293,8 +293,8 @@ def keyed() -> Keyed:
 def test_an_identifier_map_reads_its_keys_in_one_query_and_builds_no_row(keyed: Keyed) -> None:
     repository = DjangoRepository()
     for member, expected in (
-        (repository.map_item_ids_by_external_id, keyed.item_ids),
-        (repository.map_category_ids_by_external_id, keyed.category_ids),
+        (repository.get_many_item_ids_by_external_id, keyed.item_ids),
+        (repository.get_many_category_ids_by_external_id, keyed.category_ids),
     ):
         with rows_built() as built, CaptureQueriesContext(connection) as queries:
             answer = member(keyed.keys)

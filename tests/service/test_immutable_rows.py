@@ -37,7 +37,7 @@ class TestASave:
         assert row.version == 0
         assert (inserted.category_id, inserted.version) == (row.category_id, 0)
         assert (replaced.name, replaced.version) == ("Tango", 1)
-        stored = service.repository.find_category_by_id(row.category_id)
+        stored = service.repository.get_category_by_id(row.category_id)
         assert stored is not None
         assert stored.version == 1
 
@@ -48,7 +48,7 @@ class TestASave:
         assert row.version == 0
         assert (inserted.item_id, inserted.version) == (row.item_id, 0)
         assert (replaced.name, replaced.version) == ("Percanta", 1)
-        stored = service.repository.find_item_by_id(row.item_id)
+        stored = service.repository.get_item_by_id(row.item_id)
         assert stored is not None
         assert stored.version == 1
 
@@ -213,7 +213,7 @@ class TestARefusedUpdate:
         """An external id the check misses, as a write landing in between would, is refused by the save."""
         service.items.create("A", external_id="taken")
         b = service.items.create("B")
-        monkeypatch.setattr(service.repository, "find_item_by_external_id", lambda _external_id: None)
+        monkeypatch.setattr(service.repository, "get_item_by_external_id", lambda _external_id: None)
         message = "External id 'taken' is already used by another item"
         with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.items.update(b.item_id, name="B2", external_id="taken")
@@ -228,7 +228,7 @@ class TestARefusedUpdate:
         """An external id the check misses, as a write landing in between would, is refused by the save."""
         service.categories.create("X", external_id="taken")
         y = service.categories.create("Y")
-        monkeypatch.setattr(service.repository, "find_category_by_external_id", lambda _external_id: None)
+        monkeypatch.setattr(service.repository, "get_category_by_external_id", lambda _external_id: None)
         message = "External id 'taken' is already used by another category"
         with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.categories.update(y.category_id, name="Y2", external_id="taken")

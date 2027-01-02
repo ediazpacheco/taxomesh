@@ -78,7 +78,7 @@ def test_a_slug_is_text(kind: Members, wrong: object, named: str) -> None:
 
 
 def test_a_slug_of_the_implicit_root_finds_nothing(service: TaxomeshService) -> None:
-    root = service.repository.find_category_by_id(service._root_id)
+    root = service.repository.get_category_by_id(service._root_id)
     assert root is not None
     service.repository.save_category(root.model_copy(update={"slug": "root"}))
     assert service.categories.get_many_by_slug(["root"]) == {}

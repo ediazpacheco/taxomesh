@@ -127,37 +127,41 @@ READS: dict[str, tuple[Read, type[ModelBase], "models.QuerySet[models.Model]"]] 
         Category,
         CATEGORIES.exclude(name="__root__")[1:3],
     ),
-    "map_categories_by_id": (
-        lambda r: by_key(r.map_categories_by_id(ids(CategoryModel)), "category_id"),
+    "get_many_categories_by_id": (
+        lambda r: by_key(r.get_many_categories_by_id(ids(CategoryModel)), "category_id"),
         Category,
         CATEGORIES,
     ),
-    "map_categories_by_external_id": (
-        lambda r: by_key(r.map_categories_by_external_id([f"category-{n}" for n in range(SIZE)]), "external_id"),
+    "get_many_categories_by_external_id": (
+        lambda r: by_key(r.get_many_categories_by_external_id([f"category-{n}" for n in range(SIZE)]), "external_id"),
         Category,
         CATEGORIES.exclude(external_id=None),
     ),
-    "map_categories_by_slug": (
-        lambda r: by_key(r.map_categories_by_slug([f"category-{n}" for n in range(SIZE)]), "slug"),
+    "get_many_categories_by_slug": (
+        lambda r: by_key(r.get_many_categories_by_slug([f"category-{n}" for n in range(SIZE)]), "slug"),
         Category,
         CATEGORIES.exclude(slug=""),
     ),
     "list_items": (lambda r: r.list_items(enabled=None), Item, ITEMS),
     "list_items-disabled": (lambda r: r.list_items(enabled=False), Item, ITEMS.filter(enabled=False)),
     "list_items_page": (lambda r: r.list_items_page(enabled=None, offset=1, limit=2), Item, ITEMS[1:3]),
-    "map_items_by_id": (lambda r: by_key(r.map_items_by_id(ids(ItemModel)), "item_id"), Item, ITEMS),
-    "map_items_by_external_id": (
-        lambda r: by_key(r.map_items_by_external_id([f"item-{n}" for n in range(SIZE)]), "external_id"),
+    "get_many_items_by_id": (lambda r: by_key(r.get_many_items_by_id(ids(ItemModel)), "item_id"), Item, ITEMS),
+    "get_many_items_by_external_id": (
+        lambda r: by_key(r.get_many_items_by_external_id([f"item-{n}" for n in range(SIZE)]), "external_id"),
         Item,
         ITEMS.exclude(external_id=None),
     ),
-    "map_items_by_slug": (
-        lambda r: by_key(r.map_items_by_slug([f"item-{n}" for n in range(SIZE)]), "slug"),
+    "get_many_items_by_slug": (
+        lambda r: by_key(r.get_many_items_by_slug([f"item-{n}" for n in range(SIZE)]), "slug"),
         Item,
         ITEMS.exclude(slug=""),
     ),
     "list_tags": (lambda r: r.list_tags(), Tag, TagModel.objects.all()),
-    "map_tags_by_id": (lambda r: by_key(r.map_tags_by_id(ids(TagModel)), "tag_id"), Tag, TagModel.objects.all()),
+    "get_many_tags_by_id": (
+        lambda r: by_key(r.get_many_tags_by_id(ids(TagModel)), "tag_id"),
+        Tag,
+        TagModel.objects.all(),
+    ),
     "list_category_parent_links": (lambda r: r.list_category_parent_links(), CategoryParentLink, PARENT_LINKS),
     "list_item_category_links": (lambda r: r.list_item_category_links(), ItemCategoryLink, ITEM_CATEGORY_LINKS),
     "list_item_relation_links": (
@@ -225,7 +229,7 @@ def test_a_read_that_matches_nothing_is_empty() -> None:
     TagModel.objects.all().delete()
     assert repository.list_tags() == []
     assert repository.list_item_relation_links(ids(ItemModel)) == []
-    assert repository.map_items_by_id([]) == {}
+    assert repository.get_many_items_by_id([]) == {}
 
 
 @pytest.mark.skipif(connection.vendor != "sqlite", reason="only SQLite stores a name over the limit of its column")

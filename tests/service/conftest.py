@@ -94,7 +94,7 @@ class InMemoryRepository:
         self._categories[category.category_id] = stored
         return stored
 
-    def find_category_by_id(self, category_id: UUID) -> Category | None:
+    def get_category_by_id(self, category_id: UUID) -> Category | None:
         """Return category by id, or None."""
         return self._categories.get(category_id)
 
@@ -128,7 +128,7 @@ class InMemoryRepository:
         self._items[item.item_id] = stored
         return stored
 
-    def find_item_by_id(self, item_id: UUID) -> Item | None:
+    def get_item_by_id(self, item_id: UUID) -> Item | None:
         """Return item by id, or None."""
         return self._items.get(item_id)
 
@@ -153,7 +153,7 @@ class InMemoryRepository:
         """Insert or update a tag."""
         self._tags[tag.tag_id] = tag
 
-    def find_tag_by_id(self, tag_id: UUID) -> Tag | None:
+    def get_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return tag by id, or None."""
         return self._tags.get(tag_id)
 
@@ -161,7 +161,7 @@ class InMemoryRepository:
         """Return all tags."""
         return list(self._tags.values())
 
-    def map_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
+    def get_many_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
         """Return the found tags keyed by id."""
         return {tag_id: self._tags[tag_id] for tag_id in tag_ids if tag_id in self._tags}
 
@@ -307,15 +307,15 @@ class InMemoryRepository:
 
     # --- External-ID lookup ---
 
-    def find_item_by_external_id(self, external_id: str) -> Item | None:
+    def get_item_by_external_id(self, external_id: str) -> Item | None:
         """Return the item with the given external_id, or None."""
         return next((item for item in self._items.values() if item.external_id == external_id), None)
 
-    def find_category_by_external_id(self, external_id: str) -> Category | None:
+    def get_category_by_external_id(self, external_id: str) -> Category | None:
         """Return the category with the given external_id, or None."""
         return next((cat for cat in self._categories.values() if cat.external_id == external_id), None)
 
-    def map_items_by_id(
+    def get_many_items_by_id(
         self,
         item_ids: Collection[UUID],
         *,
@@ -329,7 +329,7 @@ class InMemoryRepository:
                 result[item_id] = item
         return result
 
-    def map_categories_by_id(
+    def get_many_categories_by_id(
         self,
         category_ids: Collection[UUID],
         *,
@@ -343,7 +343,7 @@ class InMemoryRepository:
                 result[category_id] = category
         return result
 
-    def map_items_by_external_id(
+    def get_many_items_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -352,7 +352,7 @@ class InMemoryRepository:
         """Return items whose external_id is in external_ids."""
         return bulk_lookup_by_external_id(self._items, external_ids, enabled)
 
-    def map_categories_by_external_id(
+    def get_many_categories_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -361,15 +361,17 @@ class InMemoryRepository:
         """Return categories whose external_id is in external_ids."""
         return bulk_lookup_by_external_id(self._categories, external_ids, enabled)
 
-    def map_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+    def get_many_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
         """Return items whose slug is in slugs."""
         return {r.slug: r for r in self._items.values() if r.slug in slugs and enabled in (None, r.enabled)}
 
-    def map_categories_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]:
+    def get_many_categories_by_slug(
+        self, slugs: Collection[str], *, enabled: bool | None = None
+    ) -> Mapping[str, Category]:
         """Return categories whose slug is in slugs."""
         return {r.slug: r for r in self._categories.values() if r.slug in slugs and enabled in (None, r.enabled)}
 
-    def map_item_ids_by_external_id(
+    def get_many_item_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -378,7 +380,7 @@ class InMemoryRepository:
         """Return the identifier of each item whose external_id is in external_ids, in one pass."""
         return bulk_ids_by_external_id(self._items, external_ids, enabled)
 
-    def map_category_ids_by_external_id(
+    def get_many_category_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -387,11 +389,11 @@ class InMemoryRepository:
         """Return the identifier of each category whose external_id is in external_ids, in one pass."""
         return bulk_ids_by_external_id(self._categories, external_ids, enabled)
 
-    def find_item_by_slug(self, slug: str) -> Item | None:
+    def get_item_by_slug(self, slug: str) -> Item | None:
         """Return the item with the given slug, or None."""
         return next((i for i in self._items.values() if i.slug == slug), None)
 
-    def find_category_by_slug(self, slug: str) -> Category | None:
+    def get_category_by_slug(self, slug: str) -> Category | None:
         """Return the category with the given slug, or None."""
         return next((c for c in self._categories.values() if c.slug == slug), None)
 
@@ -527,18 +529,15 @@ class CountingRepository:
     and overrides a fixed list of eight methods, so it counts nothing on the file or Django
     backends.
 
-    A read is any callable whose name starts with ``get_``, ``list_``, ``find_``, ``map_`` or
-    ``count_``. The port's single-row lookups are ``find_*`` and its keyed batch reads ``map_*``: without
-    those prefixes the proxy would count none of them, and every read-count assertion would
-    pass while measuring nothing. Configuration introspection needs no exclusion: ``describe()``
-    carries no read prefix.
+    A read is any callable whose name starts with ``get_``, ``list_`` or ``count_``. Configuration
+    introspection needs no exclusion: ``describe()`` carries no read prefix.
 
     The service finds each member of the port by its name, so the counter has the members of the
     backend that it wraps, the optional ones too. A test that needs a backend with fewer optional
     members names the ones to hide.
     """
 
-    _READ_PREFIXES = ("get_", "list_", "find_", "map_", "count_")
+    _READ_PREFIXES = ("get_", "list_", "count_")
 
     def __init__(self, wrapped: TaxomeshRepositoryBase, *, hidden: Collection[str] = ()) -> None:
         assert set(hidden) <= OPTIONAL_MEMBERS

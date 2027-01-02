@@ -23,7 +23,7 @@ def test_graph_view_lists_all_categories(admin_client: Client) -> None:
     svc = TaxomeshService(repository=DjangoRepository())
     svc.categories.create(name="AdminVisible")
     cat_off = svc.categories.create(name="AdminHidden")
-    cat_off_obj = DjangoRepository().find_category_by_id(cat_off.category_id)
+    cat_off_obj = DjangoRepository().get_category_by_id(cat_off.category_id)
     assert cat_off_obj is not None
     DjangoRepository().save_category(cat_off_obj.model_copy(update={"enabled": False}))
 

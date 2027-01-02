@@ -69,7 +69,7 @@ def test_an_index_serves_the_last_item_category_link() -> None:
     shelf, _ = _shelf(TaxomeshService(repository=repository), 5)
 
     with CaptureQueriesContext(connection) as queries:
-        repository.find_last_item_category_link(shelf.category_id)
+        repository.get_last_item_category_link(shelf.category_id)
     assert len(queries.captured_queries) == 1
     with connection.cursor() as cursor:
         cursor.execute(f"EXPLAIN QUERY PLAN {queries.captured_queries[0]['sql']}")
@@ -86,4 +86,4 @@ def test_a_database_error_is_a_repository_error() -> None:
         patch.object(repository._item_category_links, "get_queryset", side_effect=django.db.DatabaseError("db down")),
         pytest.raises(TaxomeshRepositoryError, match="db down"),
     ):
-        repository.find_last_item_category_link(uuid4())
+        repository.get_last_item_category_link(uuid4())

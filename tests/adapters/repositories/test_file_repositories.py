@@ -131,7 +131,7 @@ class TestTheFile:
         category_id = str(_uuid(1))
         document = {"categories": {category_id: {"category_id": category_id, "name": "X", "description": None}}}
         path.write_text(_dump(kind, document), encoding="utf-8")
-        stored = _open(kind, path).find_category_by_id(_uuid(1))
+        stored = _open(kind, path).get_category_by_id(_uuid(1))
         assert stored is not None
         assert stored.description == ""
 
@@ -289,9 +289,9 @@ class TestAReopenedStore:
         repo.save_tag(tag)
 
         reopened = _open(kind, path)
-        assert reopened.find_category_by_id(_uuid(1)) == category
-        assert reopened.find_item_by_id(_uuid(2)) == item
-        assert reopened.find_tag_by_id(_uuid(3)) == tag
+        assert reopened.get_category_by_id(_uuid(1)) == category
+        assert reopened.get_item_by_id(_uuid(2)) == item
+        assert reopened.get_tag_by_id(_uuid(3)) == tag
 
     def test_links_come_back_with_their_last_sort_index(self, kind: FileKind, path: Path) -> None:
         repo = _open(kind, path)

@@ -370,7 +370,7 @@ class TestUnpagedCalls:
 
         assert listing(**filters, limit=2, offset=1) == first
         if _reads_pages(counting_service) and form.name in RECURSIVE_FORMS:
-            assert counting_service.reads.calls == ["map_items_by_id"]  # the rows, never from the cache
+            assert counting_service.reads.calls == ["get_many_items_by_id"]  # the rows, never from the cache
         else:
             assert counting_service.reads.total == 0
 
@@ -394,18 +394,18 @@ SLICED_FORMS: tuple[str, ...] = ("items-tag", "items-tag-with-no-item")
 # the check of each filter, the parent links, the tag links, the identifiers and the page's rows.
 RECURSIVE_FORMS: dict[str, list[str]] = {
     "items-recursive": [
-        "find_category_by_id",
+        "get_category_by_id",
         "list_category_parent_links",
         "list_item_ids_in_categories",
-        "map_items_by_id",
+        "get_many_items_by_id",
     ],
     "items-recursive-tag": [
-        "find_category_by_id",
-        "find_tag_by_id",
+        "get_category_by_id",
+        "get_tag_by_id",
         "list_item_tag_links",
         "list_category_parent_links",
         "list_item_ids_in_categories",
-        "map_items_by_id",
+        "get_many_items_by_id",
     ],
 }
 
@@ -417,8 +417,8 @@ FULL_LISTING_READS: tuple[str, ...] = (
     "list_item_category_links",
     "list_category_parent_links",
     "list_item_tag_links",
-    "map_items_by_id",
-    "map_categories_by_id",
+    "get_many_items_by_id",
+    "get_many_categories_by_id",
 )
 
 
@@ -472,10 +472,10 @@ class TestReadPath:
         assert len(page) == 2
         if _reads_pages(counting_service):
             assert counting_service.reads.calls == reads
-            assert counting_service.reads.rows_of("map_items_by_id") == 2
+            assert counting_service.reads.rows_of("get_many_items_by_id") == 2
         else:
             assert counting_service.reads.count_of("list_item_ids_in_categories") == 0
-            assert counting_service.reads.rows_of("map_items_by_id") > 2
+            assert counting_service.reads.rows_of("get_many_items_by_id") > 2
 
     def test_a_recursive_page_past_the_end_reads_no_row(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -485,7 +485,7 @@ class TestReadPath:
         assert svc.items.list(category=store.top, recursive=True, offset=10**6) == ()
 
         if _reads_pages(counting_service):
-            assert counting_service.reads.count_of("map_items_by_id") == 0
+            assert counting_service.reads.count_of("get_many_items_by_id") == 0
 
     @pytest.mark.parametrize("name", [*SLICED_FORMS, *RECURSIVE_FORMS])
     def test_a_page_of_a_listing_ordered_by_the_service_reads_no_page(
@@ -522,7 +522,7 @@ class TestReadPath:
         listing(**filters, limit=2, offset=2)
 
         if _reads_pages(counting_service) and form.name in RECURSIVE_FORMS:
-            assert counting_service.reads.calls == ["map_items_by_id"]  # the identifiers are in the cache
+            assert counting_service.reads.calls == ["get_many_items_by_id"]  # the identifiers are in the cache
         elif _reads_pages(counting_service) and form.name not in SLICED_FORMS:
             assert _page_reads(counting_service) == 1  # each page is a read of its own
         else:

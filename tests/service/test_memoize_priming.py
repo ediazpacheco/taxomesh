@@ -166,8 +166,8 @@ class TestReadThrough:
         counting_service.reads.reset()
         svc.categories.list(parent=parent.category_id)
 
-        assert counting_service.reads.count_of("map_categories_by_id") == 0
-        assert counting_service.reads.count_of("find_category_by_id") == 0
+        assert counting_service.reads.count_of("get_many_categories_by_id") == 0
+        assert counting_service.reads.count_of("get_category_by_id") == 0
 
     def test_a_mixed_batch_fetches_only_the_uncached_rows(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -187,7 +187,7 @@ class TestReadThrough:
 
         assert {c.category_id for c in listed} == {k.category_id for k in kids}
         # One batch, not one for each row that the cache does not hold, and not one for the cached ones.
-        assert counting_service.reads.count_of("map_categories_by_id") == 1
+        assert counting_service.reads.count_of("get_many_categories_by_id") == 1
 
 
 class TestWalkReadCounts:
@@ -201,7 +201,7 @@ class TestWalkReadCounts:
         assert walk(svc, root.category_id) == 12
         assert counting_service.reads.total == 18
         assert counting_service.reads.total < PER_ROW_WALK_12N
-        assert counting_service.reads.count_of("find_category_by_id") == 1
+        assert counting_service.reads.count_of("get_category_by_id") == 1
 
     def test_walk_84_nodes_depth_3(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -211,7 +211,7 @@ class TestWalkReadCounts:
         assert walk(svc, root.category_id) == 84
         assert counting_service.reads.total == 107
         assert counting_service.reads.total < PER_ROW_WALK_84N
-        assert counting_service.reads.count_of("find_category_by_id") == 1
+        assert counting_service.reads.count_of("get_category_by_id") == 1
 
     def test_walk_consumer_shaped_tree(self, counting_service: CountedService) -> None:
         """103, not 0 and not 102.
@@ -227,7 +227,7 @@ class TestWalkReadCounts:
         assert walk(svc, root.category_id) == 74
         assert counting_service.reads.total == 103
         assert counting_service.reads.total < PER_ROW_WALK_CONSUMER
-        assert counting_service.reads.count_of("find_category_by_id") == 1
+        assert counting_service.reads.count_of("get_category_by_id") == 1
 
     def test_a_second_walk_inside_the_ttl_costs_nothing(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -379,7 +379,7 @@ class TestPrimedEntriesStayCorrect:
         svc.categories._listing.clear_cache()
         counting_service.reads.reset()
         svc.categories.list(parent=parent.category_id)
-        assert counting_service.reads.count_of("map_categories_by_id") == 1
+        assert counting_service.reads.count_of("get_many_categories_by_id") == 1
 
     def test_an_absent_row_is_not_primed(self, counting_service: CountedService) -> None:
         svc = counting_service.service

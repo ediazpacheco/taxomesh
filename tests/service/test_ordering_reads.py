@@ -106,9 +106,7 @@ def test_a_new_parent_reads_its_ancestors_and_not_the_store(counting_service: Co
 
     # One link for each of the three levels, the top one to the implicit root, and the two siblings
     # when the backend does not find the last link.
-    assert reads.rows_of("list_category_parent_links") == (
-        3 if hasattr(reads, "find_last_category_parent_link") else 5
-    )
+    assert reads.rows_of("list_category_parent_links") == (3 if hasattr(reads, "get_last_category_parent_link") else 5)
     assert link.sort_index == 2
 
 
@@ -123,7 +121,7 @@ def test_a_stored_parent_keeps_its_position_and_reads_no_sibling_on_an_extended_
 
     counting_service.cold()
     assert svc.categories.add_parent(children[0], parent).sort_index == 0
-    assert reads.count_of("find_last_category_parent_link") == 0
+    assert reads.count_of("get_last_category_parent_link") == 0
 
 
 def test_a_category_move_reads_the_ancestors_and_the_siblings(counting_service: CountedService) -> None:

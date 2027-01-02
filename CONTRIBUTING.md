@@ -94,7 +94,7 @@ the entries of published releases, or messages that another library writes.
 3. Write a procedure as instructions in the imperative, and behavior as statements of fact.
 4. Use one term for one concept, as the terminology list gives it, and define a technical term before
    you use it. Keep a familiar Python term where it is precise, such as subscript or `KeyError`.
-   Never rename a Python name to fit a term: the port's `find_item_by_id` is a lookup.
+   Never rename a Python name to fit a term: the port's `get_item_by_id` is a lookup.
 5. Keep each qualification, exception, scope and unit. Do not make a claim simpler if the simpler
    claim is false.
 6. Use a list or a table for parallel facts. Keep the reasons and the examples that a reader needs.
@@ -129,7 +129,7 @@ Each term has one meaning in the project's text.
 | implicit root | The stored category named `__root__`. In storage, each root category has a parent link to it. No member returns it, and every member treats its identifier as that of a category that is not stored. | Always "the implicit root", in full: it is not a root category, and "root" alone names neither. In `svc.load_graph(root=…)`, `root` is the category that a smaller graph starts at. |
 | collection | `svc.categories`, `svc.items` or `svc.tags`: the object that has the members for one kind of entity. The service builds the three. | "Container" only for the forms that the collections share with the graph snapshot. |
 | subject | The entity that a member acts on, given positionally, such as the item of `items.add_tag(item, tag)`. | A filter is not a subject. |
-| lookup | A member that finds rows, or their identifiers, by key and answers a miss without raising, unless a batch lookup is given `strict=True`: `get`, `get_by_*` and `get_many*`, and on the port `find_*` and `map_*`. | "Batch lookup" for `get_many*` and `map_*`. |
+| lookup | A member that finds rows, or their identifiers, by key and answers a miss without raising, unless a batch lookup is given `strict=True`: `get`, `get_by_*` and `get_many*`, and on the port `get_*` and `get_many_*`. | "Batch lookup" for `get_many*`. |
 | listing | A `list*` member, or the tuple that it returns. | |
 | page | The rows of one listing from position `offset`, at most `limit` of them: the listing sliced, `full[offset:offset + limit]`. | A page is a tuple, as a listing is. |
 | sort index | The position of a parent link, a category link or a relation, lower first: its `sort_index`. | |

@@ -11,13 +11,22 @@ TaxomeshRepositoryBase.delete_item_relation_link(self, source_item_id: uuid.UUID
 TaxomeshRepositoryBase.delete_item_tag_link(self, item_id: uuid.UUID, tag_id: uuid.UUID) -> builtins.bool
 TaxomeshRepositoryBase.delete_tag(self, tag_id: uuid.UUID) -> builtins.bool
 TaxomeshRepositoryBase.describe(self) -> taxomesh.domain.info.RepositoryInfo
-TaxomeshRepositoryBase.find_category_by_external_id(self, external_id: builtins.str) -> taxomesh.domain.models.category.Category | None
-TaxomeshRepositoryBase.find_category_by_id(self, category_id: uuid.UUID) -> taxomesh.domain.models.category.Category | None
-TaxomeshRepositoryBase.find_category_by_slug(self, slug: builtins.str) -> taxomesh.domain.models.category.Category | None
-TaxomeshRepositoryBase.find_item_by_external_id(self, external_id: builtins.str) -> taxomesh.domain.models.item.Item | None
-TaxomeshRepositoryBase.find_item_by_id(self, item_id: uuid.UUID) -> taxomesh.domain.models.item.Item | None
-TaxomeshRepositoryBase.find_item_by_slug(self, slug: builtins.str) -> taxomesh.domain.models.item.Item | None
-TaxomeshRepositoryBase.find_tag_by_id(self, tag_id: uuid.UUID) -> taxomesh.domain.models.tag.Tag | None
+TaxomeshRepositoryBase.get_category_by_external_id(self, external_id: builtins.str) -> taxomesh.domain.models.category.Category | None
+TaxomeshRepositoryBase.get_category_by_id(self, category_id: uuid.UUID) -> taxomesh.domain.models.category.Category | None
+TaxomeshRepositoryBase.get_category_by_slug(self, slug: builtins.str) -> taxomesh.domain.models.category.Category | None
+TaxomeshRepositoryBase.get_item_by_external_id(self, external_id: builtins.str) -> taxomesh.domain.models.item.Item | None
+TaxomeshRepositoryBase.get_item_by_id(self, item_id: uuid.UUID) -> taxomesh.domain.models.item.Item | None
+TaxomeshRepositoryBase.get_item_by_slug(self, slug: builtins.str) -> taxomesh.domain.models.item.Item | None
+TaxomeshRepositoryBase.get_many_categories_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.category.Category]
+TaxomeshRepositoryBase.get_many_categories_by_id(self, category_ids: collections.abc.Collection[uuid.UUID], *, enabled: bool | None = None) -> collections.abc.Mapping[uuid.UUID, taxomesh.domain.models.category.Category]
+TaxomeshRepositoryBase.get_many_categories_by_slug(self, slugs: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.category.Category]
+TaxomeshRepositoryBase.get_many_category_ids_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, uuid.UUID]
+TaxomeshRepositoryBase.get_many_item_ids_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, uuid.UUID]
+TaxomeshRepositoryBase.get_many_items_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.item.Item]
+TaxomeshRepositoryBase.get_many_items_by_id(self, item_ids: collections.abc.Collection[uuid.UUID], *, enabled: bool | None = None) -> collections.abc.Mapping[uuid.UUID, taxomesh.domain.models.item.Item]
+TaxomeshRepositoryBase.get_many_items_by_slug(self, slugs: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.item.Item]
+TaxomeshRepositoryBase.get_many_tags_by_id(self, tag_ids: collections.abc.Collection[uuid.UUID]) -> collections.abc.Mapping[uuid.UUID, taxomesh.domain.models.tag.Tag]
+TaxomeshRepositoryBase.get_tag_by_id(self, tag_id: uuid.UUID) -> taxomesh.domain.models.tag.Tag | None
 TaxomeshRepositoryBase.in_transaction: property -> builtins.bool
 TaxomeshRepositoryBase.list_categories(self, *, enabled: bool | None = True) -> collections.abc.Sequence[taxomesh.domain.models.category.Category]
 TaxomeshRepositoryBase.list_category_parent_links(self, *, category_ids: collections.abc.Collection[uuid.UUID] | None = None, parent_category_ids: collections.abc.Collection[uuid.UUID] | None = None) -> collections.abc.Sequence[taxomesh.domain.models.category_parent_link.CategoryParentLink]
@@ -26,15 +35,6 @@ TaxomeshRepositoryBase.list_item_relation_links(self, item_ids: collections.abc.
 TaxomeshRepositoryBase.list_item_tag_links(self, *, item_ids: collections.abc.Collection[uuid.UUID] | None = None, tag_ids: collections.abc.Collection[uuid.UUID] | None = None) -> collections.abc.Sequence[taxomesh.domain.models.item_tag_link.ItemTagLink]
 TaxomeshRepositoryBase.list_items(self, *, enabled: bool | None = True) -> collections.abc.Sequence[taxomesh.domain.models.item.Item]
 TaxomeshRepositoryBase.list_tags(self) -> collections.abc.Sequence[taxomesh.domain.models.tag.Tag]
-TaxomeshRepositoryBase.map_categories_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.category.Category]
-TaxomeshRepositoryBase.map_categories_by_id(self, category_ids: collections.abc.Collection[uuid.UUID], *, enabled: bool | None = None) -> collections.abc.Mapping[uuid.UUID, taxomesh.domain.models.category.Category]
-TaxomeshRepositoryBase.map_categories_by_slug(self, slugs: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.category.Category]
-TaxomeshRepositoryBase.map_category_ids_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, uuid.UUID]
-TaxomeshRepositoryBase.map_item_ids_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, uuid.UUID]
-TaxomeshRepositoryBase.map_items_by_external_id(self, external_ids: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.item.Item]
-TaxomeshRepositoryBase.map_items_by_id(self, item_ids: collections.abc.Collection[uuid.UUID], *, enabled: bool | None = None) -> collections.abc.Mapping[uuid.UUID, taxomesh.domain.models.item.Item]
-TaxomeshRepositoryBase.map_items_by_slug(self, slugs: collections.abc.Collection[str], *, enabled: bool | None = None) -> collections.abc.Mapping[str, taxomesh.domain.models.item.Item]
-TaxomeshRepositoryBase.map_tags_by_id(self, tag_ids: collections.abc.Collection[uuid.UUID]) -> collections.abc.Mapping[uuid.UUID, taxomesh.domain.models.tag.Tag]
 TaxomeshRepositoryBase.save_category(self, category: taxomesh.domain.models.category.Category, *, expected_version: int | None = None) -> taxomesh.domain.models.category.Category
 TaxomeshRepositoryBase.save_category_parent_link(self, link: taxomesh.domain.models.category_parent_link.CategoryParentLink) -> None
 TaxomeshRepositoryBase.save_item(self, item: taxomesh.domain.models.item.Item, *, expected_version: int | None = None) -> taxomesh.domain.models.item.Item
@@ -45,8 +45,8 @@ TaxomeshRepositoryBase.save_tag(self, tag: taxomesh.domain.models.tag.Tag) -> No
 TaxomeshOptionalRepositoryBase.count_categories(self, *, parent_category_id: uuid.UUID | None = None, item_id: uuid.UUID | None = None, enabled: bool | None = True) -> builtins.int
 TaxomeshOptionalRepositoryBase.count_items(self, *, category_id: uuid.UUID | None = None, tag_id: uuid.UUID | None = None, enabled: bool | None = True) -> builtins.int
 TaxomeshOptionalRepositoryBase.count_tags(self) -> builtins.int
-TaxomeshOptionalRepositoryBase.find_last_category_parent_link(self, parent_category_id: uuid.UUID) -> taxomesh.domain.models.category_parent_link.CategoryParentLink | None
-TaxomeshOptionalRepositoryBase.find_last_item_category_link(self, category_id: uuid.UUID) -> taxomesh.domain.models.item_category_link.ItemCategoryLink | None
+TaxomeshOptionalRepositoryBase.get_last_category_parent_link(self, parent_category_id: uuid.UUID) -> taxomesh.domain.models.category_parent_link.CategoryParentLink | None
+TaxomeshOptionalRepositoryBase.get_last_item_category_link(self, category_id: uuid.UUID) -> taxomesh.domain.models.item_category_link.ItemCategoryLink | None
 TaxomeshOptionalRepositoryBase.list_categories_by_name(self, name: builtins.str) -> collections.abc.Sequence[taxomesh.domain.models.category.Category]
 TaxomeshOptionalRepositoryBase.list_categories_page(self, *, parent_category_id: uuid.UUID | None = None, item_id: uuid.UUID | None = None, enabled: bool | None = True, offset: builtins.int = 0, limit: int | None = None) -> collections.abc.Sequence[taxomesh.domain.models.category.Category]
 TaxomeshOptionalRepositoryBase.list_item_ids_in_categories(self, category_ids: collections.abc.Sequence[uuid.UUID], *, enabled: bool | None = True) -> collections.abc.Sequence[uuid.UUID]

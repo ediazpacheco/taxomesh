@@ -35,7 +35,7 @@ class TestAnUpdateKeepsAnotherServicesChange:
         version = renamed.version if with_version else None
         target = held if by_row else held.item_id
         updated = service.items.update(target, metadata={"k": 1}, expected_version=version)
-        stored = service.repository.find_item_by_id(held.item_id)
+        stored = service.repository.get_item_by_id(held.item_id)
         assert stored is not None
         assert (updated.name, stored.name, stored.version, dict(stored.metadata)) == ("Mina", "Mina", 2, {"k": 1})
 
@@ -50,7 +50,7 @@ class TestAnUpdateKeepsAnotherServicesChange:
         version = renamed.version if with_version else None
         target = held if by_row else held.category_id
         updated = service.categories.update(target, description="danced", expected_version=version)
-        stored = service.repository.find_category_by_id(held.category_id)
+        stored = service.repository.get_category_by_id(held.category_id)
         assert stored is not None
         assert (updated.name, stored.name, stored.version, stored.description) == ("Milonga", "Milonga", 2, "danced")
 
@@ -59,7 +59,7 @@ class TestAnUpdateKeepsAnotherServicesChange:
         assert service.tags[held] == held
         other.tags.update(held, name="pinned")
         service.tags.update(held, metadata={"k": 1})
-        stored = service.repository.find_tag_by_id(held.tag_id)
+        stored = service.repository.get_tag_by_id(held.tag_id)
         assert stored is not None
         assert (stored.name, dict(stored.metadata)) == ("pinned", {"k": 1})
 
@@ -73,7 +73,7 @@ class TestAnUpdateOfADeletedRow:
         other.items.delete(held)
         with pytest.raises(TaxomeshItemNotFoundError):
             service.items.update(held, name="Mina")
-        assert service.repository.find_item_by_id(held.item_id) is None
+        assert service.repository.get_item_by_id(held.item_id) is None
 
     def test_a_category(self, service: TaxomeshService, other: TaxomeshService) -> None:
         held = service.categories.create("Tango")
@@ -81,7 +81,7 @@ class TestAnUpdateOfADeletedRow:
         other.categories.delete(held)
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.categories.update(held, name="Milonga")
-        assert service.repository.find_category_by_id(held.category_id) is None
+        assert service.repository.get_category_by_id(held.category_id) is None
 
 
 class TestALinkWriteNamingADeletedRow:

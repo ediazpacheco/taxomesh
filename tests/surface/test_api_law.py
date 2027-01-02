@@ -35,7 +35,7 @@ from tests.surface._surface import SUBJECTS, public_names, render_member
 COLLECTION_NAMES = ["categories", "items", "tags"]
 
 # The unique keys a ``_by_`` name may address rows by. ``_by_id`` is the port's read by identifier
-# (``find_item_by_id``, ``map_items_by_id``).
+# (``get_item_by_id``, ``get_many_items_by_id``).
 UNIQUE_KEY_SUFFIXES: Final[tuple[str, ...]] = ("_by_id", "_by_slug", "_by_external_id")
 
 # The fields of a row that are not unique and that a listing may be named by.
@@ -122,15 +122,15 @@ def _returns(rendered: str) -> str:
 def _keeps_its_verb(name: str, returns: str) -> bool:
     """Whether the first word of a member name tells what the member returns.
 
-    ``list`` returns a sequence. ``get_many`` and ``map`` return a mapping. Any other ``get``, and
-    ``find``, return one row or ``None``. ``count`` returns an ``int``. And the reverse: a sequence
+    ``list`` returns a sequence. ``get_many`` returns a mapping. Any other ``get`` returns one
+    row or ``None``. ``count`` returns an ``int``. And the reverse: a sequence
     of rows comes from a ``list`` member, or from ``search``, a verb that says so by itself.
     """
     if name.startswith("list"):
         return returns.startswith("Sequence[")
-    if name.startswith(("get_many", "map_")):
+    if name.startswith("get_many"):
         return returns.startswith(("Mapping[", "dict["))
-    if name.startswith(("get", "find_")):
+    if name.startswith("get"):
         return returns.endswith("| None")
     if name.startswith("count"):
         return returns == "int"
@@ -188,7 +188,7 @@ class TestNamingLaw:
 
         For a lookup the field is a unique key, ``id``, ``slug`` or ``external_id``, and the lookup
         may return one row (``get_by_slug``) or a batch (``get_many_by_external_id``, the port's
-        ``map_items_by_id``). A field that several rows can share, the ``name``, is for a listing
+        ``get_many_items_by_id``). A field that several rows can share, the ``name``, is for a listing
         alone (the port's ``list_categories_by_name``), whose prefix says that it returns several
         rows. What the rule forbids is ``_by_`` naming a filter over a relation, such as the
         categories holding an item, which ``categories.list(item=…)`` spells as a keyword filter.
@@ -200,11 +200,11 @@ class TestNamingLaw:
     @pytest.mark.parametrize(
         ("name", "misused"),
         [
-            ("find_item_by_id", False),
+            ("get_item_by_id", False),
             ("get_many_by_external_id", False),
             ("list_categories_by_name", False),
-            ("find_category_by_name", True),
-            ("map_items_by_name", True),
+            ("get_category_by_name", True),
+            ("get_many_items_by_name", True),
             ("list_categories_by_item", True),
             ("list_items_by_category", True),
         ],
@@ -216,7 +216,7 @@ class TestNamingLaw:
         assert _misuses_by(name) is misused
 
     def test_the_first_word_of_a_name_tells_what_the_member_returns(self) -> None:
-        """``list`` returns a sequence, and ``get`` or ``find`` one row or ``None``, on every public member."""
+        """``list`` returns a sequence, and ``get`` one row or ``None``, on every public member."""
         offenders = [
             rendered
             for subject in SUBJECTS
@@ -235,8 +235,8 @@ class TestNamingLaw:
             ("list_item_category_links", "Mapping[UUID, ItemCategoryLink]", False),
             ("get_by_slug", "Category | None", True),
             ("get_by_slug", "Sequence[Category]", False),
-            ("find_item_by_id", "Item", False),
-            ("map_items_by_id", "Mapping[UUID, Item]", True),
+            ("get_item_by_id", "Item", False),
+            ("get_many_items_by_id", "Mapping[UUID, Item]", True),
             ("get_many", "Sequence[Item]", False),
             ("count_items", "int", True),
             ("create", "Category", True),
@@ -444,10 +444,10 @@ class TestPortServiceSeparation:
         """No shared name reports absence with ``None`` on the port while the service raises.
 
         **The offender list is empty for a structural reason, not a measured one: read this
-        before trusting it as evidence.** Every nullable port member is ``find_*``
-        (``find_category_by_id``, ``find_item_by_id``, ``find_tag_by_id``, ...) and the service has no ``find_*``
-        member at all, so the nullable sets of the two layers are disjoint and this probe cannot
-        fire while the naming holds.
+        before trusting it as evidence.** Every nullable port member names its entity
+        (``get_category_by_id``, ``get_item_by_id``, ``get_tag_by_id``, ...), and the service has no such
+        member, since its collections hold the lookups. So the nullable sets of the two layers are
+        disjoint, and this probe cannot fire while the naming holds.
 
         It fires the moment a port ``get_category -> Category | None`` sits beside a raising
         service member of that name.

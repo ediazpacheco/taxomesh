@@ -7,7 +7,7 @@ from taxomesh.ports.repository import TaxomeshOptionalRepositoryBase, TaxomeshRe
 from tests.surface._surface import SUBJECTS, public_names
 
 REQUIRED_MEMBERS = {"save_item_category_link", "delete_item_category_link", "list_item_category_links"}
-OPTIONAL_MEMBERS = {"find_last_item_category_link", "save_item_category_links"}
+OPTIONAL_MEMBERS = {"get_last_item_category_link", "save_item_category_links"}
 
 
 def _says_parent_for_the_category_of_an_item(name: str) -> bool:
@@ -34,6 +34,6 @@ def test_no_public_name_says_parent_for_the_category_of_an_item() -> None:
 
 def test_the_probe_knows_the_old_names() -> None:
     assert _says_parent_for_the_category_of_an_item("ItemParentLink")
-    assert _says_parent_for_the_category_of_an_item("find_last_item_parent_link")
+    assert _says_parent_for_the_category_of_an_item("get_last_item_parent_link")
     assert not _says_parent_for_the_category_of_an_item("save_category_parent_link")
     assert not _says_parent_for_the_category_of_an_item("ItemCategoryLink")

@@ -13,7 +13,7 @@ class TestParityCategoriesListEnabled:
     def test_enabled_true_returns_only_enabled_across_backends(self, service: TaxomeshService) -> None:
         service.categories.create(name="ParityEnabled")
         cat_off = service.categories.create(name="ParityDisabled")
-        cat_off_obj = service.repository.find_category_by_id(cat_off.category_id)
+        cat_off_obj = service.repository.get_category_by_id(cat_off.category_id)
         assert cat_off_obj is not None
         service.repository.save_category(cat_off_obj.model_copy(update={"enabled": False}))
         service._cache.clear()
@@ -26,7 +26,7 @@ class TestParityCategoriesListEnabled:
     def test_enabled_none_returns_both_across_backends(self, service: TaxomeshService) -> None:
         service.categories.create(name="ParityAll1")
         cat_off = service.categories.create(name="ParityAll2")
-        cat_off_obj = service.repository.find_category_by_id(cat_off.category_id)
+        cat_off_obj = service.repository.get_category_by_id(cat_off.category_id)
         assert cat_off_obj is not None
         service.repository.save_category(cat_off_obj.model_copy(update={"enabled": False}))
         service._cache.clear()
@@ -120,7 +120,7 @@ class TestParityCategoriesListByParentEnabled:
         dark = service.categories.create(name="ChildDark")
         service.categories.add_parent(live.category_id, parent.category_id, sort_index=0)
         service.categories.add_parent(dark.category_id, parent.category_id, sort_index=1)
-        dark_row = service.repository.find_category_by_id(dark.category_id)
+        dark_row = service.repository.get_category_by_id(dark.category_id)
         assert dark_row is not None
         service.repository.save_category(dark_row.model_copy(update={"enabled": False}))
         service._cache.clear()

@@ -569,7 +569,7 @@ class FileRepositoryBase(ABC):
         return stored
 
     @_reading
-    def find_category_by_id(self, category_id: UUID) -> Category | None:
+    def get_category_by_id(self, category_id: UUID) -> Category | None:
         """Return the category with this identifier, or ``None``.
 
         Args:
@@ -660,7 +660,7 @@ class FileRepositoryBase(ABC):
         return stored
 
     @_reading
-    def find_item_by_id(self, item_id: UUID) -> Item | None:
+    def get_item_by_id(self, item_id: UUID) -> Item | None:
         """Return the item with this identifier, or ``None``.
 
         Args:
@@ -729,7 +729,7 @@ class FileRepositoryBase(ABC):
         self._tags[tag.tag_id] = tag
 
     @_reading
-    def find_tag_by_id(self, tag_id: UUID) -> Tag | None:
+    def get_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return the tag with this identifier, or ``None``.
 
         Args:
@@ -750,7 +750,7 @@ class FileRepositoryBase(ABC):
         return list(self._tags.values())
 
     @_reading
-    def map_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
+    def get_many_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
         """Return the tags whose ``tag_id`` is in ``tag_ids``.
 
         Args:
@@ -1113,7 +1113,7 @@ class FileRepositoryBase(ABC):
     # ------------------------------------------------------------------
 
     @_reading
-    def find_item_by_external_id(self, external_id: str) -> Item | None:
+    def get_item_by_external_id(self, external_id: str) -> Item | None:
         """Return the item with this external id, or ``None``.
 
         Args:
@@ -1125,7 +1125,7 @@ class FileRepositoryBase(ABC):
         return next((item for item in self._items.values() if item.external_id == external_id), None)
 
     @_reading
-    def find_category_by_external_id(self, external_id: str) -> Category | None:
+    def get_category_by_external_id(self, external_id: str) -> Category | None:
         """Return the category with this external id, or ``None``.
 
         Args:
@@ -1138,7 +1138,7 @@ class FileRepositoryBase(ABC):
         return next((cat for cat in self._categories.values() if cat.external_id == external_id), None)
 
     @_reading
-    def map_items_by_id(
+    def get_many_items_by_id(
         self,
         item_ids: Collection[UUID],
         *,
@@ -1158,7 +1158,7 @@ class FileRepositoryBase(ABC):
         return _rows_by_id(self._items, item_ids, enabled)
 
     @_reading
-    def map_categories_by_id(
+    def get_many_categories_by_id(
         self,
         category_ids: Collection[UUID],
         *,
@@ -1178,7 +1178,7 @@ class FileRepositoryBase(ABC):
         return _rows_by_id(self._categories, category_ids, enabled)
 
     @_reading
-    def map_items_by_external_id(
+    def get_many_items_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1198,7 +1198,7 @@ class FileRepositoryBase(ABC):
         return bulk_lookup_by_external_id(self._items, external_ids, enabled)
 
     @_reading
-    def map_item_ids_by_external_id(
+    def get_many_item_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1218,7 +1218,7 @@ class FileRepositoryBase(ABC):
         return bulk_ids_by_external_id(self._items, external_ids, enabled)
 
     @_reading
-    def map_categories_by_external_id(
+    def get_many_categories_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1241,7 +1241,7 @@ class FileRepositoryBase(ABC):
         return bulk_lookup_by_external_id(self._categories, external_ids, enabled)
 
     @_reading
-    def map_category_ids_by_external_id(
+    def get_many_category_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1264,7 +1264,7 @@ class FileRepositoryBase(ABC):
         return bulk_ids_by_external_id(self._categories, external_ids, enabled)
 
     @_reading
-    def find_item_by_slug(self, slug: str) -> Item | None:
+    def get_item_by_slug(self, slug: str) -> Item | None:
         """Return the item with this slug, or ``None``.
 
         Args:
@@ -1276,7 +1276,7 @@ class FileRepositoryBase(ABC):
         return next((i for i in self._items.values() if i.slug == slug), None)
 
     @_reading
-    def find_category_by_slug(self, slug: str) -> Category | None:
+    def get_category_by_slug(self, slug: str) -> Category | None:
         """Return the category with this slug, or ``None``.
 
         Args:
@@ -1288,7 +1288,7 @@ class FileRepositoryBase(ABC):
         return next((c for c in self._categories.values() if c.slug == slug), None)
 
     @_reading
-    def map_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+    def get_many_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
         """Return the items whose slug is in ``slugs``, keyed by slug.
 
         Args:
@@ -1303,7 +1303,9 @@ class FileRepositoryBase(ABC):
         return _rows_by_slug(self._items, slugs, enabled)
 
     @_reading
-    def map_categories_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]:
+    def get_many_categories_by_slug(
+        self, slugs: Collection[str], *, enabled: bool | None = None
+    ) -> Mapping[str, Category]:
         """Return the categories whose slug is in ``slugs``, keyed by slug.
 
         The service leaves out the implicit root, and the repository does not.

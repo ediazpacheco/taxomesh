@@ -58,7 +58,7 @@ def _store(svc: TaxomeshService) -> Store:
     live = svc.tags.create("live")
     gone = svc.tags.create("gone")
     del svc.tags[gone]
-    root = svc.repository.find_category_by_id(svc._root_id)
+    root = svc.repository.get_category_by_id(svc._root_id)
     assert root is not None
     svc.repository.save_category(root.model_copy(update={"external_id": ROOT_KEY}))
     svc._cache.clear()
@@ -238,7 +238,7 @@ class TestReads:
         with pytest.raises(TaxomeshItemNotFoundError):
             svc.items.list(external_ids=["a", "c"], strict=True, limit=1)
 
-        assert reads.calls == ["map_item_ids_by_external_id"]
+        assert reads.calls == ["get_many_item_ids_by_external_id"]
 
     def test_get_many_reads_as_without_the_flag(self, counting_service: CountedService) -> None:
         svc, reads = counting_service.service, counting_service.reads

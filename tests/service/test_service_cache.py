@@ -49,9 +49,9 @@ def _mock_repo() -> MagicMock:
     cat = Category(category_id=cat_id, name="TestCat")
     item = Item(name="Item", external_id="test-item", item_id=item_id)
     tag = Tag(tag_id=tag_id, name="testtag")
-    repo.find_category_by_id.return_value = cat
+    repo.get_category_by_id.return_value = cat
     repo.list_categories.return_value = [cat]
-    repo.find_item_by_id.return_value = item
+    repo.get_item_by_id.return_value = item
     repo.list_items.return_value = [item]
     repo.list_tags.return_value = [tag]
     repo.list_category_parent_links.return_value = []
@@ -63,10 +63,10 @@ class TestServiceCategoriesSubscriptCaching:
     def test_categories_subscript_called_once_when_cached(self) -> None:
         repo = _mock_repo()
         svc = _make_service(repo)
-        cat_id = repo.find_category_by_id.return_value.category_id
+        cat_id = repo.get_category_by_id.return_value.category_id
         svc.categories[cat_id]
         svc.categories[cat_id]
-        repo.find_category_by_id.assert_called_once()
+        repo.get_category_by_id.assert_called_once()
 
 
 class TestServiceCacheInvalidationOnWrite:
@@ -74,16 +74,16 @@ class TestServiceCacheInvalidationOnWrite:
         repo = _mock_repo()
         new_cat = Category(category_id=uuid4(), name="NewCat")
         repo.save_category.return_value = None
-        repo.find_category_by_id.return_value = new_cat
+        repo.get_category_by_id.return_value = new_cat
         svc = _make_service(repo)
 
         cat_id = new_cat.category_id
-        repo.find_category_by_id.return_value = new_cat
+        repo.get_category_by_id.return_value = new_cat
         svc.categories[cat_id]
 
         svc.categories.create(name="Another")
         svc.categories[cat_id]
-        assert repo.find_category_by_id.call_count == 2
+        assert repo.get_category_by_id.call_count == 2
 
 
 class TestServiceReadMethodsCaching:
@@ -101,10 +101,10 @@ class TestServiceReadMethodsCaching:
     def test_items_subscript_cached(self) -> None:
         repo = _mock_repo()
         svc = _make_service(repo)
-        item_id = repo.find_item_by_id.return_value.item_id
+        item_id = repo.get_item_by_id.return_value.item_id
         svc.items[item_id]
         svc.items[item_id]
-        repo.find_item_by_id.assert_called_once()
+        repo.get_item_by_id.assert_called_once()
 
     def test_items_list_cached(self) -> None:
         repo = _mock_repo()
@@ -137,7 +137,7 @@ class TestRelationWriteInvalidation:
         link = ItemRelationLink(source_item_id=src_id, target_item_id=tgt_id, relation_type="covers")
         repo.list_item_relation_links.return_value = []
         repo.save_item_relation_link.return_value = None
-        repo.find_item_by_id.return_value = Item(name="Item", external_id="x", item_id=src_id)
+        repo.get_item_by_id.return_value = Item(name="Item", external_id="x", item_id=src_id)
         svc = _make_service(repo)
 
         # Warm cache with empty result
@@ -190,62 +190,62 @@ class TestExternalIdLookupCaching:
         """Second call with same external_id must not hit repo."""
         repo = _mock_repo()
         item = Item(name="Item", external_id="ext-001", item_id=uuid4())
-        repo.find_item_by_external_id.return_value = item
+        repo.get_item_by_external_id.return_value = item
         svc = _make_service(repo)
 
         svc.items.get_by_external_id("ext-001")
         svc.items.get_by_external_id("ext-001")
-        repo.find_item_by_external_id.assert_called_once()
+        repo.get_item_by_external_id.assert_called_once()
 
     def test_categories_get_by_external_id_cached(self) -> None:
         """Second call with same external_id must not hit repo."""
         repo = _mock_repo()
         cat = Category(category_id=uuid4(), name="Cat", external_id="ext-cat-1")
-        repo.find_category_by_external_id.return_value = cat
-        repo.find_category_by_id.return_value = None  # root not involved
+        repo.get_category_by_external_id.return_value = cat
+        repo.get_category_by_id.return_value = None  # root not involved
         svc = _make_service(repo)
 
         svc.categories.get_by_external_id("ext-cat-1")
         svc.categories.get_by_external_id("ext-cat-1")
-        repo.find_category_by_external_id.assert_called_once()
+        repo.get_category_by_external_id.assert_called_once()
 
     def test_items_get_by_external_id_none_result_cached(self) -> None:
         """None result must also be cached (not re-queried)."""
         repo = _mock_repo()
-        repo.find_item_by_external_id.return_value = None
+        repo.get_item_by_external_id.return_value = None
         svc = _make_service(repo)
 
         result1 = svc.items.get_by_external_id("unknown")
         result2 = svc.items.get_by_external_id("unknown")
         assert result1 is None
         assert result2 is None
-        repo.find_item_by_external_id.assert_called_once()
+        repo.get_item_by_external_id.assert_called_once()
 
     def test_items_get_by_external_id_cache_expires_after_ttl(self) -> None:
         """Cached result must be re-fetched once the TTL window has elapsed."""
         repo = _mock_repo()
         item = Item(name="Item", external_id="ext-ttl", item_id=uuid4())
-        repo.find_item_by_external_id.return_value = item
+        repo.get_item_by_external_id.return_value = item
         svc = _make_service(repo)
 
         with patch("taxomesh.utils.memoize.time") as mock_time:
             mock_time.monotonic.return_value = 0.0
             svc.items.get_by_external_id("ext-ttl")
-            assert repo.find_item_by_external_id.call_count == 1
+            assert repo.get_item_by_external_id.call_count == 1
 
             mock_time.monotonic.return_value = 6.0  # past DEFAULT_CACHE_TTL (5 s)
             svc.items.get_by_external_id("ext-ttl")
-            assert repo.find_item_by_external_id.call_count == 2
+            assert repo.get_item_by_external_id.call_count == 2
 
     def test_different_external_ids_are_independent_cache_entries(self) -> None:
         """Distinct external IDs must each hit the repo once."""
         repo = _mock_repo()
-        repo.find_item_by_external_id.return_value = None
+        repo.get_item_by_external_id.return_value = None
         svc = _make_service(repo)
 
         svc.items.get_by_external_id("id-A")
         svc.items.get_by_external_id("id-B")
-        assert repo.find_item_by_external_id.call_count == 2
+        assert repo.get_item_by_external_id.call_count == 2
 
 
 # ---------------------------------------------------------------------------
@@ -285,7 +285,7 @@ class TestItemRelationCaching:
         src_id = uuid4()
         tgt_id = uuid4()
         repo.list_item_relation_links.return_value = []
-        repo.find_item_by_id.return_value = Item(name="Item", external_id="t", item_id=tgt_id)
+        repo.get_item_by_id.return_value = Item(name="Item", external_id="t", item_id=tgt_id)
         svc = _make_service(repo)
 
         svc.items.list_related_items(src_id)
@@ -305,7 +305,7 @@ def _repo_with_batch_relation(src_id: UUID, tgt_id: UUID) -> MagicMock:
     repo = _mock_repo()
     link = ItemRelationLink(source_item_id=src_id, target_item_id=tgt_id, relation_type="covers")
     repo.list_item_relation_links.return_value = [link]
-    repo.map_items_by_id.return_value = {
+    repo.get_many_items_by_id.return_value = {
         src_id: Item(name="Item", external_id="src", item_id=src_id),
         tgt_id: Item(name="Item", external_id="tgt", item_id=tgt_id),
     }
@@ -447,7 +447,7 @@ class TestBatchRelatedItemsCaching:
 
         src_id, tgt_id = uuid4(), uuid4()
         repo = _repo_with_batch_relation(src_id, tgt_id)
-        repo.find_item_by_id.return_value = Item(name="Item", external_id="src", item_id=src_id)
+        repo.get_item_by_id.return_value = Item(name="Item", external_id="src", item_id=src_id)
         svc = _make_service(repo)
 
         first = svc.items.get_many_related_items([src_id])
@@ -458,7 +458,7 @@ class TestBatchRelatedItemsCaching:
             ItemRelationLink(source_item_id=src_id, target_item_id=tgt_id, relation_type="covers"),
             ItemRelationLink(source_item_id=src_id, target_item_id=new_tgt, relation_type="performs"),
         ]
-        repo.map_items_by_id.return_value = {
+        repo.get_many_items_by_id.return_value = {
             src_id: Item(name="Item", external_id="src", item_id=src_id),
             tgt_id: Item(name="Item", external_id="tgt", item_id=tgt_id),
             new_tgt: Item(name="Item", external_id="new-tgt", item_id=new_tgt),
@@ -488,7 +488,7 @@ class TestBatchRelatedItemsCaching:
 
 # ---------------------------------------------------------------------------
 # Bulk target resolution in
-# items.list_related_items: one map_items_by_id call instead of N items[...] calls
+# items.list_related_items: one get_many_items_by_id call instead of N items[...] calls
 # ---------------------------------------------------------------------------
 
 
@@ -501,21 +501,21 @@ class TestListRelatedBulkResolution:
             ItemRelationLink(source_item_id=src_id, target_item_id=tgt, relation_type="covers", sort_index=position)
             for position, tgt in enumerate(tgt_ids)
         ]
-        repo.map_items_by_id.return_value = {
+        repo.get_many_items_by_id.return_value = {
             tgt: Item(name="Item", external_id=f"t{i}", item_id=tgt) for i, tgt in enumerate(tgt_ids)
         }
         return repo
 
     def test_cold_cache_uses_single_bulk_lookup(self) -> None:
-        """Targets resolve via one map_items_by_id call, never items[...]."""
+        """Targets resolve via one get_many_items_by_id call, never items[...]."""
         src_id = uuid4()
         tgt_ids = [uuid4(), uuid4(), uuid4()]
         repo = self._repo_with_links(src_id, tgt_ids)
         svc = _make_service(repo)
 
         svc.items.list_related_items(src_id)
-        repo.map_items_by_id.assert_called_once_with({*tgt_ids, src_id}, enabled=None)
-        repo.find_item_by_id.assert_not_called()
+        repo.get_many_items_by_id.assert_called_once_with({*tgt_ids, src_id}, enabled=None)
+        repo.get_item_by_id.assert_not_called()
 
     def test_link_order_is_preserved(self) -> None:
         """The result is in link order, not in the order of the batch dict."""
@@ -532,7 +532,7 @@ class TestListRelatedBulkResolution:
         src_id = uuid4()
         tgt_ids = [uuid4(), uuid4()]
         repo = self._repo_with_links(src_id, tgt_ids)
-        del repo.map_items_by_id.return_value[tgt_ids[1]]
+        del repo.get_many_items_by_id.return_value[tgt_ids[1]]
         svc = _make_service(repo)
 
         assert [item.item_id for item in svc.items.list_related_items(src_id)] == [tgt_ids[0]]
@@ -548,14 +548,14 @@ class TestListRelatedBulkResolution:
         repo.list_item_relation_links.return_value = [
             ItemRelationLink(source_item_id=src, target_item_id=tgt_id, relation_type="covers") for src in src_ids
         ]
-        repo.map_items_by_id.return_value = {
+        repo.get_many_items_by_id.return_value = {
             src: Item(name="Item", external_id=f"s{i}", item_id=src) for i, src in enumerate(src_ids)
         }
         svc = _make_service(repo)
 
         result = svc.items.list_related_items(tgt_id, direction="incoming")
-        repo.map_items_by_id.assert_called_once_with({*src_ids, tgt_id}, enabled=None)
-        repo.find_item_by_id.assert_not_called()
+        repo.get_many_items_by_id.assert_called_once_with({*src_ids, tgt_id}, enabled=None)
+        repo.get_item_by_id.assert_not_called()
         assert [item.item_id for item in result] == src_ids
 
     def test_no_links_returns_empty_without_bulk_lookup(self) -> None:
@@ -565,7 +565,7 @@ class TestListRelatedBulkResolution:
         svc = _make_service(repo)
 
         assert svc.items.list_related_items(uuid4()) == ()
-        repo.map_items_by_id.assert_not_called()
+        repo.get_many_items_by_id.assert_not_called()
 
 
 class TestItemCategoryLinkReadCaching:
@@ -949,7 +949,7 @@ class TestExternalIdsListingCaching:
 
     @staticmethod
     def _identifier_reads(counting_service: CountedService) -> int:
-        return counting_service.reads.count_of("map_item_ids_by_external_id")
+        return counting_service.reads.count_of("get_many_item_ids_by_external_id")
 
     def test_the_forms_of_one_sequence_share_one_entry(self, counting_service: CountedService) -> None:
         svc = counting_service.service

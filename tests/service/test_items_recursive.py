@@ -35,10 +35,10 @@ from tests.service.conftest import CountedService, InMemoryRepository
 # depth of the subtree. Measured at depths 1, 2, 4 and 8 before being written down.
 RECURSIVE_READS = 4
 RECURSIVE_CALLS = [
-    "find_category_by_id",
+    "get_category_by_id",
     "list_category_parent_links",
     "list_item_category_links",
-    "map_items_by_id",
+    "get_many_items_by_id",
 ]
 
 # The non-recursive listing costs one read fewer: it needs no category-parent links, because it
@@ -254,7 +254,11 @@ class TestTheReadCost:
         counting_service.service.items.list(category=chain[0].category_id)
         counting_service.service.items.list(category=chain[0].category_id, recursive=False)
 
-        assert counting_service.reads.calls == ["find_category_by_id", "list_item_category_links", "map_items_by_id"]
+        assert counting_service.reads.calls == [
+            "get_category_by_id",
+            "list_item_category_links",
+            "get_many_items_by_id",
+        ]
         assert counting_service.reads.total == NON_RECURSIVE_READS
 
 

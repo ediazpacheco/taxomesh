@@ -70,18 +70,22 @@ def scene() -> Scene:
 type Read = Callable[[DjangoRepository, Scene], object]
 
 READS: dict[str, Read] = {
-    "map_tags_by_id": lambda r, s: r.map_tags_by_id([*s.tags, *s.missing]),
-    "map_items_by_id": lambda r, s: r.map_items_by_id(s.items),
-    "map_items_by_id enabled": lambda r, s: r.map_items_by_id(s.items, enabled=True),
-    "map_categories_by_id": lambda r, s: r.map_categories_by_id([*s.categories, *s.missing], enabled=None),
-    "map_items_by_external_id": lambda r, s: r.map_items_by_external_id([f"i-{n}" for n in range(ITEMS)]),
-    "map_categories_by_external_id": lambda r, s: r.map_categories_by_external_id(
+    "get_many_tags_by_id": lambda r, s: r.get_many_tags_by_id([*s.tags, *s.missing]),
+    "get_many_items_by_id": lambda r, s: r.get_many_items_by_id(s.items),
+    "get_many_items_by_id enabled": lambda r, s: r.get_many_items_by_id(s.items, enabled=True),
+    "get_many_categories_by_id": lambda r, s: r.get_many_categories_by_id([*s.categories, *s.missing], enabled=None),
+    "get_many_items_by_external_id": lambda r, s: r.get_many_items_by_external_id([f"i-{n}" for n in range(ITEMS)]),
+    "get_many_categories_by_external_id": lambda r, s: r.get_many_categories_by_external_id(
         ["c-top", *(f"c-{n}" for n in range(LIMIT + 2))], enabled=True
     ),
-    "map_items_by_slug": lambda r, s: r.map_items_by_slug([f"item-{n}" for n in range(ITEMS)]),
-    "map_categories_by_slug": lambda r, s: r.map_categories_by_slug([f"child-{n}" for n in range(LIMIT + 2)]),
-    "map_item_ids_by_external_id": lambda r, s: r.map_item_ids_by_external_id([f"i-{n}" for n in range(ITEMS)]),
-    "map_category_ids_by_external_id": lambda r, s: r.map_category_ids_by_external_id(
+    "get_many_items_by_slug": lambda r, s: r.get_many_items_by_slug([f"item-{n}" for n in range(ITEMS)]),
+    "get_many_categories_by_slug": lambda r, s: r.get_many_categories_by_slug(
+        [f"child-{n}" for n in range(LIMIT + 2)]
+    ),
+    "get_many_item_ids_by_external_id": lambda r, s: r.get_many_item_ids_by_external_id(
+        [f"i-{n}" for n in range(ITEMS)]
+    ),
+    "get_many_category_ids_by_external_id": lambda r, s: r.get_many_category_ids_by_external_id(
         ["c-top", *(f"c-{n}" for n in range(LIMIT + 2))], enabled=True
     ),
     "list_item_tag_links by item": lambda r, s: r.list_item_tag_links(item_ids=s.items),

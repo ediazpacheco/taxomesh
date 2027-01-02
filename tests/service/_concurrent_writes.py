@@ -257,21 +257,21 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
     Schedule(
         name="add_to_category/categories.delete",
         first=lambda svc, s: svc.items.add_to_category(s.i, s.z),
-        after=lambda s: _call("find_category_by_id", s.z),
+        after=lambda s: _call("get_category_by_id", s.z),
         second=lambda svc, s: svc.categories.delete(s.z),
         expected=_ended(removed=("Z = 'Z'", "Z -> __root__")),
     ),
     Schedule(
         name="add_relation/items.delete",
         first=lambda svc, s: svc.items.add_relation(s.i, s.j, "covers"),
-        after=lambda s: _call("find_item_by_id", s.j),
+        after=lambda s: _call("get_item_by_id", s.j),
         second=lambda svc, s: svc.items.delete(s.j),
         expected=_ended(removed=("J = 'J'", "J in Y")),
     ),
     Schedule(
         name="add_tag/items.delete",
         first=lambda svc, s: svc.items.add_tag(s.i, s.t),
-        after=lambda s: _call("find_item_by_id", s.i),
+        after=lambda s: _call("get_item_by_id", s.i),
         second=lambda svc, s: svc.items.delete(s.i),
         expected=_ended(removed=("I = 'I'", "I in X")),
     ),
@@ -280,35 +280,35 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
     Schedule(
         name="items.update/items.delete",
         first=lambda svc, s: svc.items.update(s.i, slug="s"),
-        after=lambda s: _call("find_item_by_id", s.i),
+        after=lambda s: _call("get_item_by_id", s.i),
         second=lambda svc, s: svc.items.delete(s.i),
         expected=_ended(removed=("I = 'I'", "I in X")),
     ),
     Schedule(
         name="categories.update/categories.delete",
         first=lambda svc, s: svc.categories.update(s.a, slug="s"),
-        after=lambda s: _call("find_category_by_id", s.a),
+        after=lambda s: _call("get_category_by_id", s.a),
         second=lambda svc, s: svc.categories.delete(s.a),
         expected=_ended(removed=("A = 'A'", "A -> __root__")),
     ),
     Schedule(
         name="tags.update/tags.delete",
         first=lambda svc, s: svc.tags.update(s.t, name="T2"),
-        after=lambda s: _call("find_tag_by_id", s.t),
+        after=lambda s: _call("get_tag_by_id", s.t),
         second=lambda svc, s: svc.tags.delete(s.t),
         expected=_ended(removed=("T = 'T'",)),
     ),
     Schedule(
         name="items.update/items.update",
         first=lambda svc, s: svc.items.update(s.i, slug="s"),
-        after=lambda s: _call("find_item_by_id", s.i),
+        after=lambda s: _call("get_item_by_id", s.i),
         second=lambda svc, s: svc.items.update(s.i, name="I2"),
         expected=_ended(added=("I = 'I2' slug='s'",), removed=("I = 'I'",)),
     ),
     Schedule(
         name="categories.update/categories.update",
         first=lambda svc, s: svc.categories.update(s.a, slug="s"),
-        after=lambda s: _call("find_category_by_id", s.a),
+        after=lambda s: _call("get_category_by_id", s.a),
         second=lambda svc, s: svc.categories.update(s.a, name="A2"),
         expected=_ended(added=("A = 'A2' slug='s'",), removed=("A = 'A'",)),
     ),
@@ -317,28 +317,28 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
     Schedule(
         name="items.create/items.create, one slug",
         first=lambda svc, s: svc.items.create("N1", slug="s"),
-        after=lambda s: _call("find_item_by_slug", "s"),
+        after=lambda s: _call("get_item_by_slug", "s"),
         second=lambda svc, s: svc.items.create("N2", slug="s"),
         expected=_ended(second="TaxomeshDuplicateSlugError", added=("N1 = 'N1' slug='s'",)),
     ),
     Schedule(
         name="categories.create/categories.create, one slug",
         first=lambda svc, s: svc.categories.create("N1", slug="s"),
-        after=lambda s: _call("find_category_by_slug", "s"),
+        after=lambda s: _call("get_category_by_slug", "s"),
         second=lambda svc, s: svc.categories.create("N2", slug="s"),
         expected=_ended(second="TaxomeshDuplicateSlugError", added=("N1 = 'N1' slug='s'", "N1 -> __root__")),
     ),
     Schedule(
         name="items.update/items.update, one slug",
         first=lambda svc, s: svc.items.update(s.i, slug="s"),
-        after=lambda s: _call("find_item_by_slug", "s"),
+        after=lambda s: _call("get_item_by_slug", "s"),
         second=lambda svc, s: svc.items.update(s.j, slug="s"),
         expected=_ended(second="TaxomeshDuplicateSlugError", added=("I = 'I' slug='s'",), removed=("I = 'I'",)),
     ),
     Schedule(
         name="categories.update/categories.update, one slug",
         first=lambda svc, s: svc.categories.update(s.a, slug="s"),
-        after=lambda s: _call("find_category_by_slug", "s"),
+        after=lambda s: _call("get_category_by_slug", "s"),
         second=lambda svc, s: svc.categories.update(s.b, slug="s"),
         expected=_ended(second="TaxomeshDuplicateSlugError", added=("A = 'A' slug='s'",), removed=("A = 'A'",)),
     ),
@@ -361,7 +361,7 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
     Schedule(
         name="items.update/items.update, one external id",
         first=lambda svc, s: svc.items.update(s.i, external_id="e"),
-        after=lambda s: _call("find_item_by_external_id", "e"),
+        after=lambda s: _call("get_item_by_external_id", "e"),
         second=lambda svc, s: svc.items.update(s.j, external_id="e"),
         expected=_ended(
             second="TaxomeshDuplicateExternalIdError", added=("I = 'I' external_id='e'",), removed=("I = 'I'",)
@@ -370,7 +370,7 @@ SCHEDULES: Final[tuple[Schedule, ...]] = (
     Schedule(
         name="categories.update/categories.update, one external id",
         first=lambda svc, s: svc.categories.update(s.a, external_id="e"),
-        after=lambda s: _call("find_category_by_external_id", "e"),
+        after=lambda s: _call("get_category_by_external_id", "e"),
         second=lambda svc, s: svc.categories.update(s.b, external_id="e"),
         expected=_ended(
             second="TaxomeshDuplicateExternalIdError", added=("A = 'A' external_id='e'",), removed=("A = 'A'",)

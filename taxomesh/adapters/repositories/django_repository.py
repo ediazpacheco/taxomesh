@@ -552,7 +552,7 @@ class DjangoRepository:
         """
         return self._save_versioned(self._categories, "category", category, category.category_id, expected_version)
 
-    def find_category_by_id(self, category_id: UUID) -> Category | None:
+    def get_category_by_id(self, category_id: UUID) -> Category | None:
         """Return the category with this identifier, or ``None``.
 
         Args:
@@ -628,7 +628,7 @@ class DjangoRepository:
         """
         return self._save_versioned(self._items, "item", item, item.item_id, expected_version)
 
-    def find_item_by_id(self, item_id: UUID) -> Item | None:
+    def get_item_by_id(self, item_id: UUID) -> Item | None:
         """Return the item with this identifier, or ``None``.
 
         Args:
@@ -695,7 +695,7 @@ class DjangoRepository:
                 },
             )
 
-    def find_tag_by_id(self, tag_id: UUID) -> Tag | None:
+    def get_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return the tag with this identifier, or ``None``.
 
         Args:
@@ -716,7 +716,7 @@ class DjangoRepository:
         with _storage_errors():
             return _TAGS.read(self._tags.all())
 
-    def map_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
+    def get_many_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
         """Return the tags whose ``tag_id`` is in ``tag_ids``.
 
         A ``tag_id__in`` query does the lookup, one for each part of ``tag_ids`` that the database
@@ -998,7 +998,7 @@ class DjangoRepository:
     # External-ID lookup
     # ------------------------------------------------------------------
 
-    def find_item_by_external_id(self, external_id: str) -> Item | None:
+    def get_item_by_external_id(self, external_id: str) -> Item | None:
         """Return the item with this external id, or ``None``.
 
         Args:
@@ -1012,7 +1012,7 @@ class DjangoRepository:
         """
         return self._first(Item, self._items, external_id=external_id)
 
-    def find_category_by_external_id(self, external_id: str) -> Category | None:
+    def get_category_by_external_id(self, external_id: str) -> Category | None:
         """Return the category with this external id, or ``None``.
 
         Args:
@@ -1027,7 +1027,7 @@ class DjangoRepository:
         """
         return self._first(Category, self._categories, external_id=external_id)
 
-    def map_items_by_id(
+    def get_many_items_by_id(
         self,
         item_ids: Collection[UUID],
         *,
@@ -1053,7 +1053,7 @@ class DjangoRepository:
         rows = self._matching(_ITEMS, self._items, "item_id__in", item_ids, enabled)
         return {row.item_id: row for row in rows}
 
-    def map_categories_by_id(
+    def get_many_categories_by_id(
         self,
         category_ids: Collection[UUID],
         *,
@@ -1080,7 +1080,7 @@ class DjangoRepository:
         rows = self._matching(_CATEGORIES, self._categories, "category_id__in", category_ids, enabled)
         return {row.category_id: row for row in rows}
 
-    def map_items_by_external_id(
+    def get_many_items_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1103,7 +1103,7 @@ class DjangoRepository:
         rows = self._matching(_ITEMS, self._items, "external_id__in", external_ids, enabled)
         return {row.external_id: row for row in rows if row.external_id is not None}
 
-    def map_item_ids_by_external_id(
+    def get_many_item_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1125,7 +1125,7 @@ class DjangoRepository:
         """
         return self._ids_by_external_id(self._items, "item_id", external_ids, enabled)
 
-    def map_categories_by_external_id(
+    def get_many_categories_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1151,7 +1151,7 @@ class DjangoRepository:
         rows = self._matching(_CATEGORIES, self._categories, "external_id__in", external_ids, enabled)
         return {row.external_id: row for row in rows if row.external_id is not None}
 
-    def map_category_ids_by_external_id(
+    def get_many_category_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1176,7 +1176,7 @@ class DjangoRepository:
         """
         return self._ids_by_external_id(self._categories, "category_id", external_ids, enabled)
 
-    def find_item_by_slug(self, slug: str) -> Item | None:
+    def get_item_by_slug(self, slug: str) -> Item | None:
         """Return the item with this slug, or ``None``.
 
         Args:
@@ -1187,7 +1187,7 @@ class DjangoRepository:
         """
         return self._first(Item, self._items, slug=slug)
 
-    def find_category_by_slug(self, slug: str) -> Category | None:
+    def get_category_by_slug(self, slug: str) -> Category | None:
         """Return the category with this slug, or ``None``.
 
         Args:
@@ -1198,7 +1198,7 @@ class DjangoRepository:
         """
         return self._first(Category, self._categories, slug=slug)
 
-    def map_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+    def get_many_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
         """Return the items whose slug is in ``slugs``, keyed by slug.
 
         Args:
@@ -1215,7 +1215,9 @@ class DjangoRepository:
         """
         return {row.slug: row for row in self._matching(_ITEMS, self._items, "slug__in", slugs, enabled)}
 
-    def map_categories_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]:
+    def get_many_categories_by_slug(
+        self, slugs: Collection[str], *, enabled: bool | None = None
+    ) -> Mapping[str, Category]:
         """Return the categories whose slug is in ``slugs``, keyed by slug.
 
         The service leaves out the implicit root, and the repository does not.
@@ -1480,7 +1482,7 @@ class DjangoRepository:
     # The last link: optional members of the port
     # ------------------------------------------------------------------
 
-    def find_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
+    def get_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
         """Return the category link of this category with the largest ``sort_index``, read in one query of one row.
 
         Args:
@@ -1496,7 +1498,7 @@ class DjangoRepository:
             last = self._item_category_links.filter(category_id=category_id).order_by("-sort_index").first()
         return None if last is None else _row(ItemCategoryLink, last)
 
-    def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
+    def get_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
         """Return the link to this parent with the largest ``sort_index``, read in one query of one row.
 
         Args:

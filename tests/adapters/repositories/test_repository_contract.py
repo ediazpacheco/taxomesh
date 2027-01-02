@@ -82,17 +82,17 @@ def _store_items(repo: TaxomeshRepositoryBase, *numbers: int) -> None:
 
 
 class TestCategories:
-    """``save_category``, ``find_category_by_id``, ``list_categories`` and ``delete_category``."""
+    """``save_category``, ``get_category_by_id``, ``list_categories`` and ``delete_category``."""
 
     def test_a_saved_category_is_found(self, repo: TaxomeshRepositoryBase) -> None:
         stored = repo.save_category(
             Category(category_id=_uuid(1), name="Books", description="All books", slug="books")
         )
-        assert repo.find_category_by_id(_uuid(1)) == stored
+        assert repo.get_category_by_id(_uuid(1)) == stored
         assert (stored.name, stored.description, stored.slug) == ("Books", "All books", "books")
 
-    def test_find_answers_none_for_an_unknown_category(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.find_category_by_id(_uuid(1)) is None
+    def test_get_answers_none_for_an_unknown_category(self, repo: TaxomeshRepositoryBase) -> None:
+        assert repo.get_category_by_id(_uuid(1)) is None
 
     def test_saving_again_replaces_the_row(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_category(_category(1, name="Original"))
@@ -109,22 +109,22 @@ class TestCategories:
     def test_delete_answers_true_and_the_row_is_gone(self, repo: TaxomeshRepositoryBase) -> None:
         _store_categories(repo, 1)
         assert repo.delete_category(_uuid(1)) is True
-        assert repo.find_category_by_id(_uuid(1)) is None
+        assert repo.get_category_by_id(_uuid(1)) is None
 
     def test_delete_answers_false_for_an_unknown_category(self, repo: TaxomeshRepositoryBase) -> None:
         assert repo.delete_category(_uuid(1)) is False
 
 
 class TestItems:
-    """``save_item``, ``find_item_by_id``, ``list_items`` and ``delete_item``."""
+    """``save_item``, ``get_item_by_id``, ``list_items`` and ``delete_item``."""
 
     def test_a_saved_item_is_found(self, repo: TaxomeshRepositoryBase) -> None:
         stored = repo.save_item(Item(item_id=_uuid(1), name="Lion", external_id="lion", slug="lion"))
-        assert repo.find_item_by_id(_uuid(1)) == stored
+        assert repo.get_item_by_id(_uuid(1)) == stored
         assert (stored.name, stored.external_id, stored.slug) == ("Lion", "lion", "lion")
 
-    def test_find_answers_none_for_an_unknown_item(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.find_item_by_id(_uuid(1)) is None
+    def test_get_answers_none_for_an_unknown_item(self, repo: TaxomeshRepositoryBase) -> None:
+        assert repo.get_item_by_id(_uuid(1)) is None
 
     def test_saving_again_replaces_the_row(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_item(_item(1, name="Original"))
@@ -141,22 +141,22 @@ class TestItems:
     def test_delete_answers_true_and_the_row_is_gone(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 1)
         assert repo.delete_item(_uuid(1)) is True
-        assert repo.find_item_by_id(_uuid(1)) is None
+        assert repo.get_item_by_id(_uuid(1)) is None
 
     def test_delete_answers_false_for_an_unknown_item(self, repo: TaxomeshRepositoryBase) -> None:
         assert repo.delete_item(_uuid(1)) is False
 
 
 class TestTags:
-    """``save_tag``, ``find_tag_by_id``, ``list_tags``, ``map_tags_by_id`` and ``delete_tag``."""
+    """``save_tag``, ``get_tag_by_id``, ``list_tags``, ``get_many_tags_by_id`` and ``delete_tag``."""
 
     def test_a_saved_tag_is_found(self, repo: TaxomeshRepositoryBase) -> None:
         tag = Tag(tag_id=_uuid(1), name="fiction")
         repo.save_tag(tag)
-        assert repo.find_tag_by_id(_uuid(1)) == tag
+        assert repo.get_tag_by_id(_uuid(1)) == tag
 
-    def test_find_answers_none_for_an_unknown_tag(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.find_tag_by_id(_uuid(1)) is None
+    def test_get_answers_none_for_an_unknown_tag(self, repo: TaxomeshRepositoryBase) -> None:
+        assert repo.get_tag_by_id(_uuid(1)) is None
 
     def test_list_holds_every_tag(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_tag(Tag(tag_id=_uuid(1), name="a"))
@@ -169,7 +169,7 @@ class TestTags:
     def test_delete_answers_true_and_the_row_is_gone(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_tag(Tag(tag_id=_uuid(1), name="bye"))
         assert repo.delete_tag(_uuid(1)) is True
-        assert repo.find_tag_by_id(_uuid(1)) is None
+        assert repo.get_tag_by_id(_uuid(1)) is None
 
     def test_delete_answers_false_for_an_unknown_tag(self, repo: TaxomeshRepositoryBase) -> None:
         assert repo.delete_tag(_uuid(1)) is False
@@ -177,9 +177,9 @@ class TestTags:
     def test_map_by_id_holds_the_found_subset(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_tag(Tag(tag_id=_uuid(1), name="a"))
         repo.save_tag(Tag(tag_id=_uuid(2), name="b"))
-        found = repo.map_tags_by_id([_uuid(1), _uuid(99)])
+        found = repo.get_many_tags_by_id([_uuid(1), _uuid(99)])
         assert {key: tag.name for key, tag in found.items()} == {_uuid(1): "a"}
-        assert not repo.map_tags_by_id([])
+        assert not repo.get_many_tags_by_id([])
 
 
 class TestListingOrder:
@@ -249,49 +249,49 @@ class TestEnabledFilter:
 
 
 class TestSlugLookups:
-    """``find_category_by_slug`` and ``find_item_by_slug``."""
+    """``get_category_by_slug`` and ``get_item_by_slug``."""
 
     def test_a_category_is_found_by_its_slug(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_category(Category(category_id=_uuid(1), name="Books", slug="books"))
-        found = repo.find_category_by_slug("books")
+        found = repo.get_category_by_slug("books")
         assert found is not None
         assert found.category_id == _uuid(1)
 
     def test_an_item_is_found_by_its_slug(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_item(Item(item_id=_uuid(1), name="Item", slug="my-item"))
-        found = repo.find_item_by_slug("my-item")
+        found = repo.get_item_by_slug("my-item")
         assert found is not None
         assert found.item_id == _uuid(1)
 
     def test_an_unknown_slug_finds_nothing(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.find_category_by_slug("nonexistent") is None
-        assert repo.find_item_by_slug("nonexistent") is None
+        assert repo.get_category_by_slug("nonexistent") is None
+        assert repo.get_item_by_slug("nonexistent") is None
 
 
 class TestExternalIds:
-    """``find_*_by_external_id``, and an external id held by one row only."""
+    """``get_*_by_external_id``, and an external id held by one row only."""
 
     def test_a_category_is_found_by_its_external_id(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_category(_category(1, external_id="solo"))
-        found = repo.find_category_by_external_id("solo")
+        found = repo.get_category_by_external_id("solo")
         assert found is not None
         assert found.category_id == _uuid(1)
 
     def test_an_item_is_found_by_its_external_id(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_item(_item(1, external_id="solo"))
-        found = repo.find_item_by_external_id("solo")
+        found = repo.get_item_by_external_id("solo")
         assert found is not None
         assert found.item_id == _uuid(1)
 
     def test_an_unknown_external_id_finds_nothing(self, repo: TaxomeshRepositoryBase) -> None:
-        assert repo.find_category_by_external_id("nonexistent") is None
-        assert repo.find_item_by_external_id("nonexistent") is None
+        assert repo.get_category_by_external_id("nonexistent") is None
+        assert repo.get_item_by_external_id("nonexistent") is None
 
     def test_a_missing_external_id_is_stored_as_none(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_category(_category(1))
         repo.save_item(_item(1))
-        stored_category = repo.find_category_by_id(_uuid(1))
-        stored_item = repo.find_item_by_id(_uuid(1))
+        stored_category = repo.get_category_by_id(_uuid(1))
+        stored_item = repo.get_item_by_id(_uuid(1))
         assert stored_category is not None
         assert stored_item is not None
         assert (stored_category.external_id, stored_item.external_id) == (None, None)
@@ -313,8 +313,8 @@ class TestExternalIds:
         repo.save_item(_item(1, name="Original", external_id="kept"))
         repo.save_category(_category(1, name="Updated", external_id="kept"))
         repo.save_item(_item(1, name="Updated", external_id="kept"))
-        stored_category = repo.find_category_by_id(_uuid(1))
-        stored_item = repo.find_item_by_id(_uuid(1))
+        stored_category = repo.get_category_by_id(_uuid(1))
+        stored_item = repo.get_item_by_id(_uuid(1))
         assert stored_category is not None
         assert stored_item is not None
         assert (stored_category.name, stored_item.name) == ("Updated", "Updated")
@@ -327,7 +327,7 @@ class TestExternalIds:
 
 
 class TestBulkExternalIdLookups:
-    """``map_categories_by_external_id`` and ``map_items_by_external_id``, keyed by external id."""
+    """``get_many_categories_by_external_id`` and ``get_many_items_by_external_id``, keyed by external id."""
 
     @pytest.fixture
     def stored(self, repo: TaxomeshRepositoryBase) -> TaxomeshRepositoryBase:
@@ -338,27 +338,27 @@ class TestBulkExternalIdLookups:
         return repo
 
     def test_every_found_row_is_keyed_by_its_external_id(self, stored: TaxomeshRepositoryBase) -> None:
-        categories = stored.map_categories_by_external_id(["a", "b"])
-        items = stored.map_items_by_external_id(["a", "b"])
+        categories = stored.get_many_categories_by_external_id(["a", "b"])
+        items = stored.get_many_items_by_external_id(["a", "b"])
         assert {key: c.category_id for key, c in categories.items()} == {"a": _uuid(1), "b": _uuid(2)}
         assert {key: i.item_id for key, i in items.items()} == {"a": _uuid(1), "b": _uuid(2)}
 
     def test_an_unknown_external_id_is_absent(self, stored: TaxomeshRepositoryBase) -> None:
-        assert set(stored.map_categories_by_external_id(["a", "missing"])) == {"a"}
-        assert set(stored.map_items_by_external_id(["a", "missing"])) == {"a"}
-        assert stored.map_items_by_external_id(["missing", "also-missing"]) == {}
+        assert set(stored.get_many_categories_by_external_id(["a", "missing"])) == {"a"}
+        assert set(stored.get_many_items_by_external_id(["a", "missing"])) == {"a"}
+        assert stored.get_many_items_by_external_id(["missing", "also-missing"]) == {}
 
     def test_a_repeated_external_id_gives_one_key(self, stored: TaxomeshRepositoryBase) -> None:
-        assert set(stored.map_categories_by_external_id(["a", "a"])) == {"a"}
-        assert set(stored.map_items_by_external_id(["a", "a"])) == {"a"}
+        assert set(stored.get_many_categories_by_external_id(["a", "a"])) == {"a"}
+        assert set(stored.get_many_items_by_external_id(["a", "a"])) == {"a"}
 
     def test_values_are_matched_exactly_so_blanks_find_nothing(self, stored: TaxomeshRepositoryBase) -> None:
-        assert set(stored.map_categories_by_external_id(["a", "", "   "])) == {"a"}
-        assert set(stored.map_items_by_external_id(["a", "", "   "])) == {"a"}
+        assert set(stored.get_many_categories_by_external_id(["a", "", "   "])) == {"a"}
+        assert set(stored.get_many_items_by_external_id(["a", "", "   "])) == {"a"}
 
     def test_no_external_id_gives_an_empty_map(self, stored: TaxomeshRepositoryBase) -> None:
-        assert stored.map_categories_by_external_id([]) == {}
-        assert stored.map_items_by_external_id([]) == {}
+        assert stored.get_many_categories_by_external_id([]) == {}
+        assert stored.get_many_items_by_external_id([]) == {}
 
     @pytest.mark.parametrize(
         ("enabled", "expected"),
@@ -368,12 +368,12 @@ class TestBulkExternalIdLookups:
     def test_the_enabled_filter(
         self, stored: TaxomeshRepositoryBase, enabled: bool | None, expected: set[str]
     ) -> None:
-        assert set(stored.map_categories_by_external_id(["a", "b"], enabled=enabled)) == expected
-        assert set(stored.map_items_by_external_id(["a", "b"], enabled=enabled)) == expected
+        assert set(stored.get_many_categories_by_external_id(["a", "b"], enabled=enabled)) == expected
+        assert set(stored.get_many_items_by_external_id(["a", "b"], enabled=enabled)) == expected
 
 
 class TestBulkSlugLookups:
-    """``map_categories_by_slug`` and ``map_items_by_slug``, keyed by slug."""
+    """``get_many_categories_by_slug`` and ``get_many_items_by_slug``, keyed by slug."""
 
     @pytest.mark.parametrize(
         ("enabled", "expected"),
@@ -388,18 +388,18 @@ class TestBulkSlugLookups:
             repo.save_item(_item(n, enabled=state).model_copy(update={"slug": slug}))
         slugs = ["b", "a", "missing"]
         ids = {slug: _uuid(n) for slug, n in expected.items()}
-        categories = repo.map_categories_by_slug(slugs, enabled=enabled)
-        items = repo.map_items_by_slug(slugs, enabled=enabled)
+        categories = repo.get_many_categories_by_slug(slugs, enabled=enabled)
+        items = repo.get_many_items_by_slug(slugs, enabled=enabled)
         assert {slug: row.category_id for slug, row in categories.items()} == ids
         assert {slug: row.item_id for slug, row in items.items()} == ids
-        assert repo.map_categories_by_slug([]) == {} and repo.map_items_by_slug([]) == {}
+        assert repo.get_many_categories_by_slug([]) == {} and repo.get_many_items_by_slug([]) == {}
 
 
 type IdentifierMap = Callable[..., Mapping[str, UUID]]
 
 
 class TestIdentifierMaps:
-    """``map_item_ids_by_external_id`` and ``map_category_ids_by_external_id``: identifiers, keyed by external id.
+    """``get_many_item_ids_by_external_id`` and its category sibling: identifiers, keyed by external id.
 
     Each answer is checked against a reference built from the stored rows: the identifier of each
     row whose external id is one of the keys, as written, and that the ``enabled`` filter keeps.
@@ -421,7 +421,10 @@ class TestIdentifierMaps:
         """Each member, with the external id, the state and the identifier of every stored row of its kind."""
         items = [(i.external_id, i.enabled, i.item_id) for i in repo.list_items(enabled=None)]
         categories = [(c.external_id, c.enabled, c.category_id) for c in repo.list_categories(enabled=None)]
-        return [(repo.map_item_ids_by_external_id, items), (repo.map_category_ids_by_external_id, categories)]
+        return [
+            (repo.get_many_item_ids_by_external_id, items),
+            (repo.get_many_category_ids_by_external_id, categories),
+        ]
 
     @pytest.mark.parametrize("enabled", [True, False, None], ids=["true", "false", "none"])
     def test_each_answer_is_the_reference(self, stored: TaxomeshRepositoryBase, enabled: bool | None) -> None:
@@ -455,25 +458,25 @@ class TestIdentifierMaps:
 
     def test_the_implicit_root_is_returned_when_its_external_id_matches(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_category(Category(category_id=self.ROOT, name=ROOT_CATEGORY_NAME, external_id="root-key"))
-        assert dict(repo.map_category_ids_by_external_id(["root-key"])) == {"root-key": self.ROOT}
+        assert dict(repo.get_many_category_ids_by_external_id(["root-key"])) == {"root-key": self.ROOT}
 
 
 class TestMapItemsById:
-    """``map_items_by_id``: the found subset, keyed by identifier."""
+    """``get_many_items_by_id``: the found subset, keyed by identifier."""
 
     def test_the_found_subset(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 1, 2, 3)
-        result = repo.map_items_by_id([_uuid(1), _uuid(3), _uuid(99)])
+        result = repo.get_many_items_by_id([_uuid(1), _uuid(3), _uuid(99)])
         assert {key: item.name for key, item in result.items()} == {_uuid(1): "item-001", _uuid(3): "item-003"}
 
     def test_nothing_found_gives_an_empty_map(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 1)
-        assert repo.map_items_by_id([_uuid(98), _uuid(99)]) == {}
-        assert repo.map_items_by_id([]) == {}
+        assert repo.get_many_items_by_id([_uuid(98), _uuid(99)]) == {}
+        assert repo.get_many_items_by_id([]) == {}
 
     def test_each_value_is_the_stored_row(self, repo: TaxomeshRepositoryBase) -> None:
         _store_items(repo, 7)
-        assert repo.map_items_by_id([_uuid(7)])[_uuid(7)] == repo.find_item_by_id(_uuid(7))
+        assert repo.get_many_items_by_id([_uuid(7)])[_uuid(7)] == repo.get_item_by_id(_uuid(7))
 
     @pytest.mark.parametrize(
         ("enabled", "expected"),
@@ -483,23 +486,23 @@ class TestMapItemsById:
     def test_the_enabled_filter(self, repo: TaxomeshRepositoryBase, enabled: bool | None, expected: set[int]) -> None:
         repo.save_item(_item(1, enabled=True))
         repo.save_item(_item(2, enabled=False))
-        assert set(repo.map_items_by_id([_uuid(1), _uuid(2)], enabled=enabled)) == {_uuid(n) for n in expected}
+        assert set(repo.get_many_items_by_id([_uuid(1), _uuid(2)], enabled=enabled)) == {_uuid(n) for n in expected}
 
     def test_the_filter_defaults_to_every_row(self, repo: TaxomeshRepositoryBase) -> None:
         repo.save_item(_item(1, enabled=True))
         repo.save_item(_item(2, enabled=False))
-        assert set(repo.map_items_by_id([_uuid(1), _uuid(2)])) == {_uuid(1), _uuid(2)}
+        assert set(repo.get_many_items_by_id([_uuid(1), _uuid(2)])) == {_uuid(1), _uuid(2)}
 
 
 class TestMapCategoriesById:
-    """``map_categories_by_id``: the found subset, keyed by identifier, every row by default."""
+    """``get_many_categories_by_id``: the found subset, keyed by identifier, every row by default."""
 
     def test_the_found_subset(self, repo: TaxomeshRepositoryBase) -> None:
         _store_categories(repo, 1, 2)
         repo.save_category(_category(3, enabled=False))
-        found = repo.map_categories_by_id([_uuid(1), _uuid(3), _uuid(99)])
+        found = repo.get_many_categories_by_id([_uuid(1), _uuid(3), _uuid(99)])
         assert {key: category.name for key, category in found.items()} == {_uuid(1): "cat-001", _uuid(3): "cat-003"}
-        assert not repo.map_categories_by_id([])
+        assert not repo.get_many_categories_by_id([])
 
 
 # ---------------------------------------------------------------------------
@@ -948,12 +951,15 @@ def test_no_repository_has_a_member_that_left_the_port(repo: TaxomeshRepositoryB
         "find_category",
         "find_item",
         "find_tag",
+        "find_item_by_id",
+        "find_last_item_category_link",
+        "map_items_by_id",
         "list_placed_item_ids",
         "list_categories_named",
         "save_item_parent_link",
         "delete_item_parent_link",
         "list_item_parent_links",
-        "find_last_item_parent_link",
+        "get_last_item_parent_link",
         "save_item_parent_links",
     ],
 )
@@ -984,7 +990,7 @@ class TestAtomic:
     def test_a_write_inside_it_persists(self, repo: TaxomeshRepositoryBase) -> None:
         with repo.atomic():
             stored = repo.save_category(_category(1))
-        assert repo.find_category_by_id(_uuid(1)) == stored
+        assert repo.get_category_by_id(_uuid(1)) == stored
 
     def test_a_block_that_raises_stores_none_of_its_writes(self, repo: TaxomeshRepositoryBase) -> None:
         kept = repo.save_category(_category(1))
@@ -1061,7 +1067,7 @@ def _items_reference(
         rows = list(repo.list_items(enabled=enabled))
     else:
         ids = _sorted_ids(repo.list_item_category_links(category_ids=[category_id]), lambda link: link.item_id)
-        found = repo.map_items_by_id(set(ids), enabled=enabled)
+        found = repo.get_many_items_by_id(set(ids), enabled=enabled)
         rows = [found[item_id] for item_id in ids if item_id in found]
     if tag_id is not None:
         tagged = {link.item_id for link in repo.list_item_tag_links(tag_ids=[tag_id])}
@@ -1087,7 +1093,7 @@ def _categories_reference(
         ids = _sorted_ids(repo.list_item_category_links(item_ids=[item_id]), lambda link: link.category_id)
     else:
         return [row for row in repo.list_categories(enabled=enabled) if not _is_implicit_root(repo, row)]
-    found = repo.map_categories_by_id(set(ids), enabled=enabled)
+    found = repo.get_many_categories_by_id(set(ids), enabled=enabled)
     return [found[i] for i in ids if i in found and not _is_implicit_root(repo, found[i])]
 
 
@@ -1404,13 +1410,13 @@ LAST_LINK_BACKEND_PARAMS = (DJANGO_PARAM,)
 
 
 def test_the_backends_that_find_the_last_link(repo: TaxomeshRepositoryBase) -> None:
-    assert _has(repo, "find_last_item_category_link", "find_last_category_parent_link") is (
+    assert _has(repo, "get_last_item_category_link", "get_last_category_parent_link") is (
         type(repo).__name__ == "DjangoRepository"
     )
 
 
 class TestLastItemCategoryLink:
-    """``find_last_item_category_link`` returns the category link of one category with the largest sort index."""
+    """``get_last_item_category_link`` returns the category link of one category with the largest sort index."""
 
     CATEGORY = _uuid(1)
     OTHER = _uuid(2)
@@ -1426,8 +1432,8 @@ class TestLastItemCategoryLink:
         return repo
 
     def _last(self, repo: TaxomeshRepositoryBase, category_id: UUID) -> ItemCategoryLink | None:
-        assert _has(repo, "find_last_item_category_link", "find_last_category_parent_link")
-        return repo.find_last_item_category_link(category_id)
+        assert _has(repo, "get_last_item_category_link", "get_last_category_parent_link")
+        return repo.get_last_item_category_link(category_id)
 
     def _add_to_category(self, repo: TaxomeshRepositoryBase, category_id: UUID, *sort_indexes: int) -> None:
         """Add items 101, 102, … to the category, each at the next of these positions."""
@@ -1476,7 +1482,7 @@ class TestLastItemCategoryLink:
 
 
 class TestLastParentLink:
-    """``find_last_category_parent_link`` returns the link of one parent with the largest sort index."""
+    """``get_last_category_parent_link`` returns the link of one parent with the largest sort index."""
 
     PARENT = _uuid(1)
     OTHER = _uuid(2)
@@ -1490,8 +1496,8 @@ class TestLastParentLink:
         return repo
 
     def _last(self, repo: TaxomeshRepositoryBase, parent_id: UUID) -> CategoryParentLink | None:
-        assert _has(repo, "find_last_item_category_link", "find_last_category_parent_link")
-        return repo.find_last_category_parent_link(parent_id)
+        assert _has(repo, "get_last_item_category_link", "get_last_category_parent_link")
+        return repo.get_last_category_parent_link(parent_id)
 
     def _link(self, repo: TaxomeshRepositoryBase, parent_id: UUID, *sort_indexes: int) -> list[CategoryParentLink]:
         """Put categories 11, 12, … under the parent, each at the next of these positions."""

@@ -69,8 +69,9 @@ backend gets no path argument and that `_config.py` writes no file path.
   may have any member without the others, and a new optional member changes nothing for a backend
   that lacks it. The service never asks `isinstance`: it does not see a member that `__getattr__`
   gives, and it needs every member of a `Protocol`. `tests/service/test_optional_members.py` asserts it.
-- A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, a listing
-  is `list_*`, and a count is `count_*`. No name means one thing on the port and another on the service.
+- A port lookup is `get_*` and returns `None` on a miss. A batch lookup is `get_many_*`, a listing
+  is `list_*`, and a count is `count_*`: the verbs of the collections, with the entity named after
+  them. So `items.get_by_slug` reads through `get_item_by_slug`. No name means one thing on the port and another on the service.
 - `save_category` and `save_item` return the stored row.
 - `atomic()` stores the writes of its block together, or none of them when the block raises. Django
   runs the block as one transaction. A file backend writes its file once, when the outermost block
@@ -111,9 +112,8 @@ These rules apply to the name of a member:
   `_by_id`, `_by_slug` or `_by_external_id`. A field that several rows can share, the name, is
   for a listing alone: the port's `list_categories_by_name`. `_by_` never names a filter over a
   relation: the categories an item is in are `categories.list(item=…)`.
-- The first word of a name tells what the member returns. `list` returns a sequence. `get`, and the
-  port's `find`, return one row or `None`. `get_many`, and the port's `map`, return a mapping.
-  `count` returns an `int`. A sequence of rows comes from a `list` member alone, or from `search`:
+- The first word of a name tells what the member returns. `list` returns a sequence. `get` returns
+  one row or `None`, and `get_many` a mapping, on the collections and on the port. `count` returns an `int`. A sequence of rows comes from a `list` member alone, or from `search`:
   the root categories are `categories.list_roots()`. The one exception is outside the port:
   `DjangoRepository.get_enabled_categories_queryset()` returns a `QuerySet`, as Django's
   `get_queryset()` does.
@@ -375,7 +375,7 @@ A category listing *primes* the per-row cache: it puts each row that it reads in
 subscript, `get` and `in` read. It primes a row before it applies the `enabled` filter, so the
 cached row is the stored row. A filtered listing reads, in one batch, only the rows that the cache
 does not hold. So a tree walk, which passes each child as the `parent` of its next call, reads one
-category through `find_category_by_id`: the category it starts at.
+category through `get_category_by_id`: the category it starts at.
 
 Item listings do not prime, because the cache has no size bound. An entry for each item would make
 it grow with every item that a listing reads. So an item read after a listing costs one read.
@@ -453,7 +453,7 @@ modules. No test checks the imports of `contrib/api`.
 - **A new link with no position reads one link at most, when the backend can find the last one.**
   `items.add_to_category` and `add_parent` read the stored link of the pair or, when there is none, the last
   one of the category. A write that makes a category a root category reads the last link to the implicit root. On a
-  backend without `find_last_item_category_link` or `find_last_category_parent_link`, they read the
+  backend without `get_last_item_category_link` or `get_last_category_parent_link`, they read the
   links of the category.
   `tests/service/test_add_item_last.py` and `tests/contrib/django/test_django_category_writes.py` assert it.
 - **A count lists no row when the backend can count.** `count` and `len()` use `count_items`,

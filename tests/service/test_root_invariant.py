@@ -425,7 +425,7 @@ class TestAddedReads:
         svc.categories.remove_parent(jazz.category_id, music.category_id)
 
         reads = counting_service.reads
-        assert reads.count_of("list_category_parent_links") + reads.count_of("find_last_category_parent_link") == 2
+        assert reads.count_of("list_category_parent_links") + reads.count_of("get_last_category_parent_link") == 2
         assert reads.total == 4
 
     def test_removing_an_absent_link_reads_no_links(self, counting_service: CountedService) -> None:

@@ -118,7 +118,7 @@ class TestTheReadsOfACount:
         counting_service.cold()
         collection.count(**untyped(filters))
 
-        listed = [name for name in reads.calls if name in {"list_items", "list_categories", "map_items_by_id"}]
+        listed = [name for name in reads.calls if name in {"list_items", "list_categories", "get_many_items_by_id"}]
         assert (not listed) or not in_storage, reads.calls
         counted = reads.count_of(f"count_{form.collection}") + reads.count_of("list_item_ids_in_categories")
         assert counted == int(in_storage)

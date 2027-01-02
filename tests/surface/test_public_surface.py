@@ -188,13 +188,13 @@ class TestSurfaceEnumeration:
     def test_no_layer_names_a_lookup_get_category(self) -> None:
         """The nullable and the raising category lookups have names no one can confuse.
 
-        The port's nullable lookup is ``find_category_by_id``. The service's raising lookup is
+        The port's nullable lookup is ``get_category_by_id``. The service's raising lookup is
         ``svc.categories[...]`` and its nullable one ``svc.categories.get(...)``, told apart by
         the container law: subscript raises, ``get*`` does not unless the caller passes
         ``strict=True``. A ``get_category`` on either layer would put one name on two contracts,
         so its absence from both is asserted.
         """
-        port_line = render_member(SUBJECTS[1], "find_category_by_id")
+        port_line = render_member(SUBJECTS[1], "get_category_by_id")
         collection_line = render_member(CategoryCollection, "get")
 
         assert port_line.endswith("-> taxomesh.domain.models.category.Category | None")

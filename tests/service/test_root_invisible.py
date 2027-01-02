@@ -29,7 +29,7 @@ def _give_the_root_an_external_id(service: TaxomeshService, external_id: str) ->
     not-found for the root as every other member of the container does. Below the service
     boundary is the only place the row can be given a value the lookups would otherwise match.
     """
-    root = service.repository.find_category_by_id(service._root_id)
+    root = service.repository.get_category_by_id(service._root_id)
     assert root is not None
     service.repository.save_category(root.model_copy(update={"external_id": external_id}))
     service._cache.clear()
@@ -232,7 +232,7 @@ class TestTheRootIsStillStored:
 
     def test_the_row_is_still_in_storage(self, service: TaxomeshService) -> None:
         """Reached through the repository, which is below the boundary the rule applies at."""
-        root = service.repository.find_category_by_id(service._root_id)
+        root = service.repository.get_category_by_id(service._root_id)
 
         assert root is not None
         assert root.name == ROOT_CATEGORY_NAME

@@ -139,7 +139,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_category_by_id(self, category_id: UUID) -> Category | None:
+    def get_category_by_id(self, category_id: UUID) -> Category | None:
         """Return the category with this identifier, or ``None``.
 
         Args:
@@ -219,7 +219,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_item_by_id(self, item_id: UUID) -> Item | None:
+    def get_item_by_id(self, item_id: UUID) -> Item | None:
         """Return the item with this identifier, or ``None``.
 
         Args:
@@ -283,7 +283,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_tag_by_id(self, tag_id: UUID) -> Tag | None:
+    def get_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return the tag with this identifier, or ``None``.
 
         Args:
@@ -308,7 +308,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
+    def get_many_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
         """Return the tags whose ``tag_id`` is in ``tag_ids``.
 
         A tag has no ``enabled`` field, so this member takes no ``enabled`` filter.
@@ -500,7 +500,7 @@ class TaxomeshRepositoryBase(Protocol):
 
     # --- External-ID lookup ---
 
-    def find_item_by_external_id(self, external_id: str) -> Item | None:
+    def get_item_by_external_id(self, external_id: str) -> Item | None:
         """Return the item with the given external id, or ``None``.
 
         Args:
@@ -514,7 +514,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_category_by_external_id(self, external_id: str) -> Category | None:
+    def get_category_by_external_id(self, external_id: str) -> Category | None:
         """Return the category with the given external id, or ``None``.
 
         Args:
@@ -528,7 +528,7 @@ class TaxomeshRepositoryBase(Protocol):
             TaxomeshRepositoryError: On storage failure.
         """
 
-    def map_items_by_id(
+    def get_many_items_by_id(
         self,
         item_ids: Collection[UUID],
         *,
@@ -554,7 +554,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_categories_by_id(
+    def get_many_categories_by_id(
         self,
         category_ids: Collection[UUID],
         *,
@@ -581,7 +581,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_items_by_external_id(
+    def get_many_items_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -608,7 +608,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_item_ids_by_external_id(
+    def get_many_item_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -639,7 +639,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_categories_by_external_id(
+    def get_many_categories_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -669,7 +669,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_category_ids_by_external_id(
+    def get_many_category_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -703,7 +703,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_item_by_slug(self, slug: str) -> Item | None:
+    def get_item_by_slug(self, slug: str) -> Item | None:
         """Return the item with the given non-empty slug, or ``None``.
 
         Args:
@@ -717,7 +717,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_category_by_slug(self, slug: str) -> Category | None:
+    def get_category_by_slug(self, slug: str) -> Category | None:
         """Return the category with the given non-empty slug, or ``None``.
 
         Args:
@@ -731,7 +731,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+    def get_many_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
         """Return the items whose slug is in ``slugs``, keyed by slug.
 
         Args:
@@ -748,7 +748,9 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_categories_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Category]:
+    def get_many_categories_by_slug(
+        self, slugs: Collection[str], *, enabled: bool | None = None
+    ) -> Mapping[str, Category]:
         """Return the categories whose slug is in ``slugs``, keyed by slug.
 
         The service leaves out the implicit root, and the repository does not.
@@ -927,7 +929,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
     - ``save_item_category_links`` and ``save_category_parent_links`` store, in one call inside the
       ``atomic()`` block, every link that a ``reorder`` or a ``move`` orders. Without one, the
       service stores the links one at a time.
-    - ``find_last_item_category_link`` and ``find_last_category_parent_link`` find the last link of a
+    - ``get_last_item_category_link`` and ``get_last_category_parent_link`` find the last link of a
       category when a new link gets no position: in ``items.add_to_category`` and ``categories.add_parent``
       given no ``sort_index``, and in every write that makes a category a root category. Without
       one, the service lists the links of the category.
@@ -1087,7 +1089,7 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         """
         ...
 
-    def find_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
+    def get_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
         """Return the category link of this category with the largest ``sort_index``, or ``None``.
 
         When several category links share the largest ``sort_index``, the member may return any of them:
@@ -1105,10 +1107,10 @@ class TaxomeshOptionalRepositoryBase(Protocol):
         """
         ...
 
-    def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
+    def get_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
         """Return the link of a child to this parent with the largest ``sort_index``, or ``None``.
 
-        A tie and the writes of the block are as for :meth:`find_last_item_category_link`.
+        A tie and the writes of the block are as for :meth:`get_last_item_category_link`.
 
         Args:
             parent_category_id: The identifier of the parent. For the root categories, the service gives

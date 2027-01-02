@@ -26,14 +26,14 @@ class RecordingRepository(InMemoryRepository):
         self.calls.append(("list_items", {"enabled": enabled}))
         return super().list_items(enabled=enabled)
 
-    def map_items_by_id(
+    def get_many_items_by_id(
         self,
         item_ids: Collection[UUID],
         *,
         enabled: bool | None = None,
     ) -> Mapping[UUID, Item]:
-        self.calls.append(("map_items_by_id", {"item_ids": set(item_ids), "enabled": enabled}))
-        return super().map_items_by_id(item_ids, enabled=enabled)
+        self.calls.append(("get_many_items_by_id", {"item_ids": set(item_ids), "enabled": enabled}))
+        return super().get_many_items_by_id(item_ids, enabled=enabled)
 
     def list_item_category_links(
         self,
@@ -48,14 +48,14 @@ class RecordingRepository(InMemoryRepository):
         )
         return super().list_item_category_links(item_ids=item_ids, category_ids=category_ids)
 
-    def map_categories_by_id(
+    def get_many_categories_by_id(
         self,
         category_ids: Collection[UUID],
         *,
         enabled: bool | None = None,
     ) -> Mapping[UUID, Category]:
-        self.calls.append(("map_categories_by_id", {"category_ids": set(category_ids), "enabled": enabled}))
-        return super().map_categories_by_id(category_ids, enabled=enabled)
+        self.calls.append(("get_many_categories_by_id", {"category_ids": set(category_ids), "enabled": enabled}))
+        return super().get_many_categories_by_id(category_ids, enabled=enabled)
 
     def list_category_parent_links(
         self,
@@ -70,13 +70,13 @@ class RecordingRepository(InMemoryRepository):
         )
         return super().list_category_parent_links(category_ids=category_ids, parent_category_ids=parent_category_ids)
 
-    def find_item_by_id(self, item_id: UUID) -> Item | None:
-        self.calls.append(("find_item_by_id", {"item_id": item_id}))
-        return super().find_item_by_id(item_id)
+    def get_item_by_id(self, item_id: UUID) -> Item | None:
+        self.calls.append(("get_item_by_id", {"item_id": item_id}))
+        return super().get_item_by_id(item_id)
 
-    def find_category_by_id(self, category_id: UUID) -> Category | None:
-        self.calls.append(("find_category_by_id", {"category_id": category_id}))
-        return super().find_category_by_id(category_id)
+    def get_category_by_id(self, category_id: UUID) -> Category | None:
+        self.calls.append(("get_category_by_id", {"category_id": category_id}))
+        return super().get_category_by_id(category_id)
 
     def list_item_relation_links(
         self,
@@ -134,7 +134,7 @@ def test_related_items_no_full_scan(spy: RecordingRepository, spy_service: Taxom
     result = spy_service.items.get_many_related_items([source.item_id])
 
     assert "list_items" not in spy.names()
-    bulk_calls = spy.kwargs_of("map_items_by_id")
+    bulk_calls = spy.kwargs_of("get_many_items_by_id")
     assert len(bulk_calls) == 1
     assert bulk_calls[0]["enabled"] is None
     assert bulk_calls[0]["item_ids"] == {source.item_id, target_b.item_id, target_c.item_id}
@@ -208,7 +208,7 @@ def test_related_items_incoming_two_calls_no_full_scan(spy: RecordingRepository,
     link_calls = _link_query_calls(spy)
     assert len(link_calls) == 1
     assert link_calls[0]["direction"] == "incoming"
-    bulk_calls = spy.kwargs_of("map_items_by_id")
+    bulk_calls = spy.kwargs_of("get_many_items_by_id")
     assert len(bulk_calls) == 1
     assert bulk_calls[0]["enabled"] is None
     assert bulk_calls[0]["item_ids"] == {tgt.item_id, src_b.item_id, src_c.item_id}
@@ -230,7 +230,7 @@ def test_related_items_incoming_call_count_constant_in_input_size(
     spy_service.items.get_many_related_items([t.item_id for t in targets], direction="incoming")
 
     assert len(_link_query_calls(spy)) == 1
-    assert len(spy.kwargs_of("map_items_by_id")) == 1
+    assert len(spy.kwargs_of("get_many_items_by_id")) == 1
 
 
 def test_related_items_both_two_calls(spy: RecordingRepository, spy_service: TaxomeshService) -> None:
@@ -248,7 +248,7 @@ def test_related_items_both_two_calls(spy: RecordingRepository, spy_service: Tax
     link_calls = _link_query_calls(spy)
     assert len(link_calls) == 1
     assert link_calls[0]["direction"] == "both"
-    assert len(spy.kwargs_of("map_items_by_id")) == 1
+    assert len(spy.kwargs_of("get_many_items_by_id")) == 1
     assert [i.item_id for i in result[mid.item_id].list_items_by_relation_type("covers")] == [
         out_tgt.item_id,
         in_src.item_id,
@@ -270,7 +270,7 @@ def test_related_items_both_call_count_constant_in_input_size(
     spy_service.items.get_many_related_items([m.item_id for m in mids], direction="both")
 
     assert len(_link_query_calls(spy)) == 1
-    assert len(spy.kwargs_of("map_items_by_id")) == 1
+    assert len(spy.kwargs_of("get_many_items_by_id")) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -346,7 +346,7 @@ def test_recursive_candidates_no_full_scan(spy: RecordingRepository) -> None:
     link_calls = spy.kwargs_of("list_item_category_links")
     assert len(link_calls) == 1
     assert link_calls[0]["category_ids"] == {_uuid(1), _uuid(2)}
-    bulk_calls = spy.kwargs_of("map_items_by_id")
+    bulk_calls = spy.kwargs_of("get_many_items_by_id")
     assert len(bulk_calls) == 1
     assert bulk_calls[0]["enabled"] is True
     # Dedup: item 12 (in both categories) appears exactly once; item 14 (outside) excluded.
@@ -486,9 +486,9 @@ def test_items_list_by_category_resolves_in_one_batch(spy: RecordingRepository, 
 
     result = spy_service.items.list(category=category.category_id)
 
-    assert spy.count_of("find_item_by_id") == 0, "an item was resolved one row at a time"
+    assert spy.count_of("get_item_by_id") == 0, "an item was resolved one row at a time"
     assert spy.count_of("list_items") == 0, "the whole item table was scanned"
-    bulk_calls = spy.kwargs_of("map_items_by_id")
+    bulk_calls = spy.kwargs_of("get_many_items_by_id")
     assert len(bulk_calls) == 1
     assert bulk_calls[0]["item_ids"] == {item.item_id for item in placed}
     # Unfiltered by design: a disabled endpoint must stay distinguishable from one
@@ -508,7 +508,7 @@ def test_items_list_by_category_checks_existence_exactly_once(
 
     spy_service.items.list(category=category.category_id)
 
-    assert spy.count_of("find_category_by_id") == 1
+    assert spy.count_of("get_category_by_id") == 1
 
 
 def test_items_list_by_category_skips_the_batch_when_empty(
@@ -519,7 +519,7 @@ def test_items_list_by_category_skips_the_batch_when_empty(
     spy.reset()
 
     assert spy_service.items.list(category=category.category_id) == ()
-    assert spy.count_of("map_items_by_id") == 0
+    assert spy.count_of("get_many_items_by_id") == 0
 
 
 def test_categories_list_by_parent_resolves_in_one_batch(
@@ -536,7 +536,7 @@ def test_categories_list_by_parent_resolves_in_one_batch(
 
     result = spy_service.categories.list(parent=parent.category_id)
 
-    bulk_calls = spy.kwargs_of("map_categories_by_id")
+    bulk_calls = spy.kwargs_of("get_many_categories_by_id")
     assert len(bulk_calls) == 1
     assert bulk_calls[0]["category_ids"] == {child.category_id for child in children}
     assert bulk_calls[0]["enabled"] is None
@@ -563,7 +563,7 @@ def test_categories_list_by_parent_checks_existence_exactly_once(
 
     spy_service.categories.list(parent=parent.category_id)
 
-    assert spy.count_of("find_category_by_id") == 1
+    assert spy.count_of("get_category_by_id") == 1
 
 
 def test_categories_list_by_item_resolves_in_one_batch(spy: RecordingRepository, spy_service: TaxomeshService) -> None:
@@ -576,9 +576,9 @@ def test_categories_list_by_item_resolves_in_one_batch(spy: RecordingRepository,
 
     result = spy_service.categories.list(item=item.item_id)
 
-    assert spy.count_of("find_category_by_id") == 0, "a category was resolved one row at a time"
-    assert spy.count_of("find_item_by_id") == 1, "the existence check must remain, and cost exactly one read"
-    bulk_calls = spy.kwargs_of("map_categories_by_id")
+    assert spy.count_of("get_category_by_id") == 0, "a category was resolved one row at a time"
+    assert spy.count_of("get_item_by_id") == 1, "the existence check must remain, and cost exactly one read"
+    bulk_calls = spy.kwargs_of("get_many_categories_by_id")
     assert len(bulk_calls) == 1
     assert bulk_calls[0]["category_ids"] == {category.category_id for category in categories}
     assert bulk_calls[0]["enabled"] is None

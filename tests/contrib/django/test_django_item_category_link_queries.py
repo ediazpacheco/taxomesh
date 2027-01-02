@@ -144,7 +144,7 @@ def test_batch_category_lookup_handles_a_large_id_set() -> None:
         created.append(category.category_id)
 
     with CaptureQueriesContext(connection) as ctx:
-        result = repository.map_categories_by_id(created)
+        result = repository.get_many_categories_by_id(created)
 
     assert len(result) == len(created), "rows went missing — the backend truncated or split badly"
     assert len(ctx.captured_queries) == 1, "the request was split; the port requires exactly one"
@@ -235,7 +235,7 @@ def test_batch_category_lookup_wraps_a_database_error() -> None:
         patch.object(repository._categories, "get_queryset", side_effect=django.db.DatabaseError("db down")),
         pytest.raises(TaxomeshRepositoryError),
     ):
-        repository.map_categories_by_id([uuid4()])
+        repository.get_many_categories_by_id([uuid4()])
 
 
 def test_category_parent_link_listing_wraps_a_database_error() -> None:

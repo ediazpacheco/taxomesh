@@ -123,15 +123,15 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         return self._require_stored(item_id)
 
     def _holder_of_slug(self, slug: str) -> UUID | None:
-        found = self._repo.find_item_by_slug(slug)
+        found = self._repo.get_item_by_slug(slug)
         return None if found is None else found.item_id
 
     def _holder_of_external_id(self, external_id: str) -> UUID | None:
-        found = self._repo.find_item_by_external_id(external_id)
+        found = self._repo.get_item_by_external_id(external_id)
         return None if found is None else found.item_id
 
     def _find(self, item_id: UUID, /) -> Item | None:
-        return self._repo.find_item_by_id(item_id)
+        return self._repo.get_item_by_id(item_id)
 
     def _all(self) -> Sequence[Item]:
         """Return every stored item, with no filter: the rows that ``len`` counts."""
@@ -185,7 +185,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     @memoize
     def _fetch(self, item_ids: frozenset[UUID], enabled: bool | None, /) -> dict[UUID, Item]:
         """The cached read behind :meth:`get_many`, keyed by the set of identifiers."""
-        return dict(self._repo.map_items_by_id(item_ids, enabled=enabled))
+        return dict(self._repo.get_many_items_by_id(item_ids, enabled=enabled))
 
     def delete(self, key: ItemRef, /) -> None:
         """Delete an item, with its category links, its tags and its relations in either direction.
@@ -226,7 +226,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     @memoize
     def _by_slug(self, slug: str, /) -> Item | None:
         """The cached read behind :meth:`get_by_slug`, for a slug that is not empty."""
-        return self._repo.find_item_by_slug(slug)
+        return self._repo.get_item_by_slug(slug)
 
     def get_many_by_slug(
         self, slugs: str | Collection[str], /, *, enabled: bool | None = None, strict: bool = False
@@ -264,7 +264,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     @memoize
     def _fetch_by_slugs(self, slugs: frozenset[str], enabled: bool | None, /) -> dict[str, Item]:
         """The cached read behind :meth:`get_many_by_slug`, keyed by the set of slugs."""
-        return dict(self._repo.map_items_by_slug(slugs, enabled=enabled))
+        return dict(self._repo.get_many_items_by_slug(slugs, enabled=enabled))
 
     def get_by_external_id(self, external_id: ExternalId, /) -> Item | None:
         """Return the item with this external id, or ``None``.
@@ -292,7 +292,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     @memoize
     def _by_external_id(self, external_id: str, /) -> Item | None:
         """The cached read behind :meth:`get_by_external_id`, keyed by the stored form."""
-        return self._repo.find_item_by_external_id(external_id)
+        return self._repo.get_item_by_external_id(external_id)
 
     def get_many_by_external_id(
         self,
@@ -344,7 +344,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     @memoize
     def _fetch_by_external_ids(self, external_ids: frozenset[str], enabled: bool | None, /) -> dict[str, Item]:
         """The cached read behind :meth:`get_many_by_external_id`, keyed by the set of stored external ids."""
-        return dict(self._repo.map_items_by_external_id(external_ids, enabled=enabled))
+        return dict(self._repo.get_many_items_by_external_id(external_ids, enabled=enabled))
 
     def list(
         self,
@@ -572,12 +572,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
     @memoize
     def _ordered_ids(self, keys: tuple[str, ...], enabled: bool | None, /) -> tuple[UUID | None, ...]:
         """The cached identifier of each key, in key order, or ``None`` for a key that no kept item holds."""
-        found = self._repo.map_item_ids_by_external_id(keys, enabled=enabled)
+        found = self._repo.get_many_item_ids_by_external_id(keys, enabled=enabled)
         return tuple(found.get(key) for key in keys)
 
     def _kept_rows_of_page(self, page: Sequence[UUID], enabled: bool | None, /) -> Mapping[UUID, Item]:
         """Read the rows of a page that ``enabled`` keeps from storage, never from the cache of :meth:`get_many`."""
-        return self._repo.map_items_by_id(set(page), enabled=enabled)
+        return self._repo.get_many_items_by_id(set(page), enabled=enabled)
 
     @memoize
     def _stored_page(
@@ -658,7 +658,9 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         """
         if not item_ids:
             return ()
-        return _in_order(item_ids, self._repo.map_items_by_id(set(item_ids), enabled=None), enabled, self._missing)
+        return _in_order(
+            item_ids, self._repo.get_many_items_by_id(set(item_ids), enabled=None), enabled, self._missing
+        )
 
     def search(
         self,
@@ -798,7 +800,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         # Unlike ``list``, an identifier that names no stored item is SKIPPED and does not raise:
         # these are search candidates, and one category link of an item that is not stored must not
         # take every result from the caller.
-        item_map = self._repo.map_items_by_id(matched_ids, enabled=enabled)
+        item_map = self._repo.get_many_items_by_id(matched_ids, enabled=enabled)
         return [item_map[item_id] for item_id in matched_ids if item_id in item_map]
 
     def create(
@@ -937,7 +939,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         category link.
 
         With no ``sort_index``, a repository that has the optional member
-        ``find_last_item_category_link``, such as ``DjangoRepository``, finds the last category link in
+        ``get_last_item_category_link``, such as ``DjangoRepository``, finds the last category link in
         storage. On any other repository, the method reads the category's category links to find the last
         one, so its cost grows with the number of items in the category. There, to load many items
         into one category, pass their positions.
@@ -984,12 +986,12 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
         They are the item's own category link there or, when it has none, the last one. On a repository
         that does not find the last category link in storage, they are all the category links of the category.
         """
-        if not self._optional.find_last_item_category_link:
+        if not self._optional.get_last_item_category_link:
             return self._repo.list_item_category_links(category_ids=[category_id])
         own = self._repo.list_item_category_links(item_ids=[item_id], category_ids=[category_id])
         if own:
             return own
-        last = self._optional.repository.find_last_item_category_link(category_id)
+        last = self._optional.repository.get_last_item_category_link(category_id)
         return () if last is None else (last,)
 
     def remove_from_category(self, item: ItemRef, category: CategoryRef) -> None:
@@ -1420,7 +1422,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             far.append((lnk.target_item_id if is_target else lnk.source_item_id, is_target, lnk.relation_type))
         # Read in ONE batch, with no filter, and with the queried item, so that a warning can name
         # it: a disabled row must stay different from a row that is not stored.
-        item_map = self._repo.map_items_by_id({end for end, _, _ in far} | {item_id}, enabled=None)
+        item_map = self._repo.get_many_items_by_id({end for end, _, _ in far} | {item_id}, enabled=None)
         result: list[Item] = []
         for related_id, is_target, relation_type in far:
             found = item_map.get(related_id)
@@ -1546,7 +1548,7 @@ class ItemCollection(_UniqueKeysCollection[Item, ItemRef]):
             # incoming links.
             ends.sort(key=lambda e: (e.queried, e.relation_type, not e.related_is_target, e.sort_index, e.related))
         # With no filter, so a disabled row stays different from a row that is not stored.
-        item_map: Mapping[UUID, Item] = self._repo.map_items_by_id(needed_ids, enabled=None)
+        item_map: Mapping[UUID, Item] = self._repo.get_many_items_by_id(needed_ids, enabled=None)
         result: dict[UUID, dict[str, list[Item]]] = {}
         for end in ends:
             found = item_map.get(end.related)

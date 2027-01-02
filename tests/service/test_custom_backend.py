@@ -171,7 +171,7 @@ class ItemIdsOnlyRepository(InMemoryRepository):
                 key=lambda lnk: (lnk.sort_index, lnk.item_id),
             )
         ]
-        kept = self.map_items_by_id(set(placed), enabled=enabled)
+        kept = self.get_many_items_by_id(set(placed), enabled=enabled)
         return [item_id for item_id in dict.fromkeys(placed) if item_id in kept]
 
 
@@ -211,7 +211,7 @@ def test_a_backend_that_only_orders_identifiers_orders_the_recursive_page() -> N
     assert repo.asked == [[parent.category_id, child.category_id]]
 
 
-@pytest.mark.parametrize("member", ["map_item_ids_by_external_id", "map_category_ids_by_external_id"])
+@pytest.mark.parametrize("member", ["get_many_item_ids_by_external_id", "get_many_category_ids_by_external_id"])
 def test_a_backend_that_lacks_an_identifier_map_is_refused(member: str) -> None:
     """The two identifier maps are required members of the port, so a backend without one is refused."""
     lacking = type("Lacking", (), {k: v for k, v in vars(InMemoryRepository).items() if k != member})

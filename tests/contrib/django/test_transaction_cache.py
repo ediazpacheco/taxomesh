@@ -44,7 +44,7 @@ def test_another_thread_never_reads_a_row_that_is_not_committed(held: Printed) -
 
 
 def test_outside_a_transaction_a_read_is_cached_as_before(held: Printed) -> None:
-    assert held["cached"] == {"reads": ["find_item_by_id"]}
+    assert held["cached"] == {"reads": ["get_item_by_id"]}
 
 
 @pytest.mark.django_db(transaction=True)

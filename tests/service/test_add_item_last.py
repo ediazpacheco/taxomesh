@@ -1,7 +1,7 @@
 """``items.add_to_category`` with no position puts an item last, and gives the same position on every backend.
 
-A backend that has the optional members ``find_last_item_category_link`` and
-``find_last_category_parent_link`` finds the last category link of a
+A backend that has the optional members ``get_last_item_category_link`` and
+``get_last_category_parent_link`` finds the last category link of a
 category in storage. On any other backend, the service lists the category links of the category. The
 tests check that the two ways give the same position, and which reads each one makes.
 """
@@ -78,18 +78,18 @@ def test_only_a_backend_that_does_not_find_the_last_link_lists_the_category(coun
     svc, reads = counting_service.service, counting_service.reads
     shelf, items = _shelf(svc, *range(6))
     new = svc.items.create("New")
-    extended = hasattr(reads, "find_last_item_category_link")
+    extended = hasattr(reads, "get_last_item_category_link")
 
     counting_service.cold()
     svc.items.add_to_category(new, shelf)
     assert reads.count_of("list_item_category_links") == 1
-    assert reads.count_of("find_last_item_category_link") == int(extended)
+    assert reads.count_of("get_last_item_category_link") == int(extended)
     assert reads.rows_of("list_item_category_links") == (0 if extended else 6)
 
     counting_service.cold()
     svc.items.add_to_category(items[0], shelf)
     assert reads.count_of("list_item_category_links") == 1
-    assert reads.count_of("find_last_item_category_link") == 0
+    assert reads.count_of("get_last_item_category_link") == 0
     assert reads.rows_of("list_item_category_links") == (1 if extended else 7)
 
 
@@ -100,18 +100,18 @@ def test_a_given_position_reads_no_item_category_link(counting_service: CountedS
     counting_service.cold()
     svc.items.add_to_category(items[0], shelf, sort_index=5)
 
-    assert reads.count_of("list_item_category_links") == reads.count_of("find_last_item_category_link") == 0
+    assert reads.count_of("list_item_category_links") == reads.count_of("get_last_item_category_link") == 0
 
 
 class _LastLinkRepository(InMemoryRepository):
     """A backend that implements the port and the last link, and does not read pages."""
 
-    def find_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
+    def get_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
         """Return the category link of the category with the largest sort index, or ``None``."""
         item_category_links = self.list_item_category_links(category_ids=[category_id])
         return item_category_links[-1] if item_category_links else None
 
-    def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
+    def get_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
         """Return the link to the parent with the largest sort index, or ``None``."""
         links = self.list_category_parent_links(parent_category_ids=[parent_category_id])
         return links[-1] if links else None
@@ -144,4 +144,4 @@ def test_a_backend_that_only_reads_pages_keeps_reading_them() -> None:
     assert svc.items.list(category=shelf, limit=1) == (items[0],)
     assert reads.count_of("list_items_page") == 1
     assert svc.items.add_to_category(svc.items.create("New"), shelf).sort_index == 3
-    assert reads.count_of("find_last_item_category_link") == 0
+    assert reads.count_of("get_last_item_category_link") == 0

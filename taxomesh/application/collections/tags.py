@@ -31,7 +31,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
 
     The tag reads and writes are here: subscript and :meth:`get`, :meth:`get_many`, ``in`` and
     ``len()``, listing, creation, update and deletion. Subscript and :meth:`get` read one tag
-    through the port's ``find_tag_by_id``.
+    through the port's ``get_tag_by_id``.
 
     No member here takes an ``enabled`` filter. ``Tag`` has no ``enabled`` field, and the port's
     ``list_tags()`` takes no filter. So a signature with the filter would promise a choice that
@@ -60,7 +60,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
             TypeError: If ``key`` is neither a ``Tag`` nor a ``UUID``.
 
         Note:
-            This method calls the port's ``find_tag_by_id`` directly, with no cache, and turns its
+            This method calls the port's ``get_tag_by_id`` directly, with no cache, and turns its
             ``None`` into the error.
         """
         return self._require_stored(tag_id_of(key))
@@ -73,7 +73,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
         return self._optional.repository.count_tags() if self._optional.count_tags else None
 
     def _find(self, tag_id: UUID, /) -> Tag | None:
-        return self._repo.find_tag_by_id(tag_id)
+        return self._repo.get_tag_by_id(tag_id)
 
     def get_many(self, tags: TagRef | Collection[TagRef], /, *, strict: bool = False) -> Mapping[UUID, Tag]:
         """Return the tags these name, keyed by identifier.
@@ -109,7 +109,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
     @memoize
     def _fetch(self, tag_ids: frozenset[UUID], /) -> dict[UUID, Tag]:
         """The cached read behind :meth:`get_many`, keyed by the set of identifiers."""
-        return dict(self._repo.map_tags_by_id(tag_ids))
+        return dict(self._repo.get_many_tags_by_id(tag_ids))
 
     def delete(self, key: TagRef, /) -> None:
         """Delete a tag, and remove it from every item that has it.
@@ -159,7 +159,7 @@ class TagCollection(EntityCollectionBase[Tag, TagRef]):
         links = self._repo.list_item_tag_links(item_ids=[item_id])
         if not links:
             return ()
-        found = self._repo.map_tags_by_id({link.tag_id for link in links})
+        found = self._repo.get_many_tags_by_id({link.tag_id for link in links})
         missing = next((link.tag_id for link in links if link.tag_id not in found), None)
         if missing is not None:
             raise self._missing(missing)

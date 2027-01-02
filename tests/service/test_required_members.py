@@ -47,12 +47,12 @@ class TestAMissingMemberIsNamed:
         assert not isinstance(caught.value, TaxomeshError)
 
     def test_several_missing_members_are_named_in_alphabetical_order(self) -> None:
-        lacking = _without("save_tag", "atomic", "in_transaction", "find_item_by_id")()
+        lacking = _without("save_tag", "atomic", "in_transaction", "get_item_by_id")()
 
         with pytest.raises(TypeError) as caught:
             TaxomeshService(repository=lacking)
 
-        missing = "atomic, find_item_by_id, in_transaction, save_tag"
+        missing = "atomic, get_item_by_id, in_transaction, save_tag"
         assert str(caught.value) == f"repository must implement TaxomeshRepositoryBase: Lacking lacks {missing}"
 
     def test_a_method_member_that_is_not_callable_is_missing(self) -> None:
@@ -111,7 +111,7 @@ class TestThePortHasNoDuplicate:
         members["list_item_relation_links_batch"] = members["list_item_relation_links"]
         members["config_summary"] = "in memory"
         for entity in ("category", "item", "tag"):
-            members[f"find_{entity}"] = members.pop(f"find_{entity}_by_id")
+            members[f"find_{entity}"] = members.pop(f"get_{entity}_by_id")
         for name in ("save_item_parent_link", "delete_item_parent_link", "list_item_parent_links"):
             members[name] = members.pop(name.replace("_parent_", "_category_"))
         old = type("OldRepository", (), members)
@@ -120,7 +120,7 @@ class TestThePortHasNoDuplicate:
             TaxomeshService(repository=old())
 
         missing = (
-            "delete_item_category_link, find_category_by_id, find_item_by_id, find_tag_by_id, "
+            "delete_item_category_link, get_category_by_id, get_item_by_id, get_tag_by_id, "
             "list_item_category_links, save_item_category_link, save_item_tag_link"
         )
         assert str(caught.value) == f"repository must implement TaxomeshRepositoryBase: OldRepository lacks {missing}"
@@ -130,12 +130,11 @@ class TestALookupNamesItsKey:
     """A lookup of the port says ``_by_<key>``, with the unique key that it addresses rows by."""
 
     def test_the_lookups_by_identifier_say_by_id(self) -> None:
-        assert {"find_category_by_id", "find_item_by_id", "find_tag_by_id"} <= set(REQUIRED)
+        assert {"get_category_by_id", "get_item_by_id", "get_tag_by_id"} <= set(REQUIRED)
         assert not {"find_category", "find_item", "find_tag"} & set(REQUIRED)
 
-    @pytest.mark.parametrize("prefix", ["find_", "map_"])
-    def test_every_lookup_of_the_port_names_its_key(self, prefix: str) -> None:
-        lookups = [name for name in REQUIRED if name.startswith(prefix)]
+    def test_every_lookup_of_the_port_names_its_key(self) -> None:
+        lookups = [name for name in REQUIRED if name.startswith("get_")]
 
         assert lookups
         assert [name for name in lookups if "_by_" not in name] == []

@@ -158,7 +158,7 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         for read in (service.items.list_relation_links, service.items.list_related_items):
             counting_service.cold()
             read(rows.tune)
-            assert counting_service.reads.calls == ["list_item_relation_links", "find_item_by_id"]
+            assert counting_service.reads.calls == ["list_item_relation_links", "get_item_by_id"]
 
     def test_and_not_at_all_once_its_row_is_cached(self, counting_service: CountedService) -> None:
         service = counting_service.service
@@ -181,7 +181,7 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         assert counting_service.reads.calls == ["list_item_relation_links"]
         counting_service.cold()
         service.items.list_related_items(rows.song)
-        assert counting_service.reads.calls == ["list_item_relation_links", "map_items_by_id"]
+        assert counting_service.reads.calls == ["list_item_relation_links", "get_many_items_by_id"]
 
     def test_an_unrelate_that_removes_reads_nothing(self, counting_service: CountedService) -> None:
         service = counting_service.service
@@ -200,4 +200,4 @@ class TestTheCheckReadsOnlyWhatNoLinkProves:
         counting_service.cold()
         service.items.remove_relation(rows.song, rows.tune, "covers")
 
-        assert counting_service.reads.calls == ["find_item_by_id", "find_item_by_id"]
+        assert counting_service.reads.calls == ["get_item_by_id", "get_item_by_id"]

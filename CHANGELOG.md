@@ -48,7 +48,9 @@ result and its errors. A renamed error keeps its base classes, its message and i
 | Commands | `item place-in`, `remove-from`, `tag`, `untag`, `relate`, `unrelate`, `list-relations`, `list-related`, the output `Stored relation: …` | `item add-to-category`, `remove-from-category`, `add-tag`, `remove-tag`, `add-relation`, `remove-relation`, `list-relation-links`, `list-related-items`, `Added relation: …` |
 | | `category roots`, the option `--parent-id` | `category list-roots`, `--parent-category-id` |
 | HTTP | `schemas.PlaceItemRequest`, `errors.to_tuple`, the field `parent_id` of two schemas | `schemas.AddItemToCategoryRequest`, `errors.to_status_and_body`, `parent_category_id` |
-| Port | `find_category`, `find_item`, `find_tag` | `find_category_by_id`, `find_item_by_id`, `find_tag_by_id` |
+| Port | `find_category`, `find_item`, `find_tag` | `get_category_by_id`, `get_item_by_id`, `get_tag_by_id` |
+| | the other lookups, `find_…_by_slug` and `find_…_by_external_id` | `get_…_by_slug`, `get_…_by_external_id` |
+| | every batch lookup `map_…`, such as `map_items_by_id` and `map_item_ids_by_external_id` | `get_many_…`, such as `get_many_items_by_id` and `get_many_item_ids_by_external_id` |
 | | `save_item_parent_link`, `delete_item_parent_link`, `list_item_parent_links` | `save_item_category_link`, `delete_item_category_link`, `list_item_category_links` |
 | Django | `ItemParentLinkModel`, table `taxomesh_item_parent_link`, `DjangoRepository.assignable_categories_qs()` | `ItemCategoryLinkModel`, table `taxomesh_item_category_link`, `DjangoRepository.get_enabled_categories_queryset()` |
 | Django admin | `CategoryModelAdmin`, `ItemModelAdmin`, `TagModelAdmin`, `CategoryModelForm`, `TagModelForm`, `CategoryChildLinkForm`, `JsonEditorFormField`<br>`TaxomeshAdminMixin`, `TaxomeshLinkedFKMixin`, `TaxomeshLinkedFKWidget`, `ItemCategoryAssignmentMixin`<br>`CategoryParentLinkInline`, `CategoryChildLinkInline`, `CategoryItemLinkInline`, `ItemParentLinkInline`, `ItemTagLinkInline`, `OutgoingRelationInline`, `IncomingRelationInline`<br>`HasSlugFilter`, `HasLinkedObjectListFilter`, `?has_linked_object=`, `linked_object_url`, `external_id_with_link`, `at_top_level`, `sort_modes`, `taxomesh_external_id_attr`<br>`reorder_view`, `reparent_view`, `GRAPH_REPARENT_URL_NAME`, `GRAPH_REPARENT_PATH`, the URL `graph/reparent/`, named `taxomesh_contrib_django_graph_reparent`<br>`TOP_LEVEL_PARENT`, `TOP_LEVEL_FIELD`, `DRAG_KIND_ITEM`, `DRAG_KIND_CATEGORY`<br>In `graph_sort`: `sort_index_asc`, `sort_index_desc`, `SortModeFn`, `DEFAULT_SORT_MODE`<br>Keys of `GraphEntry`: `uuid`, `parent_uuid`, `linked_url`, `has_descendants`; of `RelationEntry`: `target_uuid`, `target_name`<br>Fields of a graph request: `node_uuid`, `old_parent_uuid`, `new_parent_uuid`, `insert_before_uuid`, `ordered_uuids`, `parent_uuid`<br>Template tags: `get_item`, `taxomesh_version_info` | `CategoryAdmin`, `ItemAdmin`, `TagAdmin`, `CategoryForm`, `TagForm`, `CategoryParentLinkForm` (the form of both inlines), `JsonObjectFormField`<br>`TaxomeshLinkedRecordMixin`, `TaxomeshForeignKeyMixin`, `TaxomeshForeignKeyWidget`, `TaxomeshItemCategoriesMixin`<br>`CategoryParentsInline`, `CategoryChildrenInline`, `CategoryItemsInline`, `ItemCategoriesInline`, `ItemTagsInline`, `ItemOutgoingRelationsInline`, `ItemIncomingRelationsInline`<br>`HasSlugListFilter`, `HasLinkedRecordListFilter`, `?has_linked_record=`, `linked_record_url`, `external_id_with_linked_record_url`, `is_root_category`, `graph_sort_modes`, `taxomesh_external_id_field`<br>`graph_reorder_view`, `graph_move_view`, `GRAPH_MOVE_URL_NAME`, `GRAPH_MOVE_PATH`, `graph/move/`, `taxomesh_contrib_django_graph_move`<br>`NO_PARENT`, a private name, `GRAPH_ENTRY_KIND_ITEM`, `GRAPH_ENTRY_KIND_CATEGORY`<br>`sort_by_sort_index`, `sort_by_sort_index_descending`, `SortModeFunction`, `DEFAULT_SORT_MODE_KEY`<br>`id`, `parent_id`, `linked_record_url`, `has_children`; `target_item_id`, `target_item_name`<br>`id`, `from_parent_id`, `to_parent_id`, `before_id`, `ordered_ids`, `parent_id`<br>`get_value`, `get_taxomesh_version_info` |
@@ -56,8 +58,8 @@ result and its errors. A renamed error keeps its base classes, its message and i
 
 - **Why.** One concept has one name: an item in a category is an `ItemCategoryLink`, and the
   identifier of a parent is `parent_category_id`. Every link is added and removed with `add_` and
-  `remove_`. A method starts with a verb that tells what it returns, and what a noun names is a
-  property. "Conflict" names `TaxomeshVersionConflictError` alone.
+  `remove_`. A method starts with a verb that tells what it returns, and the storage port has the
+  verbs of the collections: `get` and `get_many`. What a noun names is a property. "Conflict" names `TaxomeshVersionConflictError` alone.
 - **Django.** Migration `0014_item_category_link` renames the model, the table and the four
   permissions of the model. It keeps every row, and every permission that a user or a group holds: run
   `migrate` when you upgrade. SQL that names the table changes, and so does a check of
@@ -66,7 +68,7 @@ result and its errors. A renamed error keeps its base classes, its message and i
 - **Files.** A store written by an earlier version is read as before. A write stores the new key, and
   under the earlier one a marker that 1.x refuses: without it, 1.x drops every category link.
 - **A backend of your own.** A backend that keeps an old name of the port, or lacks
-  `map_items_by_slug` or `map_categories_by_slug`, is refused when the service is built. The
+  `get_many_items_by_slug` or `get_many_categories_by_slug`, is refused when the service is built. The
   `TypeError` names the members that it lacks. From 2.0 on, a minor release adds only optional members.
 
 ### Removed

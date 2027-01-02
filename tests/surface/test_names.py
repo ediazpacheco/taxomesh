@@ -18,6 +18,7 @@ from taxomesh.domain.graph import CategoryNode, TaxomeshGraph
 from taxomesh.domain.info import TaxomeshInfo
 from taxomesh.domain.related import RelatedItems
 from taxomesh.exceptions import TaxomeshError, TaxomeshValidationError
+from taxomesh.ports.repository import TaxomeshRepositoryBase
 from tests.surface._surface import SUBJECTS, public_names
 
 
@@ -138,11 +139,9 @@ METHOD_VERBS = {
     "create",
     "delete",
     "describe",
-    "find",
     "get",
     "list",
     "load",
-    "map",
     "move",
     "remove",
     "reorder",
@@ -224,3 +223,21 @@ class TestTheIdentifierOfAParentHasOneName:
 
         assert "--parent-category-id" in options
         assert "--parent-id" not in options
+
+
+class TestThePortReadsWithTheVerbsOfTheService:
+    """A lookup is ``get`` and a batch lookup ``get_many``, on the port as on the collections."""
+
+    def test_no_member_finds_or_maps(self) -> None:
+        members = [name for subject in SUBJECTS for name in public_names(subject)]
+        assert [name for name in members if name.startswith(("find", "map"))] == []
+
+    @pytest.mark.parametrize("entity", ["item", "category"])
+    @pytest.mark.parametrize("key", ["slug", "external_id"])
+    def test_the_lookups_of_a_collection_have_their_pair_on_the_port(self, entity: str, key: str) -> None:
+        plural = {"item": "items", "category": "categories"}[entity]
+        collection = {"item": ItemCollection, "category": CategoryCollection}[entity]
+        assert hasattr(collection, f"get_by_{key}")
+        assert hasattr(collection, f"get_many_by_{key}")
+        assert hasattr(TaxomeshRepositoryBase, f"get_{entity}_by_{key}")
+        assert hasattr(TaxomeshRepositoryBase, f"get_many_{plural}_by_{key}")

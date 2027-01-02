@@ -170,4 +170,4 @@ def test_get_many_reads_storage_once_for_any_number_of_tags(counting_service: Co
 
     assert found == {tag.tag_id: tag for tag in stored}
     assert counting_service.reads.total == 1
-    assert counting_service.reads.count_of("map_tags_by_id") == 1
+    assert counting_service.reads.count_of("get_many_tags_by_id") == 1

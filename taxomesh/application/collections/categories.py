@@ -104,16 +104,16 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         return category_id == self._root_id
 
     def _holder_of_slug(self, slug: str) -> UUID | None:
-        found = self._repo.find_category_by_slug(slug)
+        found = self._repo.get_category_by_slug(slug)
         return None if found is None else found.category_id
 
     def _holder_of_external_id(self, external_id: str) -> UUID | None:
-        found = self._repo.find_category_by_external_id(external_id)
+        found = self._repo.get_category_by_external_id(external_id)
         return None if found is None else found.category_id
 
     def _find(self, category_id: UUID, /) -> Category | None:
         """Return the stored category, or ``None``, which it also returns for the implicit root."""
-        return None if self._is_root(category_id) else self._repo.find_category_by_id(category_id)
+        return None if self._is_root(category_id) else self._repo.get_category_by_id(category_id)
 
     @staticmethod
     def _require_unreserved(name: str, /) -> None:
@@ -233,7 +233,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _fetch(self, category_ids: frozenset[UUID], enabled: bool | None, /) -> dict[UUID, Category]:
         """The cached read behind :meth:`get_many`, keyed by the set of identifiers."""
-        return dict(self._repo.map_categories_by_id(category_ids, enabled=enabled))
+        return dict(self._repo.get_many_categories_by_id(category_ids, enabled=enabled))
 
     def _top_level_links(self, category_ids: Sequence[UUID], /) -> list[CategoryParentLink]:
         """Return the links that make these categories root categories, after the last one, in this order.
@@ -254,9 +254,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         They are the last one, or none. On a repository that does not find the last link in storage,
         they are all the links of the parent.
         """
-        if not self._optional.find_last_category_parent_link:
+        if not self._optional.get_last_category_parent_link:
             return self._repo.list_category_parent_links(parent_category_ids=[parent_id])
-        last = self._optional.repository.find_last_category_parent_link(parent_id)
+        last = self._optional.repository.get_last_category_parent_link(parent_id)
         return () if last is None else (last,)
 
     def _links_above(self, parent_id: UUID, /) -> Sequence[CategoryParentLink]:
@@ -331,7 +331,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _by_slug(self, slug: str, /) -> Category | None:
         """The cached read behind :meth:`get_by_slug`, for a slug that is not empty."""
-        result = self._repo.find_category_by_slug(slug)
+        result = self._repo.get_category_by_slug(slug)
         if result is None or self._is_root(result.category_id):
             return None
         return result
@@ -377,7 +377,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _fetch_by_slugs(self, slugs: frozenset[str], enabled: bool | None, /) -> dict[str, Category]:
         """The cached read behind :meth:`get_many_by_slug`, keyed by the set of slugs."""
-        return dict(self._repo.map_categories_by_slug(slugs, enabled=enabled))
+        return dict(self._repo.get_many_categories_by_slug(slugs, enabled=enabled))
 
     def get_by_external_id(self, external_id: ExternalId, /) -> Category | None:
         """Return the category with this external id, or ``None``.
@@ -405,7 +405,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _by_external_id(self, external_id: str, /) -> Category | None:
         """The cached read behind :meth:`get_by_external_id`, keyed by the stored form."""
-        found = self._repo.find_category_by_external_id(external_id)
+        found = self._repo.get_category_by_external_id(external_id)
         if found is None or self._is_root(found.category_id):
             return None
         return found
@@ -464,7 +464,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _fetch_by_external_ids(self, external_ids: frozenset[str], enabled: bool | None, /) -> dict[str, Category]:
         """The cached read behind :meth:`get_many_by_external_id`, keyed by the set of stored external ids."""
-        return dict(self._repo.map_categories_by_external_id(external_ids, enabled=enabled))
+        return dict(self._repo.get_many_categories_by_external_id(external_ids, enabled=enabled))
 
     def list(
         self,
@@ -677,7 +677,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _ordered_ids(self, keys: tuple[str, ...], enabled: bool | None, /) -> tuple[UUID | None, ...]:
         """The cached identifier of each key, in key order, or ``None`` for the root or a key that no row holds."""
-        found = self._repo.map_category_ids_by_external_id(keys, enabled=enabled)
+        found = self._repo.get_many_category_ids_by_external_id(keys, enabled=enabled)
         return tuple(
             None if (category_id := found.get(key)) is None or self._is_root(category_id) else category_id
             for key in keys
@@ -796,7 +796,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             else:
                 found[category_id] = hit
         if missing:
-            fetched = self._repo.map_categories_by_id(missing, enabled=None)
+            fetched = self._repo.get_many_categories_by_id(missing, enabled=None)
             for category_id, category in fetched.items():
                 accessor.prime(category, category_id)
             found.update(fetched)

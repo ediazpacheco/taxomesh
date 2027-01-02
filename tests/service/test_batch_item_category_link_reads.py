@@ -145,12 +145,12 @@ class TestDanglingItemCategoryLinkEndpoint:
 
 
 # ---------------------------------------------------------------------------
-# map_categories_by_id port conformance
+# get_many_categories_by_id port conformance
 # ---------------------------------------------------------------------------
 
 
 class TestMapCategoriesByIdConformance:
-    """The new batch primitive must mirror map_items_by_id clause for clause.
+    """The new batch primitive must mirror get_many_items_by_id clause for clause.
 
     Run through the parametrised ``service`` fixture, so every assertion is made
     once per backend.
@@ -160,32 +160,32 @@ class TestMapCategoriesByIdConformance:
         first = service.categories.create("Batch One")
         second = service.categories.create("Batch Two")
 
-        result = service.repository.map_categories_by_id({first.category_id, second.category_id})
+        result = service.repository.get_many_categories_by_id({first.category_id, second.category_id})
 
         assert set(result) == {first.category_id, second.category_id}
         assert result[first.category_id].name == "Batch One"
 
     def test_empty_input_returns_empty_mapping(self, service: TaxomeshService) -> None:
         """No identifier gives an empty mapping."""
-        assert service.repository.map_categories_by_id([]) == {}
+        assert service.repository.get_many_categories_by_id([]) == {}
 
     def test_duplicate_ids_collapse(self, service: TaxomeshService) -> None:
         """Input is pre-normalised, and a mapping cannot hold a key twice."""
         category = service.categories.create("Duplicated")
 
-        result = service.repository.map_categories_by_id([category.category_id, category.category_id])
+        result = service.repository.get_many_categories_by_id([category.category_id, category.category_id])
 
         assert list(result) == [category.category_id]
 
     def test_absent_ids_are_silently_missing(self, service: TaxomeshService) -> None:
         """An identifier that names no stored row is an absent key, never an exception."""
-        assert service.repository.map_categories_by_id([uuid4(), uuid4()]) == {}
+        assert service.repository.get_many_categories_by_id([uuid4(), uuid4()]) == {}
 
     def test_mixed_present_and_absent(self, service: TaxomeshService) -> None:
         present = service.categories.create("Present")
         absent = uuid4()
 
-        result = service.repository.map_categories_by_id([present.category_id, absent])
+        result = service.repository.get_many_categories_by_id([present.category_id, absent])
 
         assert set(result) == {present.category_id}
 
@@ -193,15 +193,15 @@ class TestMapCategoriesByIdConformance:
         """Three states, defaulting to unfiltered."""
         live = service.categories.create("Live")
         dark = service.categories.create("Dark")
-        dark_row = service.repository.find_category_by_id(dark.category_id)
+        dark_row = service.repository.get_category_by_id(dark.category_id)
         assert dark_row is not None
         service.repository.save_category(dark_row.model_copy(update={"enabled": False}))
         service._cache.clear()
         both = {live.category_id, dark.category_id}
 
-        assert set(service.repository.map_categories_by_id(both)) == both
-        assert set(service.repository.map_categories_by_id(both, enabled=True)) == {live.category_id}
-        assert set(service.repository.map_categories_by_id(both, enabled=False)) == {dark.category_id}
+        assert set(service.repository.get_many_categories_by_id(both)) == both
+        assert set(service.repository.get_many_categories_by_id(both, enabled=True)) == {live.category_id}
+        assert set(service.repository.get_many_categories_by_id(both, enabled=False)) == {dark.category_id}
 
 
 # ---------------------------------------------------------------------------
@@ -318,7 +318,7 @@ class TestCategoriesListByParent:
         dark = service.categories.create("Dark Child")
         service.categories.add_parent(live.category_id, parent.category_id, sort_index=0)
         service.categories.add_parent(dark.category_id, parent.category_id, sort_index=1)
-        dark_row = service.repository.find_category_by_id(dark.category_id)
+        dark_row = service.repository.get_category_by_id(dark.category_id)
         assert dark_row is not None
         service.repository.save_category(dark_row.model_copy(update={"enabled": False}))
         service._cache.clear()
@@ -426,7 +426,7 @@ class TestCategoriesListItemIdFilter:
         dark = service.categories.create("Dark Holder")
         service.items.add_to_category(item.item_id, live.category_id, sort_index=0)
         service.items.add_to_category(item.item_id, dark.category_id, sort_index=1)
-        dark_row = service.repository.find_category_by_id(dark.category_id)
+        dark_row = service.repository.get_category_by_id(dark.category_id)
         assert dark_row is not None
         service.repository.save_category(dark_row.model_copy(update={"enabled": False}))
         service._cache.clear()

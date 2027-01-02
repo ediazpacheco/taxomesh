@@ -275,7 +275,7 @@ class TestOnlyTheIdentifierIsRead:
             service.tags[ghost_tag]
 
     def test_the_root_row_is_absent(self, service: TaxomeshService) -> None:
-        root = service.repository.find_category_by_id(service._root_id)
+        root = service.repository.get_category_by_id(service._root_id)
         assert root is not None
 
         assert service.categories.get(root) is None

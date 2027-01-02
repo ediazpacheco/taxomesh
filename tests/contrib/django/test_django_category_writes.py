@@ -83,7 +83,7 @@ def test_a_deleted_parent_moves_its_children_in_one_write() -> None:
 @pytest.mark.parametrize(
     ("read", "index"),
     [
-        (lambda r: r.find_last_category_parent_link(uuid4()), "taxomesh_catlink_par_sort_idx"),
+        (lambda r: r.get_last_category_parent_link(uuid4()), "taxomesh_catlink_par_sort_idx"),
         (lambda r: r.list_categories_by_name(ROOT_CATEGORY_NAME), "taxomesh_category_name_idx"),
     ],
     ids=["last link", "by name"],
@@ -108,7 +108,7 @@ def test_a_database_error_is_a_repository_error() -> None:
         patch.object(repository._parent_links, "get_queryset", side_effect=django.db.DatabaseError("db down")),
         pytest.raises(TaxomeshRepositoryError, match="db down"),
     ):
-        repository.find_last_category_parent_link(uuid4())
+        repository.get_last_category_parent_link(uuid4())
     with (
         patch.object(repository._categories, "get_queryset", side_effect=django.db.DatabaseError("db down")),
         pytest.raises(TaxomeshRepositoryError, match="db down"),

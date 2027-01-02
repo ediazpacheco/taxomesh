@@ -108,7 +108,7 @@ def test_a_block_starts_by_locking_the_implicit_roots_row() -> None:
     repo.save_category(Category(name=ROOT_CATEGORY_NAME))
 
     with CaptureQueriesContext(connection) as ctx, repo.atomic():
-        repo.find_category_by_id(uuid4())
+        repo.get_category_by_id(uuid4())
 
     statements = [query["sql"] for query in ctx.captured_queries if "SAVEPOINT" not in query["sql"]]
     assert statements[0].startswith('UPDATE "taxomesh_category" SET "name"')
@@ -135,7 +135,7 @@ class TestOneQuery:
             repo.save_item(Item(name="Item", external_id=external_id))
 
         with CaptureQueriesContext(connection) as ctx:
-            result = repo.map_items_by_external_id(external_ids)
+            result = repo.get_many_items_by_external_id(external_ids)
 
         assert len(ctx.captured_queries) == 1
         assert set(result) == set(external_ids)
@@ -147,7 +147,7 @@ class TestOneQuery:
             repo.save_category(Category(name=f"Category {external_id}", external_id=external_id))
 
         with CaptureQueriesContext(connection) as ctx:
-            result = repo.map_categories_by_external_id(external_ids)
+            result = repo.get_many_categories_by_external_id(external_ids)
 
         assert len(ctx.captured_queries) == 1
         assert set(result) == set(external_ids)
@@ -159,7 +159,7 @@ class TestOneQuery:
             repo.save_item(Item(name="Item", slug=slug))
             repo.save_category(Category(name=f"Category {slug}", slug=slug))
 
-        for member in (repo.map_items_by_slug, repo.map_categories_by_slug):
+        for member in (repo.get_many_items_by_slug, repo.get_many_categories_by_slug):
             with CaptureQueriesContext(connection) as ctx:
                 result = member(slugs)
             assert len(ctx.captured_queries) == 1
@@ -214,7 +214,7 @@ class TestDatabaseErrors:
             patch.object(repo._items, "get_queryset", side_effect=DatabaseError("db down")),
             pytest.raises(TaxomeshRepositoryError),
         ):
-            repo.map_items_by_external_id(["some-id"])
+            repo.get_many_items_by_external_id(["some-id"])
 
     def test_categories_by_external_id(self) -> None:
         repo = DjangoRepository()
@@ -222,7 +222,7 @@ class TestDatabaseErrors:
             patch.object(repo._categories, "get_queryset", side_effect=DatabaseError("db down")),
             pytest.raises(TaxomeshRepositoryError),
         ):
-            repo.map_categories_by_external_id(["some-id"])
+            repo.get_many_categories_by_external_id(["some-id"])
 
     def test_the_lock_a_block_starts_with(self) -> None:
         repo = DjangoRepository()

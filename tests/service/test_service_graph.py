@@ -427,7 +427,7 @@ def test_graph_rooted_at_a_category_the_enabled_filter_excludes_raises() -> None
     repo = InMemoryRepository()
     svc = TaxomeshService(repository=repo)
     zed = svc.categories.create("Zed")
-    stored = repo.find_category_by_id(zed.category_id)
+    stored = repo.get_category_by_id(zed.category_id)
     assert stored is not None
     repo.save_category(stored.model_copy(update={"enabled": False}))
 
