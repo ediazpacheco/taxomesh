@@ -1,4 +1,4 @@
-"""What ``TaxomeshService.graph()`` returns, whole and rooted at a category.
+"""What ``TaxomeshService.load_graph()`` returns, whole and rooted at a category.
 
 Its roots and their order, children under each parent, items by sort index, the implicit root's
 absence, and the rooted form: its type, its pruning to the subtree, and the ids it refuses.
@@ -42,30 +42,30 @@ def _flat_category_names(graph: TaxomeshGraph) -> list[str]:
 
 
 def test_graph_returns_taxomesh_graph_instance() -> None:
-    """graph() must return a TaxomeshGraph instance."""
+    """load_graph() must return a TaxomeshGraph instance."""
     svc = TaxomeshService(repository=InMemoryRepository())
-    result = svc.graph()
+    result = svc.load_graph()
     assert isinstance(result, TaxomeshGraph)
 
 
 def test_graph_empty_taxonomy_returns_empty_roots() -> None:
     """An empty taxonomy (no user categories) yields roots == []."""
     svc = TaxomeshService(repository=InMemoryRepository())
-    graph = svc.graph()
+    graph = svc.load_graph()
     assert graph.roots == ()
 
 
 def test_every_backend_builds_the_same_graph(service: TaxomeshService) -> None:
     """On every backend, an empty store has no root, and a child hangs under the parent holding the item."""
-    assert service.graph().roots == ()
+    assert service.load_graph().roots == ()
     parent = service.categories.create("Parent")
     child = service.categories.create("Child")
     service.categories.add_parent(child.category_id, parent.category_id)
     item = service.items.create("item", external_id="item")
-    service.items.place_in(item.item_id, parent.category_id)
-    service.items.tag(item.item_id, service.tags.create("fiction").tag_id)
+    service.items.add_to_category(item.item_id, parent.category_id)
+    service.items.add_tag(item.item_id, service.tags.create("fiction").tag_id)
 
-    (root,) = service.graph().roots
+    (root,) = service.load_graph().roots
     assert root.category.category_id == parent.category_id
     assert [node.category.category_id for node in root.children] == [child.category_id]
     assert [placed.item_id for placed in root.items] == [item.item_id]
@@ -75,7 +75,7 @@ def test_graph_single_category_no_items() -> None:
     """A single category with no items appears in roots with empty items/children."""
     svc = TaxomeshService(repository=InMemoryRepository())
     svc.categories.create("Animals")
-    graph = svc.graph()
+    graph = svc.load_graph()
 
     assert len(graph.roots) == 1
     node = graph.roots[0]
@@ -91,11 +91,11 @@ def test_graph_items_ordered_by_sort_index() -> None:
     item_b = svc.items.create(name="lion", external_id="lion")
     item_a = svc.items.create(name="zebra", external_id="zebra")
 
-    # Place with reversed sort_index so order is non-trivial
-    svc.items.place_in(item_b.item_id, cat.category_id, sort_index=10)
-    svc.items.place_in(item_a.item_id, cat.category_id, sort_index=1)
+    # Add with reversed sort_index so order is non-trivial
+    svc.items.add_to_category(item_b.item_id, cat.category_id, sort_index=10)
+    svc.items.add_to_category(item_a.item_id, cat.category_id, sort_index=1)
 
-    graph = svc.graph()
+    graph = svc.load_graph()
     items = graph.roots[0].items
     assert len(items) == 2
     assert items[0].external_id == "zebra"  # sort_index=1 comes first
@@ -103,16 +103,16 @@ def test_graph_items_ordered_by_sort_index() -> None:
 
 
 def test_graph_item_in_multiple_categories_appears_in_each() -> None:
-    """An item placed in two categories appears under both CategoryNodes."""
+    """An item in two categories appears under both CategoryNodes."""
     svc = TaxomeshService(repository=InMemoryRepository())
     cat_a = svc.categories.create("A")
     cat_b = svc.categories.create("B")
     item = svc.items.create(name="shared", external_id="shared")
 
-    svc.items.place_in(item.item_id, cat_a.category_id)
-    svc.items.place_in(item.item_id, cat_b.category_id)
+    svc.items.add_to_category(item.item_id, cat_a.category_id)
+    svc.items.add_to_category(item.item_id, cat_b.category_id)
 
-    graph = svc.graph()
+    graph = svc.load_graph()
     all_item_ids = [i.item_id for node in graph.roots for i in node.items]
     assert all_item_ids.count(item.item_id) == 2
 
@@ -121,7 +121,7 @@ def test_graph_excludes_root_from_graph() -> None:
     """The __root__ category must not appear anywhere in the returned graph."""
     svc = TaxomeshService(repository=InMemoryRepository())
     svc.categories.create("Animals")
-    graph = svc.graph()
+    graph = svc.load_graph()
 
     all_names = _flat_category_names(graph)
     assert "__root__" not in all_names
@@ -131,7 +131,7 @@ def test_graph_top_level_category_appears_in_roots() -> None:
     """A category whose only parent is root appears in TaxomeshGraph.roots."""
     svc = TaxomeshService(repository=InMemoryRepository())
     svc.categories.create("Animals")
-    graph = svc.graph()
+    graph = svc.load_graph()
 
     root_names = [node.category.name for node in graph.roots]
     assert "Animals" in root_names
@@ -144,7 +144,7 @@ def test_graph_child_category_not_in_roots() -> None:
     child = svc.categories.create("Mammals")
     svc.categories.add_parent(child.category_id, parent.category_id, sort_index=1)
 
-    graph = svc.graph()
+    graph = svc.load_graph()
 
     root_names = [node.category.name for node in graph.roots]
     assert "Mammals" not in root_names
@@ -163,7 +163,7 @@ def test_graph_multi_parent_category_appears_under_each_parent() -> None:
     svc.categories.add_parent(child.category_id, parent1.category_id, sort_index=1)
     svc.categories.add_parent(child.category_id, parent2.category_id, sort_index=1)
 
-    graph = svc.graph()
+    graph = svc.load_graph()
 
     parent1_node = next(n for n in graph.roots if n.category.name == "Animals")
     parent2_node = next(n for n in graph.roots if n.category.name == "LivingThings")
@@ -182,7 +182,7 @@ def test_graph_children_ordered_by_sort_index() -> None:
     svc.categories.add_parent(child_b.category_id, parent.category_id, sort_index=10)
     svc.categories.add_parent(child_a.category_id, parent.category_id, sort_index=1)
 
-    graph = svc.graph()
+    graph = svc.load_graph()
     parent_node = next(n for n in graph.roots if n.category.name == "Animals")
     children_names = [n.category.name for n in parent_node.children]
     assert children_names == ["Mammals", "Reptiles"]  # sort_index 1 before 10
@@ -193,11 +193,11 @@ def test_graph_no_tag_data_in_graph() -> None:
     svc = TaxomeshService(repository=InMemoryRepository())
     cat = svc.categories.create("Animals")
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     tag = svc.tags.create(name="mammal")
-    svc.items.tag(item.item_id, tag.tag_id)
+    svc.items.add_tag(item.item_id, tag.tag_id)
 
-    graph = svc.graph()
+    graph = svc.load_graph()
 
     # Walk the graph and confirm no Tag object is reachable
     def _has_tag(obj: object) -> bool:
@@ -217,7 +217,7 @@ def test_graph_no_tag_data_in_graph() -> None:
 def test_graph_roots_break_a_sort_index_tie_by_category_id() -> None:
     """Roots sharing a sort index are ordered by category id.
 
-    ``create`` puts each new category after the last, but a top level that a migration or a file
+    ``create`` puts each new category after the last, but root categories that a migration or a file
     load brought to the root invariant holds every added link at 0, so its sort keys tie. The
     iteration order of a set would resolve the tie by an arbitrary function of the stored
     identifiers, agreeing with id order no more than chance.
@@ -230,14 +230,14 @@ def test_graph_roots_break_a_sort_index_tie_by_category_id() -> None:
             CategoryParentLink(category_id=category.category_id, parent_category_id=svc._root_id, sort_index=0)
         )
 
-    graph = svc.graph()
+    graph = svc.load_graph()
 
     expected = [c.category_id for c in sorted(created, key=lambda c: str(c.category_id))]
     assert [node.category.category_id for node in graph.roots] == expected
 
 
 def test_graph_roots_agree_with_the_category_collection() -> None:
-    """``graph.roots`` and ``svc.categories.roots()`` present the same roots in the same order.
+    """``graph.roots`` and ``svc.categories.list_roots()`` present the same roots in the same order.
 
     Both read the root links, and both order them by the port's
     ``(parent_category_id ASC, sort_index ASC, category_id ASC)`` contract, which all four
@@ -247,9 +247,9 @@ def test_graph_roots_agree_with_the_category_collection() -> None:
     for name in ("Alpha", "Beta", "Gamma", "Delta"):
         svc.categories.create(name)
 
-    graph = svc.graph()
+    graph = svc.load_graph()
 
-    assert [node.category.category_id for node in graph.roots] == [c.category_id for c in svc.categories.roots()]
+    assert [node.category.category_id for node in graph.roots] == [c.category_id for c in svc.categories.list_roots()]
 
 
 def test_graph_roots_order_by_sort_index_before_category_id() -> None:
@@ -266,7 +266,7 @@ def test_graph_roots_order_by_sort_index_before_category_id() -> None:
     wanted = sorted(created, key=lambda c: str(c.category_id), reverse=True)
     svc.categories.reorder(None, [c.category_id for c in wanted])
 
-    graph = svc.graph()
+    graph = svc.load_graph()
 
     assert [node.category.category_id for node in graph.roots] == [c.category_id for c in wanted]
 
@@ -303,7 +303,7 @@ def test_graph_rooted_returns_the_same_type() -> None:
     """A rooted graph is the whole-taxonomy type, not a second tree model."""
     svc, ids = _subtree_fixture()
 
-    rooted = svc.graph(root=ids["alpha"])
+    rooted = svc.load_graph(root=ids["alpha"])
 
     assert isinstance(rooted, TaxomeshGraph)
 
@@ -312,7 +312,7 @@ def test_graph_rooted_presents_the_root_as_its_only_root() -> None:
     """``roots`` is the category asked for, and nothing else."""
     svc, ids = _subtree_fixture()
 
-    rooted = svc.graph(root=ids["alpha"])
+    rooted = svc.load_graph(root=ids["alpha"])
 
     assert [node.category.name for node in rooted.roots] == ["Alpha"]
 
@@ -323,14 +323,14 @@ def test_graph_rooted_prunes_the_flat_maps_to_the_subtree() -> None:
     This is the gate for a failure that is invisible to the obvious test. Narrowing ``roots`` to
     the requested category while leaving ``categories`` / ``children`` / ``parents`` carrying the
     whole taxonomy still satisfies every assertion about ``roots``, and the root node's
-    ``descendants()`` are still exactly the subtree — so a test written that way has no power at
+    ``descendants`` are still exactly the subtree — so a test written that way has no power at
     all over the bug. What gives it away is ``len()``, which counts the whole taxonomy, and
     ``walk()``, which sweeps out of the subtree and into ``Beta`` through the pass that exists to
     enumerate orphans.
     """
     svc, ids = _subtree_fixture()
 
-    rooted = svc.graph(root=ids["alpha"])
+    rooted = svc.load_graph(root=ids["alpha"])
 
     assert len(rooted) == 3
     assert {node.category.name for node in rooted.walk()} == {"Alpha", "Gamma", "Delta"}
@@ -346,7 +346,7 @@ def test_graph_rooted_drops_a_parent_that_lies_outside_the_subtree() -> None:
     """
     svc, ids = _subtree_fixture()
 
-    rooted = svc.graph(root=ids["alpha"])
+    rooted = svc.load_graph(root=ids["alpha"])
 
     assert [node.category.name for node in rooted[ids["delta"]].parents] == ["Gamma"]
     assert rooted[ids["alpha"]].parents == ()
@@ -356,7 +356,7 @@ def test_graph_rooted_keeps_the_children_inside_the_subtree() -> None:
     """Navigation within the subtree is unchanged."""
     svc, ids = _subtree_fixture()
 
-    rooted = svc.graph(root=ids["alpha"])
+    rooted = svc.load_graph(root=ids["alpha"])
 
     assert [node.category.name for node in rooted[ids["alpha"]].children] == ["Gamma"]
     assert [node.category.name for node in rooted[ids["gamma"]].children] == ["Delta"]
@@ -366,7 +366,7 @@ def test_graph_rooted_at_a_leaf_holds_one_node() -> None:
     """A category with no children roots a graph of exactly itself."""
     svc, ids = _subtree_fixture()
 
-    rooted = svc.graph(root=ids["delta"])
+    rooted = svc.load_graph(root=ids["delta"])
 
     assert len(rooted) == 1
     assert [node.category.name for node in rooted.roots] == ["Delta"]
@@ -376,9 +376,9 @@ def test_graph_rooted_without_items_carries_none() -> None:
     """``include_items=False`` empties a rooted graph exactly as it empties a whole one."""
     svc, ids = _subtree_fixture()
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, ids["gamma"])
+    svc.items.add_to_category(item.item_id, ids["gamma"])
 
-    rooted = svc.graph(root=ids["alpha"], include_items=False)
+    rooted = svc.load_graph(root=ids["alpha"], include_items=False)
 
     assert rooted[ids["gamma"]].items == ()
 
@@ -387,9 +387,9 @@ def test_graph_rooted_with_items_carries_the_subtree_items() -> None:
     """The default form carries the items of the categories it kept."""
     svc, ids = _subtree_fixture()
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, ids["gamma"])
+    svc.items.add_to_category(item.item_id, ids["gamma"])
 
-    rooted = svc.graph(root=ids["alpha"])
+    rooted = svc.load_graph(root=ids["alpha"])
 
     assert [i.name for i in rooted[ids["gamma"]].items] == ["lion"]
 
@@ -399,7 +399,7 @@ def test_graph_rooted_at_an_unknown_category_raises() -> None:
     svc, _ = _subtree_fixture()
 
     with pytest.raises(TaxomeshCategoryNotFoundError):
-        svc.graph(root=uuid4())
+        svc.load_graph(root=uuid4())
 
 
 def test_graph_rooted_at_the_implicit_root_raises() -> None:
@@ -413,7 +413,7 @@ def test_graph_rooted_at_the_implicit_root_raises() -> None:
     svc.categories.create("Alpha")
 
     with pytest.raises(TaxomeshCategoryNotFoundError):
-        svc.graph(root=svc._root_id)
+        svc.load_graph(root=svc._root_id)
 
 
 def test_graph_rooted_at_a_category_the_enabled_filter_excludes_raises() -> None:
@@ -427,12 +427,12 @@ def test_graph_rooted_at_a_category_the_enabled_filter_excludes_raises() -> None
     repo = InMemoryRepository()
     svc = TaxomeshService(repository=repo)
     zed = svc.categories.create("Zed")
-    stored = repo.find_category(zed.category_id)
+    stored = repo.get_category_by_id(zed.category_id)
     assert stored is not None
     repo.save_category(stored.model_copy(update={"enabled": False}))
 
     with pytest.raises(TaxomeshCategoryNotFoundError):
-        svc.graph(root=zed.category_id)
+        svc.load_graph(root=zed.category_id)
 
 
 def test_graph_rooted_at_an_enabled_category_under_the_disabled_filter_raises() -> None:
@@ -441,7 +441,7 @@ def test_graph_rooted_at_an_enabled_category_under_the_disabled_filter_raises() 
     alpha = svc.categories.create("Alpha")
 
     with pytest.raises(TaxomeshCategoryNotFoundError):
-        svc.graph(root=alpha.category_id, enabled=False)
+        svc.load_graph(root=alpha.category_id, enabled=False)
 
 
 def test_graph_rooted_terminates_on_a_cycle_in_stored_data() -> None:
@@ -460,7 +460,7 @@ def test_graph_rooted_terminates_on_a_cycle_in_stored_data() -> None:
         CategoryParentLink(category_id=x.category_id, parent_category_id=y.category_id, sort_index=0)
     )
 
-    rooted = svc.graph(root=x.category_id)
+    rooted = svc.load_graph(root=x.category_id)
 
     assert len(rooted) == 2
     assert len(list(rooted.walk())) == 2

@@ -60,7 +60,7 @@ class TestDeepChain:
         service = TaxomeshService(repository=InMemoryRepository())
         build_chain(service, CHAIN_LENGTH)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(graph) == CHAIN_LENGTH
         assert len(graph.roots) == 1
@@ -70,7 +70,7 @@ class TestDeepChain:
         service = TaxomeshService(repository=InMemoryRepository())
         build_chain(service, CHAIN_LENGTH)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(list(graph.walk())) == CHAIN_LENGTH
         assert len(list(graph.walk())) == len(graph)
@@ -80,20 +80,20 @@ class TestDeepChain:
         service = TaxomeshService(repository=InMemoryRepository())
         ids = build_chain(service, CHAIN_LENGTH)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
-        assert len(graph[ids[0]].descendants()) == CHAIN_LENGTH - 1
+        assert len(graph[ids[0]].descendants) == CHAIN_LENGTH - 1
         midpoint = CHAIN_LENGTH // 2
-        assert len(graph[ids[midpoint]].descendants()) == CHAIN_LENGTH - midpoint - 1
+        assert len(graph[ids[midpoint]].descendants) == CHAIN_LENGTH - midpoint - 1
 
     def test_a_nodes_ancestors_raise_no_recursion_error(self) -> None:
         """Upward too: the deepest node has every other one above it."""
         service = TaxomeshService(repository=InMemoryRepository())
         ids = build_chain(service, CHAIN_LENGTH)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
-        assert len(graph[ids[-1]].ancestors()) == CHAIN_LENGTH - 1
+        assert len(graph[ids[-1]].ancestors) == CHAIN_LENGTH - 1
 
     def test_serializing_a_deep_chain_raises_no_recursion_error(self) -> None:
         """The third leg: the serializer is iterative too, not only the walk.
@@ -104,7 +104,7 @@ class TestDeepChain:
         service = TaxomeshService(repository=InMemoryRepository())
         build_chain(service, CHAIN_LENGTH)
 
-        payload = graph_to_dict(service.graph())
+        payload = graph_to_dict(service.load_graph())
 
         node = payload["roots"][0]
         depth = 1
@@ -119,7 +119,7 @@ class TestDeepChain:
         service = TaxomeshService(repository=InMemoryRepository())
         build_chain(service, CHAIN_LENGTH)
 
-        node = service.graph().roots[0]
+        node = service.load_graph().roots[0]
         depth = 1
         while node.children:
             node = node.children[0]

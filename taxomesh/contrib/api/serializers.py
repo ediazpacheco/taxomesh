@@ -48,13 +48,13 @@ def graph_to_dict(graph: TaxomeshGraph) -> dict[str, Any]:
     ``roots`` reaches:
 
     - A category whose parents the ``enabled`` filter left out.
-    - The categories of a stored cycle that no top-level category reaches.
+    - The categories of a stored cycle that no root category reaches.
     - Each category that only those reach.
 
     ``graph.walk()`` yields them all.
 
     Args:
-        graph: The graph snapshot that ``TaxomeshService.graph()`` returned.
+        graph: The graph snapshot that ``TaxomeshService.load_graph()`` returned.
 
     Returns:
         A dict that ``json.dumps`` accepts. For an empty graph, ``{"roots": []}``.
@@ -92,7 +92,7 @@ def items_to_list(items: Sequence[Item]) -> list[dict[str, Any]]:
     """Convert item rows to dicts that ``json.dumps`` accepts.
 
     Args:
-        items: The item rows, in the order to emit them, such as what ``items_search`` returns.
+        items: The item rows, in the order to emit them, such as what ``items.search`` returns.
 
     Returns:
         One ``Item.model_dump(mode="json")`` dict for each row, in that order. An empty list when
@@ -107,7 +107,7 @@ def categories_to_list(categories: Sequence[Category]) -> list[dict[str, Any]]:
 
     Args:
         categories: The category rows, in the order to emit them, such as what
-            ``categories_search`` returns.
+            ``categories.search`` returns.
 
     Returns:
         One ``Category.model_dump(mode="json")`` dict for each row, in that order. An empty list

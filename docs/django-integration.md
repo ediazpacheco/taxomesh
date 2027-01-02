@@ -6,7 +6,7 @@ in the Django admin. Your models get no taxonomy fields or tables: they reach ta
 
 ## Enable the app
 
-1. Install the `django` extra. It needs Django 6.
+1. Install the `django` extra. It needs Django 6, on SQLite or PostgreSQL. MySQL, MariaDB and Oracle are not supported.
 2. Add the app to `INSTALLED_APPS`.
 3. Run the migrations.
 
@@ -30,15 +30,15 @@ python manage.py migrate
 
 `get_taxomesh_service_with_django(using="default")`, from `taxomesh.contrib.django`, builds a
 `TaxomeshService` over `DjangoRepository` on that database alias. Building a service makes one
-query, to find the [implicit root](python-api.md#the-top-level), and each service has a cache of its
+query, to find the [implicit root](python-api.md#root-categories), and each service has a cache of its
 own. So build one for each process, at its first use, and share it, as the bridge below does. The
 cache serves no read made inside a transaction, yours or its own. So with `ATOMIC_REQUESTS`, every
 read of a view reaches the database.
 
-Each taxomesh write runs in one transaction on the database alias of the repository. The transaction
-first locks the implicit root's row, or on SQLite the whole database. So two taxomesh writes in two
-workers run one after the other. Inside a transaction that you open, the lock is held until your
-transaction ends, and taxomesh writes in other workers wait.
+Each taxomesh write, and each `svc.atomic()` block, is one transaction. It first locks the implicit root's
+row, or on SQLite the whole database, so two of them run one after the other. On PostgreSQL, that needs the
+default isolation level, `READ COMMITTED`. Inside a transaction of yours, the lock is held until yours ends. The
+service clears its cache before your commit, and can serve a row that was read before it for up to `cache_ttl`.
 
 On SQLite, give the database `"OPTIONS": {"transaction_mode": "IMMEDIATE"}`. In Django's default
 mode, a taxomesh write inside your transaction fails at once if your transaction has read already
@@ -47,22 +47,22 @@ and another worker writes.
 ## Use the admin
 
 After the migrations, the Django admin manages categories, items and tags (`CategoryModel`,
-`ItemModel` and `TagModel`), with autocomplete foreign keys. The category and item pages edit
-`metadata` with a JSON editor, Ace, which loads from the jsDelivr CDN. Without access to it, as under
-a strict Content Security Policy, those pages cannot edit `metadata`. The admin also adds:
+`ItemModel` and `TagModel`), with autocomplete foreign keys. `metadata` has the Ace editor where
+the page can load it from jsDelivr, and a text area elsewhere. The admin also adds:
 
-- **A graph view** of the whole taxonomy. Drag and drop reorders the categories and items under a
-  parent, or moves them to another parent. Children load when you open a branch.
+- **A graph view** of the taxonomy. Children load when you open a branch. In ascending sort index
+  order, drag and drop reorders the categories and items under a parent, or moves them to another.
+  ![The graph view: Game consoles is under Video games at position 0 and under Electronics at position 10, and says "2 parents" in both places](images/admin-graph.png)
 - **A debug page** of taxomesh's diagnostic information.
 - **Two mixins for your own `ModelAdmin`s**, in `taxomesh.contrib.django.admin`:
-  - `TaxomeshLinkedFKMixin` shows every foreign key to `ItemModel` or `CategoryModel` as an
+  - `TaxomeshForeignKeyMixin` shows every foreign key to `ItemModel` or `CategoryModel` as an
     autocomplete, with a link to its taxomesh page.
-  - `ItemCategoryAssignmentMixin` adds a *categories* field, which offers the enabled categories, to
-    a model whose primary key is the external id of an item. To use another attribute than the
-    primary key, set `taxomesh_external_id_attr`. With `fields` or `fieldsets`, the page shows the
-    field only where they name it. Without them, it shows the field last. A save changes placements
-    only when the page shows the field. It changes no placement in a category that the field does
-    not offer: a placement in a disabled category stays.
+  - `TaxomeshItemCategoriesMixin` adds a *categories* field, which offers the enabled categories, to
+    a model whose primary key is the external id of an item. To use another field than the
+    primary key, set `taxomesh_external_id_field`. With `fields` or `fieldsets`, the page shows the
+    field only where they name it. Without them, it shows the field last. A save changes category links
+    only when the page shows the field. It changes no category link in a category that the field does
+    not offer: a category link in a disabled category stays.
 
 **Permissions and URLs.** The app label is `taxomesh_contrib_django`. Under the admin's URL, the
 graph is at `taxomesh_contrib_django/categorymodel/graph/` and the debug page at
@@ -79,12 +79,32 @@ no setting applies to its rows.
 
 ### Add a sort mode to the graph view
 
-1. Subclass `CategoryModelAdmin`, and extend its `sort_modes`, a list of `(key, label, function)`.
+1. Subclass `CategoryAdmin`, and extend its `graph_sort_modes`, a list of `(key, label, function)`.
    The function takes a list of `GraphEntry` (`taxomesh.contrib.django.graph_types`), and returns it
    in the order to show.
-2. taxomesh registers `CategoryModelAdmin`, which serves the graph view. Unregister it with
+2. taxomesh registers `CategoryAdmin`, which serves the graph view. Unregister it with
    `admin.site.unregister(CategoryModel)`.
 3. Register yours with `admin.site.register(CategoryModel, YourAdmin)`.
+
+## Read the models with the ORM
+
+Your code may read the models of `taxomesh.contrib.django.models` with the ORM, for a query that the
+service does not have. The names of the models, of their fields and of their `related_name`s change only
+in a major release. The names of tables and indexes, and the two proxy models, are not part of that.
+
+- **Write through the service only.** It makes the checks that the tables do not, such as the one
+  against cycles, and it clears its cache.
+- **Leave out the implicit root.** It is a row of `CategoryModel`, and the parent of each root category
+  in `CategoryParentLinkModel`.
+
+```python
+from taxomesh.contrib.django.models import CategoryModel, CategoryParentLinkModel, ItemModel
+from taxomesh.domain.constants import ROOT_CATEGORY_NAME
+
+names = ItemModel.objects.filter(category_links__category__slug="jazz", metadata__has_key="year").values_list("name")
+categories = CategoryModel.objects.exclude(name=ROOT_CATEGORY_NAME)
+parent_links = CategoryParentLinkModel.objects.exclude(parent_category__name=ROOT_CATEGORY_NAME)
+```
 
 ## Connect your models to items
 

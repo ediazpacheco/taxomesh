@@ -11,10 +11,10 @@ register = template.Library()
 
 
 @register.filter
-def get_item(mapping: object, key: object) -> object:
+def get_value(mapping: object, key: object) -> object:
     """Return ``mapping[key]`` when ``mapping`` is a dict and has the key, and ``None`` otherwise.
 
-    In a template: ``{{ my_dict|get_item:some_key }}``.
+    In a template: ``{{ my_dict|get_value:some_key }}``.
     """
     if isinstance(mapping, dict):
         return mapping.get(key)
@@ -22,7 +22,7 @@ def get_item(mapping: object, key: object) -> object:
 
 
 @register.simple_tag
-def taxomesh_version_info() -> dict[str, str]:
+def get_taxomesh_version_info() -> dict[str, str]:
     """Return the version of taxomesh and a description of its backend, for the admin pages.
 
     Returns:

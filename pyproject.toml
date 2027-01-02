@@ -1,7 +1,7 @@
 [project]
 name = "taxomesh"
 version = "1.2.0"
-description = "Multi-parent category graphs for Python with dict-like collections, ordered item placements, and typed relations."
+description = "Multi-parent category graphs for Python with dict-like collections, ordered items per category, and typed relations."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -56,8 +56,8 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.sdist]
-# The agent guide and the CI workflows serve this repository, not a build of the package.
-exclude = ["CLAUDE.md", ".github/"]
+# The agent guides and the CI workflows serve this repository, not a build of the package.
+exclude = ["AGENTS.md", "CLAUDE.md", ".github/"]
 
 [tool.ruff]
 target-version = "py313"
@@ -74,6 +74,7 @@ extend-immutable-calls = ["typer.Argument", "typer.Option"]
 "tests/**/*.py" = ["PLR2004"]  # magic-value comparisons are idiomatic in test assertions
 "taxomesh/adapters/cli/main.py" = ["PLR0913"]  # CLI functions intentionally have many options
 "taxomesh/application/collections/*.py" = ["PLR0913"]  # update and search take one keyword per optional field or filter
+"taxomesh/contrib/django/admin.py" = ["PLC0414"]  # `import X as X` re-exports a name of another admin module
 "taxomesh/**/migrations/*.py" = ["E501"]  # Django generates long lines in migrations
 
 [tool.mypy]
@@ -94,17 +95,12 @@ markers = [
     "django_db: mark test as requiring Django database access (provided by pytest-django when installed)",
 ]
 
-[tool.coverage.run]
-omit = [
-    "taxomesh/contrib/django/*",
-    "taxomesh/adapters/repositories/django_repository.py",
-]
-
 [dependency-groups]
 dev = [
     "django-stubs>=6.0",
     "mypy>=1.19.1",
     "pre-commit>=3.0",
+    "psycopg[binary]>=3.2",
     "pytest>=9.0.2",
     "pytest-cov>=7.0.0",
     "pytest-django>=4.8",

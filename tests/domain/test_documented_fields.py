@@ -22,7 +22,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -34,7 +34,7 @@ ROWS: list[type[BaseModel]] = [
     Item,
     Tag,
     CategoryParentLink,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
 ]

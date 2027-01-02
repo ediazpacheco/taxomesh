@@ -31,16 +31,16 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     ModelBase,
     Tag,
 )
 from taxomesh.exceptions import (
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
     TaxomeshError,
-    TaxomeshExternalIdConflictError,
     TaxomeshRepositoryError,
 )
 
@@ -59,6 +59,10 @@ DJANGO_REPO_TYPE: Final[str] = "django"
 # The largest LIMIT or OFFSET that SQLite and PostgreSQL store: a signed 64-bit integer. No table
 # holds that many rows, so a larger offset is past the end, and a larger limit is no limit.
 MAX_SQL_INTEGER: Final[int] = 2**63 - 1
+
+# The key of the PostgreSQL advisory lock that a block takes while no implicit root is stored: the
+# letters of "taxomesh" as one integer. An advisory lock has a number and no name.
+_NO_ROOT_LOCK: Final[int] = int.from_bytes(b"taxomesh")
 
 
 def django_import_error(exc: ImportError) -> TaxomeshRepositoryError:
@@ -114,7 +118,7 @@ def _unique_key_failure(
     if slug and others.filter(slug=slug).exists():
         return TaxomeshDuplicateSlugError(f"Slug '{slug}' is already used by another {kind}")
     if external_id is not None and others.filter(external_id=external_id).exists():
-        return TaxomeshExternalIdConflictError(f"External id {external_id!r} is already used by another {kind}")
+        return TaxomeshDuplicateExternalIdError(f"External id {external_id!r} is already used by another {kind}")
     return TaxomeshRepositoryError(str(exc))
 
 
@@ -151,7 +155,7 @@ _CATEGORIES: Final = _RowReader(Category, TypeAdapter(list[Category]))
 _ITEMS: Final = _RowReader(Item, TypeAdapter(list[Item]))
 _TAGS: Final = _RowReader(Tag, TypeAdapter(list[Tag]))
 _PARENT_LINKS: Final = _RowReader(CategoryParentLink, TypeAdapter(list[CategoryParentLink]))
-_PLACEMENTS: Final = _RowReader(ItemParentLink, TypeAdapter(list[ItemParentLink]))
+_ITEM_CATEGORY_LINKS: Final = _RowReader(ItemCategoryLink, TypeAdapter(list[ItemCategoryLink]))
 _RELATIONS: Final = _RowReader(ItemRelationLink, TypeAdapter(list[ItemRelationLink]))
 
 
@@ -219,8 +223,8 @@ class DjangoRepository:
             from taxomesh.contrib.django.models import (  # noqa: PLC0415
                 CategoryModel,
                 CategoryParentLinkModel,
+                ItemCategoryLinkModel,
                 ItemModel,
-                ItemParentLinkModel,
                 ItemRelationLinkModel,
                 ItemTagLinkModel,
                 TagModel,
@@ -243,7 +247,7 @@ class DjangoRepository:
         self._items = ItemModel.objects.db_manager(using)
         self._tags = TagModel.objects.db_manager(using)
         self._parent_links = CategoryParentLinkModel.objects.db_manager(using)
-        self._placements = ItemParentLinkModel.objects.db_manager(using)
+        self._item_category_links = ItemCategoryLinkModel.objects.db_manager(using)
         self._tag_links = ItemTagLinkModel.objects.db_manager(using)
         self._relations = ItemRelationLinkModel.objects.db_manager(using)
 
@@ -261,15 +265,22 @@ class DjangoRepository:
 
         The block is ``django.db.transaction.atomic`` on this repository's database. Its first
         statement is an ``UPDATE`` of the implicit root's row that changes nothing. The statement
-        takes a lock that the transaction holds until it ends. On PostgreSQL and MySQL, it is the
-        lock of the row. On SQLite, where ``select_for_update()`` takes no lock, it is the write
+        takes a lock that the transaction holds until it ends. On PostgreSQL, it is the lock of
+        the row. On SQLite, where ``select_for_update()`` takes no lock, it is the write
         lock of the database.
 
         So a block that another thread or another worker opens on the same database waits at its
         first statement until this block ends. Then that block reads what this block stored. On
         SQLite, a block that waits longer than the connection's timeout, 5 seconds by default,
         raises. Migration ``0012`` stores the implicit root. The service also stores it when it is
-        built, if it is absent. So the row is stored.
+        built, if it is absent, as after ``manage.py flush``. While the row is absent, PostgreSQL has
+        no row to lock, so the block takes an advisory lock that the transaction holds instead, and then
+        the lock of the row if another block stored it meanwhile. So two services that start at the
+        same moment store one implicit root.
+
+        On PostgreSQL, this needs the isolation level ``READ COMMITTED``, the default of PostgreSQL and
+        Django. At a stricter level, a block that waited still reads what was stored before it waited:
+        its write can fail with a serialization error, and two services can each store a root.
 
         When a collection runs one member inside the block and the body raises, the whole
         transaction rolls back. The database commits no write of the block.
@@ -286,14 +297,20 @@ class DjangoRepository:
                 takes the lock or commits. An exception that the body raises, a database error of
                 the caller's own query included, leaves the block as it is.
         """
-        from django.db import DatabaseError, transaction  # noqa: PLC0415
+        from django.db import DatabaseError, connections, transaction  # noqa: PLC0415
 
         from taxomesh.contrib.django.models import _implicit_root  # noqa: PLC0415
 
         body_raised = False
         try:
             with transaction.atomic(using=self._using):
-                self._categories.filter(_implicit_root()).update(name=ROOT_CATEGORY_NAME)
+                root = self._categories.filter(_implicit_root())
+                locked = root.update(name=ROOT_CATEGORY_NAME)
+                if not locked and connections[self._using].vendor == "postgresql":
+                    with connections[self._using].cursor() as cursor:
+                        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_NO_ROOT_LOCK])
+                    # The block that held the advisory lock may have stored the root: later blocks lock its row.
+                    root.update(name=ROOT_CATEGORY_NAME)
                 try:
                     yield
                 except BaseException:
@@ -338,12 +355,12 @@ class DjangoRepository:
         self,
         objects: "Manager[M]",
         ends: tuple[str, str],
-        links: Collection[CategoryParentLink] | Collection[ItemParentLink],
+        links: Collection[CategoryParentLink] | Collection[ItemCategoryLink],
     ) -> None:
         """Insert each link, or update the ``sort_index`` of the stored link with the same two ``ends``.
 
         PostgreSQL refuses a statement that names one link twice, so the method keeps the last link of
-        each pair of ends. MySQL takes no conflict target: there, any unique key of the table is one.
+        each pair of ends. A database that takes no conflict target uses any unique key of the table.
         """
         from django.db import connections  # noqa: PLC0415
 
@@ -495,21 +512,6 @@ class DjangoRepository:
     # Config
     # ------------------------------------------------------------------
 
-    @property
-    def config_summary(self) -> str:
-        """The engine and the database alias, as ``django:<engine>/<alias>``.
-
-        The text never holds the ``NAME``, ``USER``, ``PASSWORD``, ``HOST`` or ``PORT`` of the
-        database.
-
-        Returns:
-            Text that is not empty and holds no secret, such as ``django:sqlite3/default``.
-        """
-        from django.conf import settings  # noqa: PLC0415
-
-        engine: str = settings.DATABASES[self._using]["ENGINE"].split(".")[-1]
-        return f"django:{engine}/{self._using}"
-
     def describe(self) -> RepositoryInfo:
         """Return what this repository reports about itself.
 
@@ -544,13 +546,13 @@ class DjangoRepository:
                 not at it, or no row is stored.
             TaxomeshDuplicateSlugError: If ``category.slug`` is not empty and another category already
                 has it.
-            TaxomeshExternalIdConflictError: If ``category.external_id`` is not ``None`` and another
+            TaxomeshDuplicateExternalIdError: If ``category.external_id`` is not ``None`` and another
                 category already has it.
             TaxomeshRepositoryError: On any other database error.
         """
         return self._save_versioned(self._categories, "category", category, category.category_id, expected_version)
 
-    def find_category(self, category_id: UUID) -> Category | None:
+    def get_category_by_id(self, category_id: UUID) -> Category | None:
         """Return the category with this identifier, or ``None``.
 
         Args:
@@ -582,7 +584,7 @@ class DjangoRepository:
         """Delete a category and every link that names it, in one transaction.
 
         The links deleted with it are its parent links, as child and as parent, and its
-        placements. ``on_delete=CASCADE`` deletes them, inside the transaction that Django opens
+        category links. ``on_delete=CASCADE`` deletes them, inside the transaction that Django opens
         for the delete.
 
         Args:
@@ -620,13 +622,13 @@ class DjangoRepository:
                 not at it, or no row is stored.
             TaxomeshDuplicateSlugError: If ``item.slug`` is not empty and another item already
                 has it.
-            TaxomeshExternalIdConflictError: If ``item.external_id`` is not ``None`` and another
+            TaxomeshDuplicateExternalIdError: If ``item.external_id`` is not ``None`` and another
                 item already has it.
             TaxomeshRepositoryError: On any other database error.
         """
         return self._save_versioned(self._items, "item", item, item.item_id, expected_version)
 
-    def find_item(self, item_id: UUID) -> Item | None:
+    def get_item_by_id(self, item_id: UUID) -> Item | None:
         """Return the item with this identifier, or ``None``.
 
         Args:
@@ -656,7 +658,7 @@ class DjangoRepository:
     def delete_item(self, item_id: UUID) -> bool:
         """Delete an item and every link that names it, in one transaction.
 
-        The links deleted with it are its placements, its tag links and its relations at either
+        The links deleted with it are its category links, its tag links and its relations at either
         end. ``on_delete=CASCADE`` deletes them, inside the transaction that Django opens for the
         delete.
 
@@ -693,7 +695,7 @@ class DjangoRepository:
                 },
             )
 
-    def find_tag(self, tag_id: UUID) -> Tag | None:
+    def get_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return the tag with this identifier, or ``None``.
 
         Args:
@@ -714,7 +716,7 @@ class DjangoRepository:
         with _storage_errors():
             return _TAGS.read(self._tags.all())
 
-    def map_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
+    def get_many_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
         """Return the tags whose ``tag_id`` is in ``tag_ids``.
 
         A ``tag_id__in`` query does the lookup, one for each part of ``tag_ids`` that the database
@@ -753,23 +755,19 @@ class DjangoRepository:
     # Tag ↔ Item links
     # ------------------------------------------------------------------
 
-    def add_item_tag_link(self, item_id: UUID, tag_id: UUID) -> None:
+    def save_item_tag_link(self, link: ItemTagLink) -> None:
         """Store a tag link: the tag on the item. Nothing changes when the link is already stored.
 
         The link table holds one link for each ``(item_id, tag_id)``.
 
         Args:
-            item_id: The identifier of the item.
-            tag_id: The identifier of the tag.
+            link: The tag link to store.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
         with _storage_errors():
-            self._tag_links.get_or_create(
-                tag_id=tag_id,
-                item_id=item_id,
-            )
+            self._tag_links.get_or_create(tag_id=link.tag_id, item_id=link.item_id)
 
     def delete_item_tag_link(self, item_id: UUID, tag_id: UUID) -> bool:
         """Delete the tag link of this tag on this item.
@@ -896,68 +894,68 @@ class DjangoRepository:
     # Item parent links
     # ------------------------------------------------------------------
 
-    def save_item_parent_link(self, link: ItemParentLink) -> None:
-        """Store a placement: insert it, or update the stored one.
+    def save_item_category_link(self, link: ItemCategoryLink) -> None:
+        """Store a category link: insert it, or update the stored one.
 
-        When a placement with the same ``(item_id, category_id)`` is stored, the repository updates
-        its ``sort_index``. It creates no second placement.
+        When a category link with the same ``(item_id, category_id)`` is stored, the repository updates
+        its ``sort_index``. It creates no second category link.
 
         Args:
-            link: The placement to store.
+            link: The category link to store.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
         with _storage_errors():
-            self._placements.update_or_create(
+            self._item_category_links.update_or_create(
                 item_id=link.item_id,
                 category_id=link.category_id,
                 defaults={"sort_index": link.sort_index},
             )
 
-    def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
-        """Store each placement as ``save_item_parent_link`` does, in one statement.
+    def save_item_category_links(self, links: Collection[ItemCategoryLink]) -> None:
+        """Store each category link as ``save_item_category_link`` does, in one statement.
 
         A batch with more parameters than the database takes in one query runs as several
         statements, in one transaction. Django sends no ``pre_save`` or ``post_save`` signal for them.
 
         Args:
-            links: The placements to store. When it is empty, the repository runs no query. Of two with
+            links: The category links to store. When it is empty, the repository runs no query. Of two with
                 the same ``(item_id, category_id)``, it stores the last.
 
         Raises:
             TaxomeshRepositoryError: On a database error. The repository writes nothing.
         """
-        self._upsert_links(self._placements, ("item_id", "category_id"), links)
+        self._upsert_links(self._item_category_links, ("item_id", "category_id"), links)
 
-    def list_item_parent_links(
+    def list_item_category_links(
         self,
         *,
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
-    ) -> list[ItemParentLink]:
-        """Return the stored placements, filtered by either end when a filter is given.
+    ) -> list[ItemCategoryLink]:
+        """Return the stored category links, filtered by either end when a filter is given.
 
-        The filters are part of the database query: the repository does not read every placement
+        The filters are part of the database query: the repository does not read every category link
         and filter them in Python.
 
         Args:
-            item_ids: When given, only the placements whose ``item_id`` is in it.
-            category_ids: When given, only the placements whose ``category_id`` is in it. An empty
+            item_ids: When given, only the category links whose ``item_id`` is in it.
+            category_ids: When given, only the category links whose ``category_id`` is in it. An empty
                 collection in either filter returns ``[]``: it is not "no filter". When both
-                filters are given, a placement must match both.
+                filters are given, a category link must match both.
 
         Returns:
-            The matching placements, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
+            The matching category links, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
         order = ("category_id", "sort_index", "item_id")
         with _storage_errors():
-            qs = self._placements.order_by(*order)
+            qs = self._item_category_links.order_by(*order)
             batches = self._batches({"item_id__in": item_ids, "category_id__in": category_ids})
-            links = _PLACEMENTS.read(*(qs.filter(**lookups) for lookups in batches))
+            links = _ITEM_CATEGORY_LINKS.read(*(qs.filter(**lookups) for lookups in batches))
         if len(batches) > 1:
             links.sort(key=attrgetter(*order))
         return links
@@ -981,26 +979,26 @@ class DjangoRepository:
         """
         return self._delete(self._parent_links, category_id=category_id, parent_category_id=parent_category_id)
 
-    def delete_item_parent_link(self, item_id: UUID, category_id: UUID) -> bool:
-        """Delete the placement of this item in this category.
+    def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
+        """Delete the category link of this item in this category.
 
         Args:
             item_id: The identifier of the item.
             category_id: The identifier of the category.
 
         Returns:
-            ``True`` if the placement was stored and is deleted. ``False`` if it was not stored.
+            ``True`` if the category link was stored and is deleted. ``False`` if it was not stored.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        return self._delete(self._placements, item_id=item_id, category_id=category_id)
+        return self._delete(self._item_category_links, item_id=item_id, category_id=category_id)
 
     # ------------------------------------------------------------------
     # External-ID lookup
     # ------------------------------------------------------------------
 
-    def find_item_by_external_id(self, external_id: str) -> Item | None:
+    def get_item_by_external_id(self, external_id: str) -> Item | None:
         """Return the item with this external id, or ``None``.
 
         Args:
@@ -1014,7 +1012,7 @@ class DjangoRepository:
         """
         return self._first(Item, self._items, external_id=external_id)
 
-    def find_category_by_external_id(self, external_id: str) -> Category | None:
+    def get_category_by_external_id(self, external_id: str) -> Category | None:
         """Return the category with this external id, or ``None``.
 
         Args:
@@ -1029,7 +1027,7 @@ class DjangoRepository:
         """
         return self._first(Category, self._categories, external_id=external_id)
 
-    def map_items_by_id(
+    def get_many_items_by_id(
         self,
         item_ids: Collection[UUID],
         *,
@@ -1055,7 +1053,7 @@ class DjangoRepository:
         rows = self._matching(_ITEMS, self._items, "item_id__in", item_ids, enabled)
         return {row.item_id: row for row in rows}
 
-    def map_categories_by_id(
+    def get_many_categories_by_id(
         self,
         category_ids: Collection[UUID],
         *,
@@ -1082,7 +1080,7 @@ class DjangoRepository:
         rows = self._matching(_CATEGORIES, self._categories, "category_id__in", category_ids, enabled)
         return {row.category_id: row for row in rows}
 
-    def map_items_by_external_id(
+    def get_many_items_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1105,7 +1103,7 @@ class DjangoRepository:
         rows = self._matching(_ITEMS, self._items, "external_id__in", external_ids, enabled)
         return {row.external_id: row for row in rows if row.external_id is not None}
 
-    def map_item_ids_by_external_id(
+    def get_many_item_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1127,7 +1125,7 @@ class DjangoRepository:
         """
         return self._ids_by_external_id(self._items, "item_id", external_ids, enabled)
 
-    def map_categories_by_external_id(
+    def get_many_categories_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1153,7 +1151,7 @@ class DjangoRepository:
         rows = self._matching(_CATEGORIES, self._categories, "external_id__in", external_ids, enabled)
         return {row.external_id: row for row in rows if row.external_id is not None}
 
-    def map_category_ids_by_external_id(
+    def get_many_category_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -1178,7 +1176,7 @@ class DjangoRepository:
         """
         return self._ids_by_external_id(self._categories, "category_id", external_ids, enabled)
 
-    def find_item_by_slug(self, slug: str) -> Item | None:
+    def get_item_by_slug(self, slug: str) -> Item | None:
         """Return the item with this slug, or ``None``.
 
         Args:
@@ -1189,7 +1187,7 @@ class DjangoRepository:
         """
         return self._first(Item, self._items, slug=slug)
 
-    def find_category_by_slug(self, slug: str) -> Category | None:
+    def get_category_by_slug(self, slug: str) -> Category | None:
         """Return the category with this slug, or ``None``.
 
         Args:
@@ -1199,6 +1197,44 @@ class DjangoRepository:
             The category row, or ``None`` when no category has this slug.
         """
         return self._first(Category, self._categories, slug=slug)
+
+    def get_many_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+        """Return the items whose slug is in ``slugs``, keyed by slug.
+
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled items, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching item.
+
+        Returns:
+            A dict from the slug of each stored item to its row. The dict leaves out a slug that no
+            stored item has, and the method raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        return {row.slug: row for row in self._matching(_ITEMS, self._items, "slug__in", slugs, enabled)}
+
+    def get_many_categories_by_slug(
+        self, slugs: Collection[str], *, enabled: bool | None = None
+    ) -> Mapping[str, Category]:
+        """Return the categories whose slug is in ``slugs``, keyed by slug.
+
+        The service leaves out the implicit root, and the repository does not.
+
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled categories, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching category.
+
+        Returns:
+            A dict from the slug of each stored category to its row. The dict leaves out a slug that no
+            stored category has, and the method raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On a database error.
+        """
+        return {row.slug: row for row in self._matching(_CATEGORIES, self._categories, "slug__in", slugs, enabled)}
 
     # ------------------------------------------------------------------
     # Item relation links
@@ -1227,49 +1263,12 @@ class DjangoRepository:
 
     def list_item_relation_links(
         self,
-        item_id: UUID,
-        *,
-        relation_types: Collection[str] | None = None,
-        direction: Literal["outgoing", "incoming", "both"] = "outgoing",
-    ) -> list[ItemRelationLink]:
-        """Return the relations of one item, ordered by sort index.
-
-        Args:
-            item_id: The identifier of the item.
-            relation_types: The relation types to keep, already stripped and in lowercase.
-                ``None`` or an empty collection is no filter.
-            direction: ``"outgoing"`` returns the relations whose ``source_item_id`` is
-                ``item_id``. ``"incoming"`` returns those whose ``target_item_id`` is ``item_id``.
-                ``"both"`` returns those whose source or target is ``item_id``, in one ``OR`` query,
-                each relation at most once.
-
-        Returns:
-            The matching relations, ordered by ``(sort_index ASC, source_item_id ASC,
-            target_item_id ASC)``. Empty when none match.
-        """
-        from django.db.models import Q  # noqa: PLC0415
-
-        require_relation_types(relation_types)
-        with _storage_errors():
-            if direction == "outgoing":
-                qs = self._relations.filter(source_item_id=item_id)
-            elif direction == "incoming":
-                qs = self._relations.filter(target_item_id=item_id)
-            else:  # "both"
-                qs = self._relations.filter(Q(source_item_id=item_id) | Q(target_item_id=item_id))
-            if relation_types:
-                qs = qs.filter(relation_type__in=list(relation_types))
-            qs = qs.order_by("sort_index", "source_item_id", "target_item_id")
-            return _RELATIONS.read(qs)
-
-    def list_item_relation_links_batch(
-        self,
         item_ids: Collection[UUID],
         *,
         relation_types: Collection[str] | None = None,
         direction: Literal["outgoing", "incoming", "both"] = "outgoing",
     ) -> list[ItemRelationLink]:
-        """Return the relations of many items in one ORM query, by direction.
+        """Return the relations of the given items in one ORM query, by direction.
 
         ``"both"`` is one ``source OR target`` query, ``Q(...) | Q(...)``, and not two. So every
         direction reads the relations in one query, or in one for each part of ``item_ids`` that
@@ -1334,7 +1333,7 @@ class DjangoRepository:
         )
 
     # ------------------------------------------------------------------
-    # Pages: TaxomeshPagedRepositoryBase
+    # Pages: optional members of the port
     # ------------------------------------------------------------------
 
     def list_items_page(
@@ -1352,8 +1351,8 @@ class DjangoRepository:
         only the rows of the page.
 
         Args:
-            category_id: When given, only the items placed in this category, ordered by
-                ``(sort_index ASC, item_id ASC)`` of their placements.
+            category_id: When given, only the items in this category, ordered by
+                ``(sort_index ASC, item_id ASC)`` of their category links.
             tag_id: When given, only the items that have this tag.
             enabled: ``True`` (the default) returns only the enabled items, ``False`` only the
                 disabled ones, and ``None`` all of them.
@@ -1373,10 +1372,10 @@ class DjangoRepository:
             return []
         with _storage_errors():
             if category_id is not None:
-                placements = self._placements.filter(category_id=category_id)
+                item_category_links = self._item_category_links.filter(category_id=category_id)
                 if tag_id is not None:
-                    placements = placements.filter(item__tag_links__tag_id=tag_id)
-                return _rows_of_links(placements, "item", Item, enabled=enabled, cut=cut)
+                    item_category_links = item_category_links.filter(item__tag_links__tag_id=tag_id)
+                return _rows_of_links(item_category_links, "item", Item, enabled=enabled, cut=cut)
             items = self._items.all()
             if enabled is not None:
                 items = items.filter(enabled=enabled)
@@ -1399,15 +1398,15 @@ class DjangoRepository:
         only the rows of the page. The implicit root is the category named ``__root__`` that holds
         no parent link: every other category holds one, to a parent or to the root. The name alone
         is not enough. A database compares names under its collation, and under one that ignores
-        case, such as MySQL's default, ``__ROOT__`` matches the root's name: a valid category that
+        case, ``__ROOT__`` matches the root's name: a valid category that
         holds a parent link. A child holds a parent link too, so the form by parent never meets the
         root.
 
         Args:
             parent_category_id: When given, only the children of this parent, ordered by
                 ``(sort_index ASC, category_id ASC)`` of their parent links.
-            item_id: When given, only the categories this item is placed in, ordered by
-                ``(sort_index ASC, category_id ASC)`` of its placements.
+            item_id: When given, only the categories this item is in, ordered by
+                ``(sort_index ASC, category_id ASC)`` of its category links.
             enabled: ``True`` (the default) returns only the enabled categories, ``False`` only the
                 disabled ones, and ``None`` all of them.
             offset: The position of the first row of the page. An offset above
@@ -1434,19 +1433,21 @@ class DjangoRepository:
                 children = self._parent_links.filter(parent_category_id=parent_category_id)
                 return _rows_of_links(children, "category", Category, enabled=enabled, cut=cut)
             if item_id is not None:
-                placements = self._placements.filter(item_id=item_id).exclude(_implicit_root("category__"))
-                return _rows_of_links(placements, "category", Category, enabled=enabled, cut=cut)
+                item_category_links = self._item_category_links.filter(item_id=item_id).exclude(
+                    _implicit_root("category__")
+                )
+                return _rows_of_links(item_category_links, "category", Category, enabled=enabled, cut=cut)
             categories = self._categories.exclude(_implicit_root())
             if enabled is not None:
                 categories = categories.filter(enabled=enabled)
             return _CATEGORIES.read(categories.order_by("name", "category_id")[cut])
 
     # ------------------------------------------------------------------
-    # Ordered item identifiers: TaxomeshItemIdsRepositoryBase
+    # Ordered item identifiers: optional members of the port
     # ------------------------------------------------------------------
 
-    def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> list[UUID]:
-        """Return the identifiers of the items placed in these categories, each item once.
+    def list_item_ids_in_categories(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> list[UUID]:
+        """Return the identifiers of the items in these categories, each item once.
 
         The filters and the order inside each category are part of the query, which reads two columns
         and builds no row. The repository runs as many queries as the database's limit on parameters
@@ -1459,43 +1460,45 @@ class DjangoRepository:
 
         Returns:
             The identifiers, in the order of ``category_ids``, then by ``(sort_index ASC, item_id
-            ASC)`` of the placements. An item takes the position of its first placement.
+            ASC)`` of the category links. An item takes the position of its first category link.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        placements = self._placements.order_by("category_id", "sort_index", "item_id")
+        item_category_links = self._item_category_links.order_by("category_id", "sort_index", "item_id")
         if enabled is not None:
-            placements = placements.filter(item__enabled=enabled)
-        placed: dict[UUID, list[UUID]] = {}
+            item_category_links = item_category_links.filter(item__enabled=enabled)
+        in_category: dict[UUID, list[UUID]] = {}
         with _storage_errors():
             for lookups in self._batches({"category_id__in": category_ids}, fixed=int(enabled is not None)):
-                for category_id, item_id in placements.filter(**lookups).values_list("category_id", "item_id"):
-                    placed.setdefault(category_id, []).append(item_id)
-        # ``dict.fromkeys`` keeps the insertion order, so each item keeps its first placement.
-        return list(dict.fromkeys(item_id for cid in category_ids for item_id in placed.get(cid, ())))
+                for category_id, item_id in item_category_links.filter(**lookups).values_list(
+                    "category_id", "item_id"
+                ):
+                    in_category.setdefault(category_id, []).append(item_id)
+        # ``dict.fromkeys`` keeps the insertion order, so each item keeps its first category link.
+        return list(dict.fromkeys(item_id for cid in category_ids for item_id in in_category.get(cid, ())))
 
     # ------------------------------------------------------------------
-    # The last link: TaxomeshLastLinkRepositoryBase
+    # The last link: optional members of the port
     # ------------------------------------------------------------------
 
-    def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
-        """Return the placement of this category with the largest ``sort_index``, read in one query of one row.
+    def get_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
+        """Return the category link of this category with the largest ``sort_index``, read in one query of one row.
 
         Args:
             category_id: The identifier of the category.
 
         Returns:
-            The last placement, or ``None`` when the category holds no item or is not stored.
+            The last category link, or ``None`` when the category holds no item or is not stored.
 
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
         with _storage_errors():
-            last = self._placements.filter(category_id=category_id).order_by("-sort_index").first()
-        return None if last is None else _row(ItemParentLink, last)
+            last = self._item_category_links.filter(category_id=category_id).order_by("-sort_index").first()
+        return None if last is None else _row(ItemCategoryLink, last)
 
-    def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
+    def get_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
         """Return the link to this parent with the largest ``sort_index``, read in one query of one row.
 
         Args:
@@ -1512,7 +1515,7 @@ class DjangoRepository:
         return None if last is None else _row(CategoryParentLink, last)
 
     # ------------------------------------------------------------------
-    # The counts: TaxomeshCountRepositoryBase
+    # The counts: optional members of the port
     # ------------------------------------------------------------------
 
     def count_items(
@@ -1521,7 +1524,7 @@ class DjangoRepository:
         """Return the number of stored items that the filters and ``enabled`` keep, in one ``COUNT`` query.
 
         Args:
-            category_id: When given, only the items placed in this category.
+            category_id: When given, only the items in this category.
             tag_id: When given, only the items that have this tag.
             enabled: ``True`` (the default) counts only the enabled items, ``False`` only the
                 disabled ones, and ``None`` all of them.
@@ -1532,13 +1535,13 @@ class DjangoRepository:
         Raises:
             TaxomeshRepositoryError: On a database error.
         """
-        # A placement and a tag link are each stored once for a pair, so no join repeats an item.
+        # A category link and a tag link are each stored once for a pair, so no join repeats an item.
         with _storage_errors():
             if category_id is not None:
-                placements = self._placements.filter(category_id=category_id)
+                item_category_links = self._item_category_links.filter(category_id=category_id)
                 if tag_id is not None:
-                    placements = placements.filter(item__tag_links__tag_id=tag_id)
-                return _count(placements, enabled, of="item__")
+                    item_category_links = item_category_links.filter(item__tag_links__tag_id=tag_id)
+                return _count(item_category_links, enabled, of="item__")
             return _count(
                 self._items.all() if tag_id is None else self._items.filter(tag_links__tag_id=tag_id), enabled
             )
@@ -1552,7 +1555,7 @@ class DjangoRepository:
 
         Args:
             parent_category_id: When given, only the children of this parent.
-            item_id: When given, only the categories that this item is placed in.
+            item_id: When given, only the categories that this item is in.
             enabled: ``True`` (the default) counts only the enabled categories, ``False`` only the
                 disabled ones, and ``None`` all of them.
 
@@ -1572,8 +1575,10 @@ class DjangoRepository:
                 children = self._parent_links.filter(parent_category_id=parent_category_id)
                 return _count(children, enabled, of="category__")
             if item_id is not None:
-                placements = self._placements.filter(item_id=item_id).exclude(_implicit_root("category__"))
-                return _count(placements, enabled, of="category__")
+                item_category_links = self._item_category_links.filter(item_id=item_id).exclude(
+                    _implicit_root("category__")
+                )
+                return _count(item_category_links, enabled, of="category__")
             return _count(self._categories.exclude(_implicit_root()), enabled)
 
     def count_tags(self) -> int:
@@ -1589,14 +1594,14 @@ class DjangoRepository:
             return self._tags.count()
 
     # ------------------------------------------------------------------
-    # Categories by name: TaxomeshCategoryNameRepositoryBase
+    # Categories by name: optional members of the port
     # ------------------------------------------------------------------
 
-    def list_categories_named(self, name: str) -> list[Category]:
+    def list_categories_by_name(self, name: str) -> list[Category]:
         """Return the stored categories with this name, ordered by identifier, read in one query.
 
-        The database compares the names under its collation. So under one that ignores case, such as
-        MySQL's default, the result can hold a category named ``Jazz`` for ``jazz``.
+        The database compares the names under its collation. So under one that ignores case,
+        the result can hold a category named ``Jazz`` for ``jazz``.
 
         Args:
             name: The name to look up.
@@ -1614,7 +1619,7 @@ class DjangoRepository:
     # Members for Django only, outside the port
     # ------------------------------------------------------------------
 
-    def assignable_categories_qs(self) -> "QuerySet[CategoryModel]":
+    def get_enabled_categories_queryset(self) -> "QuerySet[CategoryModel]":
         """Return a queryset of the enabled categories, without the implicit root, for the admin.
 
         The port does not have this member: it is for the Django ORM only, so a caller that needs

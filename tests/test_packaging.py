@@ -41,15 +41,15 @@ _PUBLIC_EXPORTS: Final[Mapping[str, frozenset[str]]] = {
         {
             "TaxomeshCategoryNotFoundError",
             "TaxomeshConfigError",
-            "TaxomeshCyclicDependencyError",
+            "TaxomeshCycleError",
             "TaxomeshDuplicateSlugError",
             "TaxomeshError",
-            "TaxomeshExternalIdConflictError",
+            "TaxomeshDuplicateExternalIdError",
             "TaxomeshItemNotFoundError",
             "TaxomeshNotFoundError",
-            "TaxomeshRelationError",
+            "TaxomeshInvalidRelationError",
             "TaxomeshRepositoryError",
-            "TaxomeshRootCategoryError",
+            "TaxomeshReservedNameError",
             "TaxomeshTagNotFoundError",
             "TaxomeshValidationError",
             "TaxomeshVersionConflictError",
@@ -62,7 +62,7 @@ _PUBLIC_EXPORTS: Final[Mapping[str, frozenset[str]]] = {
             "Category",
             "CategoryParentLink",
             "Item",
-            "ItemParentLink",
+            "ItemCategoryLink",
             "ItemRelationLink",
             "ItemTagLink",
             "Tag",
@@ -73,12 +73,7 @@ _PUBLIC_EXPORTS: Final[Mapping[str, frozenset[str]]] = {
     "taxomesh.domain.info": frozenset({"RepositoryInfo", "TaxomeshInfo"}),
     "taxomesh.ports.repository": frozenset(
         {
-            "TaxomeshBatchRepositoryBase",
-            "TaxomeshCountRepositoryBase",
-            "TaxomeshCategoryNameRepositoryBase",
-            "TaxomeshItemIdsRepositoryBase",
-            "TaxomeshLastLinkRepositoryBase",
-            "TaxomeshPagedRepositoryBase",
+            "TaxomeshOptionalRepositoryBase",
             "TaxomeshRepositoryBase",
         }
     ),
@@ -269,6 +264,17 @@ class TestTheHttpOnlyError:
     def test_it_is_not_in_the_core(self) -> None:
         assert not hasattr(taxomesh, "TaxomeshGraphTooLargeError")
         assert not hasattr(taxomesh.exceptions, "TaxomeshGraphTooLargeError")
+
+
+class TestTheHttpModules:
+    """``taxomesh.contrib.api`` is three modules. The service is what an endpoint calls."""
+
+    def test_the_package_exports_the_schemas_the_serializers_and_the_errors(self) -> None:
+        assert sorted(import_module("taxomesh.contrib.api").__all__) == ["errors", "schemas", "serializers"]
+
+    def test_there_is_no_handlers_module(self) -> None:
+        with pytest.raises(ModuleNotFoundError):
+            import_module("taxomesh.contrib.api.handlers")
 
 
 class TestTheCliExtra:

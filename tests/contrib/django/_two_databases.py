@@ -1,7 +1,7 @@
-"""Migrate one of two SQLite databases, and print what each holds as one JSON object.
+"""Migrate one of two databases, and print what each holds as one JSON object.
 
 ``python -m tests.contrib.django._two_databases <directory> <case>`` builds ``default`` and
-``other`` as two files in ``<directory>``, prepares both, migrates ``other`` alone and prints both.
+``other`` as databases of its own, prepares both, migrates ``other`` alone and prints both.
 It runs in a process of its own, so its second database never reaches the settings the other
 Django tests share. Rows are written and read through the migration state's historical models.
 """
@@ -21,6 +21,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.recorder import MigrationRecorder
 
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
+from tests.contrib.django._database import own_databases
 
 APP = "taxomesh_contrib_django"
 ALIASES = ("default", "other")
@@ -29,15 +30,20 @@ EXTERNAL_IDS = "0008_unique_external_id"
 BEFORE_ROOT_INVARIANT = "0010_item_relation_link_target_type_idx"
 ROOT_INVARIANT = "0011_root_invariant"
 IMPLICIT_ROOT = "0012_implicit_root"
+BEFORE_ITEM_CATEGORY_LINK = "0013_indexes_end_in_identifier"
+ITEM_CATEGORY_LINK = "0014_item_category_link"
+# The cases that need the permissions of ``django.contrib.auth``.
+CASES_WITH_AUTH = frozenset({"link-permissions", "link-permissions-back"})
 
 
-def _configure(directory: Path) -> None:
+def _configure(directory: Path, *, with_auth: bool = False) -> None:
     settings.configure(
-        INSTALLED_APPS=["django.contrib.contenttypes", "taxomesh.contrib.django"],
-        DATABASES={
-            alias: {"ENGINE": "django.db.backends.sqlite3", "NAME": str(directory / f"{alias}.sqlite3")}
-            for alias in ALIASES
-        },
+        INSTALLED_APPS=[
+            "django.contrib.contenttypes",
+            *(["django.contrib.auth"] if with_auth else []),
+            "taxomesh.contrib.django",
+        ],
+        DATABASES=own_databases(directory, *ALIASES),
         DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
         USE_TZ=True,
     )
@@ -70,15 +76,15 @@ def _seed_root_links(alias: str) -> None:
 
 
 def _links(alias: str) -> list[str]:
-    """Each parent link and item placement, by name, and sorted."""
+    """Each parent link and category link, by name, and sorted."""
     models = _models(alias, BEFORE_ROOT_INVARIANT)
     names = dict(models.get_model(APP, "CategoryModel").objects.using(alias).values_list("pk", "name"))
     parents = models.get_model(APP, "CategoryParentLinkModel").objects.using(alias)
-    placements = models.get_model(APP, "ItemParentLinkModel").objects.using(alias)
+    item_category_links = models.get_model(APP, "ItemParentLinkModel").objects.using(alias)
     held = [
         f"{names[child]} -> {names[parent]}" for child, parent in parents.values_list("category", "parent_category")
     ]
-    held += [f"Song -> {names[category]}" for category in placements.values_list("category", flat=True)]
+    held += [f"Song -> {names[category]}" for category in item_category_links.values_list("category", flat=True)]
     return sorted(held)
 
 
@@ -167,17 +173,59 @@ def only_other() -> dict[str, object]:
     return {alias: sorted(connections[alias].introspection.table_names()) for alias in ALIASES}
 
 
+def _link_permissions(alias: str) -> dict[str, list[str]]:
+    """The codenames of the permissions of an item's category link, stored and held by the group."""
+    from django.contrib.auth.models import Group, Permission  # noqa: PLC0415 - needs the configured settings
+
+    stored = Permission.objects.using(alias).filter(codename__regex="_item(parent|category)linkmodel$")
+    group = Group.objects.using(alias).get(name="editors")
+    return {
+        "stored": sorted(stored.values_list("codename", flat=True)),
+        "editors": sorted(group.permissions.values_list("codename", flat=True)),
+    }
+
+
+def _seed_editors(alias: str, codename: str) -> None:
+    """A group that holds one permission of the model, as a site gives it to its editors."""
+    from django.contrib.auth.models import Group, Permission  # noqa: PLC0415 - needs the configured settings
+
+    group = Group.objects.using(alias).create(name="editors")
+    group.permissions.add(Permission.objects.using(alias).get(codename=codename))
+
+
+def link_permissions() -> dict[str, object]:
+    """Both databases before the rename of the category link model; ``other`` migrated to it."""
+    for alias in ALIASES:
+        call_command("migrate", "auth", database=alias, verbosity=0)
+        _migrate(alias, BEFORE_ITEM_CATEGORY_LINK)
+        _seed_editors(alias, "change_itemparentlinkmodel")
+    _migrate("other", ITEM_CATEGORY_LINK)
+    return {alias: _link_permissions(alias) for alias in ALIASES}
+
+
+def link_permissions_back() -> dict[str, object]:
+    """Both databases at the rename of the category link model; ``other`` migrated back."""
+    for alias in ALIASES:
+        call_command("migrate", "auth", database=alias, verbosity=0)
+        _migrate(alias, ITEM_CATEGORY_LINK)
+        _seed_editors(alias, "change_itemcategorylinkmodel")
+    _migrate("other", BEFORE_ITEM_CATEGORY_LINK)
+    return {alias: _link_permissions(alias) for alias in ALIASES}
+
+
 CASES: dict[str, Callable[[], dict[str, object]]] = {
     "root-invariant": root_invariant,
     "implicit-root": implicit_root,
     "empty-external-ids": empty_external_ids,
     "null-external-ids": null_external_ids,
     "only-other": only_other,
+    "link-permissions": link_permissions,
+    "link-permissions-back": link_permissions_back,
 }
 
 
 def main(directory: str, case: str) -> None:
-    _configure(Path(directory))
+    _configure(Path(directory), with_auth=case in CASES_WITH_AUTH)
     print(json.dumps(CASES[case]()))
 
 

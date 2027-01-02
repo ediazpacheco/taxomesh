@@ -20,14 +20,14 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
 )
 from taxomesh.ports.repository import TaxomeshRepositoryBase
 
-type Link = CategoryParentLink | ItemParentLink | ItemTagLink | ItemRelationLink
+type Link = CategoryParentLink | ItemCategoryLink | ItemTagLink | ItemRelationLink
 
 
 @dataclass(frozen=True)
@@ -69,16 +69,16 @@ def _scene(service: TaxomeshService) -> Scene:
     placed = service.items.create("Placed")
     other = service.items.create("Other")
     third = service.items.create("Third")
-    service.items.place_in(placed.item_id, middle.category_id)
-    service.items.place_in(other.item_id, bottom.category_id)
+    service.items.add_to_category(placed.item_id, middle.category_id)
+    service.items.add_to_category(other.item_id, bottom.category_id)
     tango = service.tags.create("tango")
     lunfardo = service.tags.create("lunfardo")
-    service.items.tag(placed.item_id, tango.tag_id)
-    service.items.tag(placed.item_id, lunfardo.tag_id)
-    service.items.tag(other.item_id, tango.tag_id)
-    service.items.relate(placed.item_id, other.item_id, "covers")
-    service.items.relate(third.item_id, placed.item_id, "samples")
-    service.items.relate(third.item_id, other.item_id, "covers")
+    service.items.add_tag(placed.item_id, tango.tag_id)
+    service.items.add_tag(placed.item_id, lunfardo.tag_id)
+    service.items.add_tag(other.item_id, tango.tag_id)
+    service.items.add_relation(placed.item_id, other.item_id, "covers")
+    service.items.add_relation(third.item_id, placed.item_id, "samples")
+    service.items.add_relation(third.item_id, other.item_id, "covers")
     return Scene(top, middle, bottom, placed, other, third, tango, lunfardo)
 
 
@@ -90,16 +90,16 @@ def _links_naming(repository: TaxomeshRepositoryBase, row_id: UUID) -> list[Link
             for lnk in repository.list_category_parent_links()
             if row_id in (lnk.category_id, lnk.parent_category_id)
         ),
-        *(lnk for lnk in repository.list_item_parent_links() if row_id in (lnk.item_id, lnk.category_id)),
+        *(lnk for lnk in repository.list_item_category_links() if row_id in (lnk.item_id, lnk.category_id)),
         *(lnk for lnk in repository.list_item_tag_links() if row_id in (lnk.item_id, lnk.tag_id)),
-        *repository.list_item_relation_links(row_id, direction="both"),
+        *repository.list_item_relation_links([row_id], direction="both"),
     ]
 
 
 def _read_everything(service: TaxomeshService, scene: Scene, *, deleted: UUID | None = None) -> None:
     """Run every read that could meet a link to a row that is gone, addressing only stored rows."""
-    service.categories.roots(enabled=None)
-    service.graph(enabled=None)
+    service.categories.list_roots(enabled=None)
+    service.load_graph(enabled=None)
     for category in scene.categories:
         if category.category_id == deleted:
             continue
@@ -112,9 +112,9 @@ def _read_everything(service: TaxomeshService, scene: Scene, *, deleted: UUID | 
     for item_id in survivors:
         service.categories.list(item=item_id, enabled=None)
         service.tags.list(item=item_id)
-        service.items.list_relations(item_id, direction="both")
-        service.items.list_related(item_id, direction="both", enabled=None)
-    service.items.get_many_related(survivors, direction="both", enabled=None)
+        service.items.list_relation_links(item_id, direction="both")
+        service.items.list_related_items(item_id, direction="both", enabled=None)
+    service.items.get_many_related_items(survivors, direction="both", enabled=None)
     for tag in scene.tags:
         if tag.tag_id != deleted:
             service.items.list(tag=tag.tag_id, enabled=None)
@@ -169,7 +169,7 @@ class TestDeletingAnItem:
         assert service.items.list(category=scene.middle.category_id) == ()
         assert _names(service.items.list(tag=scene.tango.tag_id)) == ["Other"]
         assert service.items.list(tag=scene.lunfardo.tag_id) == ()
-        assert _names(service.items.list_related(scene.third.item_id)) == ["Other"]
+        assert _names(service.items.list_related_items(scene.third.item_id)) == ["Other"]
         assert _names(service.items.list(category=scene.bottom.category_id)) == ["Other"]
 
 
@@ -214,10 +214,10 @@ def test_links_naming_a_row_not_stored_are_dropped_on_load_and_on_the_next_save(
     repository.save_category_parent_link(
         CategoryParentLink(category_id=scene.bottom.category_id, parent_category_id=gone[1])
     )
-    repository.save_item_parent_link(ItemParentLink(item_id=gone[2], category_id=scene.middle.category_id))
-    repository.save_item_parent_link(ItemParentLink(item_id=scene.other.item_id, category_id=gone[3]))
-    repository.add_item_tag_link(gone[4], scene.tango.tag_id)
-    repository.add_item_tag_link(scene.other.item_id, gone[5])
+    repository.save_item_category_link(ItemCategoryLink(item_id=gone[2], category_id=scene.middle.category_id))
+    repository.save_item_category_link(ItemCategoryLink(item_id=scene.other.item_id, category_id=gone[3]))
+    repository.save_item_tag_link(ItemTagLink(item_id=gone[4], tag_id=scene.tango.tag_id))
+    repository.save_item_tag_link(ItemTagLink(item_id=scene.other.item_id, tag_id=gone[5]))
     repository.save_item_relation_link(
         ItemRelationLink(source_item_id=gone[6], target_item_id=scene.other.item_id, relation_type="covers")
     )

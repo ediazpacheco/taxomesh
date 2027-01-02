@@ -19,26 +19,26 @@ def test_tags_create_returns_tag_with_id(service: TaxomeshService) -> None:
 def test_tag_puts_the_tag_on_the_item(service: TaxomeshService) -> None:
     tag = service.tags.create(name="hot")
     item = service.items.create(name="ref-x", external_id="ref-x")
-    service.items.tag(item.item_id, tag.tag_id)
+    service.items.add_tag(item.item_id, tag.tag_id)
     assert list(service.tags.list(item=item)) == [tag]
 
 
 def test_tag_idempotent(service: TaxomeshService) -> None:
     tag = service.tags.create(name="cold")
     item = service.items.create(name="ref-y", external_id="ref-y")
-    service.items.tag(item.item_id, tag.tag_id)
-    service.items.tag(item.item_id, tag.tag_id)
+    service.items.add_tag(item.item_id, tag.tag_id)
+    service.items.add_tag(item.item_id, tag.tag_id)
     assert service.repository.list_item_tag_links(item_ids=[item.item_id]) == [
         ItemTagLink(item_id=item.item_id, tag_id=tag.tag_id)
     ]
 
 
 def test_tag_returns_the_stored_link(service: TaxomeshService) -> None:
-    """``tag`` returns its link, as ``add_parent``, ``place_in`` and ``relate`` return theirs."""
+    """``add_tag`` returns its link, as ``add_parent``, ``add_to_category`` and ``add_relation`` return theirs."""
     tag = service.tags.create(name="warm")
     item = service.items.create(name="ref-z", external_id="ref-z")
 
-    link = service.items.tag(item, tag)
+    link = service.items.add_tag(item, tag)
 
     assert link == ItemTagLink(item_id=item.item_id, tag_id=tag.tag_id)
     assert service.repository.list_item_tag_links(item_ids=[item.item_id]) == [link]
@@ -48,26 +48,26 @@ def test_tag_again_returns_the_same_link(service: TaxomeshService) -> None:
     tag = service.tags.create(name="mild")
     item = service.items.create(name="ref-w", external_id="ref-w")
 
-    first = service.items.tag(item, tag)
-    second = service.items.tag(item, tag)
+    first = service.items.add_tag(item, tag)
+    second = service.items.add_tag(item, tag)
 
     assert second == first
     assert len(service.repository.list_item_tag_links(item_ids=[item.item_id])) == 1
 
 
-def test_untag_takes_the_tag_off_the_item(service: TaxomeshService) -> None:
+def test_remove_tag_takes_the_tag_off_the_item(service: TaxomeshService) -> None:
     tag = service.tags.create(name="temp")
     item = service.items.create(name="ref-z", external_id="ref-z")
-    service.items.tag(item.item_id, tag.tag_id)
-    service.items.untag(item.item_id, tag.tag_id)
+    service.items.add_tag(item.item_id, tag.tag_id)
+    service.items.remove_tag(item.item_id, tag.tag_id)
     assert list(service.tags.list(item=item)) == []
     assert service.repository.list_item_tag_links(item_ids=[item.item_id]) == []
 
 
-def test_untag_noop_if_not_linked(service: TaxomeshService) -> None:
+def test_remove_tag_noop_if_not_linked(service: TaxomeshService) -> None:
     tag = service.tags.create(name="unused")
     item = service.items.create(name="ref-w", external_id="ref-w")
-    service.items.untag(item.item_id, tag.tag_id)  # no prior assignment, must not raise
+    service.items.remove_tag(item.item_id, tag.tag_id)  # no prior assignment, must not raise
     assert service.repository.list_item_tag_links(item_ids=[item.item_id]) == []
     assert tag.tag_id in service.tags
     assert item.item_id in service.items
@@ -76,42 +76,42 @@ def test_untag_noop_if_not_linked(service: TaxomeshService) -> None:
 def test_assign_missing_tag_raises(service: TaxomeshService) -> None:
     item = service.items.create(name="ref-1", external_id="ref-1")
     with pytest.raises(TaxomeshTagNotFoundError):
-        service.items.tag(item.item_id, uuid4())
+        service.items.add_tag(item.item_id, uuid4())
 
 
 def test_assign_missing_item_raises(service: TaxomeshService) -> None:
     tag = service.tags.create(name="tag1")
     with pytest.raises(TaxomeshItemNotFoundError):
-        service.items.tag(uuid4(), tag.tag_id)
+        service.items.add_tag(uuid4(), tag.tag_id)
 
 
 def test_remove_missing_tag_raises(service: TaxomeshService) -> None:
     item = service.items.create(name="ref-2", external_id="ref-2")
     with pytest.raises(TaxomeshTagNotFoundError):
-        service.items.untag(item.item_id, uuid4())
+        service.items.remove_tag(item.item_id, uuid4())
 
 
 def test_remove_missing_item_raises(service: TaxomeshService) -> None:
     tag = service.tags.create(name="tag2")
     with pytest.raises(TaxomeshItemNotFoundError):
-        service.items.untag(uuid4(), tag.tag_id)
+        service.items.remove_tag(uuid4(), tag.tag_id)
 
 
 def test_assign_both_missing_raises_tag_first(service: TaxomeshService) -> None:
     """Tag existence is validated before item existence (contract guarantee)."""
     with pytest.raises(TaxomeshTagNotFoundError):
-        service.items.tag(uuid4(), uuid4())
+        service.items.add_tag(uuid4(), uuid4())
 
 
 class TestItemFirstTagging:
-    """``items.tag`` and ``items.untag`` take the item first, then the tag."""
+    """``items.add_tag`` and ``items.remove_tag`` take the item first, then the tag."""
 
     def test_tag_links_the_item_to_the_tag(self, service: TaxomeshService) -> None:
-        """The link ``tag(item_id, tag_id)`` leaves is the item's link to that tag."""
+        """The link ``add_tag(item_id, tag_id)`` leaves is the item's link to that tag."""
         tag = service.tags.create("hot")
         item = service.items.create("ref-x")
 
-        service.items.tag(item.item_id, tag.tag_id)
+        service.items.add_tag(item.item_id, tag.tag_id)
 
         assert service.repository.delete_item_tag_link(item.item_id, tag.tag_id) is True
 
@@ -121,14 +121,14 @@ class TestItemFirstTagging:
         item = service.items.create("ref-x")
 
         with pytest.raises(TaxomeshTagNotFoundError):
-            service.items.tag(tag.tag_id, item.item_id)
+            service.items.add_tag(tag.tag_id, item.item_id)
 
         assert service.repository.delete_item_tag_link(item.item_id, tag.tag_id) is False
 
-    def test_untag_with_both_ids_unknown_raises_the_tags_error(self, service: TaxomeshService) -> None:
+    def test_remove_tag_with_both_ids_unknown_raises_the_tags_error(self, service: TaxomeshService) -> None:
         """Detaching checks the tag first too, exactly as attaching does."""
         with pytest.raises(TaxomeshTagNotFoundError):
-            service.items.untag(uuid4(), uuid4())
+            service.items.remove_tag(uuid4(), uuid4())
 
 
 # ---------------------------------------------------------------------------
@@ -170,4 +170,4 @@ def test_get_many_reads_storage_once_for_any_number_of_tags(counting_service: Co
 
     assert found == {tag.tag_id: tag for tag in stored}
     assert counting_service.reads.total == 1
-    assert counting_service.reads.count_of("map_tags_by_id") == 1
+    assert counting_service.reads.count_of("get_many_tags_by_id") == 1

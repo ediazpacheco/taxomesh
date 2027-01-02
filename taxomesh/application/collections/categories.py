@@ -20,14 +20,17 @@ from taxomesh.application.collections.base import (
     _require_collection,
     _require_enabled,
     _require_limit,
+    _require_no_repeat,
     _require_page,
     _require_plain_json,
     _require_sequence,
     _require_text,
     _require_version,
     _selects,
+    _unique_slugs,
     _UniqueKeysCollection,
 )
+from taxomesh.application.optional_members import OptionalMembers
 from taxomesh.application.search import (
     DEFAULT_SEARCH_LIMIT,
     SearchCorpus,
@@ -43,10 +46,9 @@ from taxomesh.domain.types import UNSET, ExternalId, UnsetType, normalise_extern
 from taxomesh.exceptions import (
     TaxomeshCategoryNotFoundError,
     TaxomeshNotFoundError,
-    TaxomeshRootCategoryError,
+    TaxomeshReservedNameError,
     TaxomeshValidationError,
 )
-from taxomesh.ports.repository import TaxomeshCountRepositoryBase
 from taxomesh.utils.memoize import Miss, ReadCache, memoize
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for type checking only
@@ -73,7 +75,13 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     _kind: ClassVar[str] = "category"
 
     def __init__(
-        self, service: TaxomeshService, *, cache: ReadCache, root_id: UUID, corpus: SearchCorpus[Category]
+        self,
+        service: TaxomeshService,
+        *,
+        cache: ReadCache,
+        optional: OptionalMembers,
+        root_id: UUID,
+        corpus: SearchCorpus[Category],
     ) -> None:
         """Bind the collection to its service and to the state that service owns.
 
@@ -84,7 +92,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             corpus: The category search corpus. The service holds it. This collection fills it on
                 search, and drops it whenever it creates, updates or deletes a category.
         """
-        super().__init__(service, cache=cache)
+        super().__init__(service, cache=cache, optional=optional)
         self._root_id = root_id
         self._corpus = corpus
 
@@ -96,16 +104,16 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         return category_id == self._root_id
 
     def _holder_of_slug(self, slug: str) -> UUID | None:
-        found = self._repo.find_category_by_slug(slug)
+        found = self._repo.get_category_by_slug(slug)
         return None if found is None else found.category_id
 
     def _holder_of_external_id(self, external_id: str) -> UUID | None:
-        found = self._repo.find_category_by_external_id(external_id)
+        found = self._repo.get_category_by_external_id(external_id)
         return None if found is None else found.category_id
 
     def _find(self, category_id: UUID, /) -> Category | None:
         """Return the stored category, or ``None``, which it also returns for the implicit root."""
-        return None if self._is_root(category_id) else self._repo.find_category(category_id)
+        return None if self._is_root(category_id) else self._repo.get_category_by_id(category_id)
 
     @staticmethod
     def _require_unreserved(name: str, /) -> None:
@@ -121,10 +129,10 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             name: The name of a built category row.
 
         Raises:
-            TaxomeshRootCategoryError: If the name is the reserved name of the implicit root.
+            TaxomeshReservedNameError: If the name is the reserved name of the implicit root.
         """
         if name == ROOT_CATEGORY_NAME:
-            raise TaxomeshRootCategoryError(f"Category name '{ROOT_CATEGORY_NAME}' is reserved for the implicit root")
+            raise TaxomeshReservedNameError(f"Category name '{ROOT_CATEGORY_NAME}' is reserved for the implicit root")
 
     def __getitem__(self, key: CategoryRef, /) -> Category:
         """Return the category this names, or raise.
@@ -172,8 +180,10 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         """
         return tuple(row for row in self._repo.list_categories(enabled=None) if not self._is_root(row.category_id))
 
-    def _count_all(self, counts: TaxomeshCountRepositoryBase, /) -> int:
-        return counts.count_categories(enabled=None)
+    def _count_all(self) -> int | None:
+        if not self._optional.count_categories:
+            return None
+        return self._optional.repository.count_categories(enabled=None)
 
     def get_many(
         self,
@@ -223,14 +233,14 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _fetch(self, category_ids: frozenset[UUID], enabled: bool | None, /) -> dict[UUID, Category]:
         """The cached read behind :meth:`get_many`, keyed by the set of identifiers."""
-        return dict(self._repo.map_categories_by_id(category_ids, enabled=enabled))
+        return dict(self._repo.get_many_categories_by_id(category_ids, enabled=enabled))
 
     def _top_level_links(self, category_ids: Sequence[UUID], /) -> list[CategoryParentLink]:
-        """Return the links that put these categories at the top level, after its last category, in this order.
+        """Return the links that make these categories root categories, after the last one, in this order.
 
         A category holds such a link exactly when it holds no other parent link. So :meth:`create`
         stores one, and every write that takes a category's last parent stores it again. The method
-        reads the last link of the top level, so the caller calls it inside its block.
+        reads the last link to the implicit root, so the caller calls it inside its block.
         """
         start = _position_among(self._last_links_of(self._root_id))
         return [
@@ -244,13 +254,13 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         They are the last one, or none. On a repository that does not find the last link in storage,
         they are all the links of the parent.
         """
-        if self._last_links is None:
+        if not self._optional.get_last_category_parent_link:
             return self._repo.list_category_parent_links(parent_category_ids=[parent_id])
-        last = self._last_links.find_last_category_parent_link(parent_id)
+        last = self._optional.repository.get_last_category_parent_link(parent_id)
         return () if last is None else (last,)
 
     def _links_above(self, parent_id: UUID, /) -> Sequence[CategoryParentLink]:
-        """Return the parent links from this category up to the top level: those that a cycle check needs.
+        """Return the parent links from this category up to the root categories: those that a cycle check needs.
 
         The method reads one level of ancestors at a time, each category once, so a stored cycle ends
         it. With ancestors left after ``_MAX_ANCESTOR_LEVELS``, it reads every parent link instead.
@@ -268,11 +278,11 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         return self._repo.list_category_parent_links()
 
     def delete(self, key: CategoryRef, /) -> None:
-        """Delete a category, with its links to its parents and its children and its placements.
+        """Delete a category, with its links to its parents and its children and its category links.
 
-        The method does not delete the items that were placed in it, or the categories under it. A
-        child left with no other parent moves to the top level, after its last category, in the
-        same ``atomic()`` block.
+        The method does not delete the items that were in it, or the categories under it. A
+        child left with no other parent becomes a root category, after the last one, in the same
+        ``atomic()`` block.
 
         Args:
             key: The category to delete, or its identifier.
@@ -321,10 +331,53 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _by_slug(self, slug: str, /) -> Category | None:
         """The cached read behind :meth:`get_by_slug`, for a slug that is not empty."""
-        result = self._repo.find_category_by_slug(slug)
+        result = self._repo.get_category_by_slug(slug)
         if result is None or self._is_root(result.category_id):
             return None
         return result
+
+    def get_many_by_slug(
+        self, slugs: str | Collection[str], /, *, enabled: bool | None = None, strict: bool = False
+    ) -> Mapping[str, Category]:
+        """Return the categories for these slugs, keyed by slug, in one read.
+
+        The method counts a duplicate once, and leaves out an empty slug, which is no slug. The implicit
+        root is never in the result.
+
+        Args:
+            slugs: The slug to look up, or a collection of them. The method leaves a slug that no
+                category has out of the result, unless ``strict`` is true.
+            enabled: ``True`` enabled only, ``False`` disabled only, ``None`` (the default) all.
+            strict: When it is true, the method raises for the first slug, in the order given, that
+                the result leaves out: no category has it, or ``enabled`` leaves the category out.
+                Read as ``if strict:``. ``False`` (the default) raises nothing.
+
+        Returns:
+            A mapping of slug to ``Category``, with only the categories that the method found.
+
+        Raises:
+            TaxomeshCategoryNotFoundError: When ``strict`` is true and the result leaves a slug out.
+            TypeError: If a slug is not a ``str``, or ``slugs`` is neither one slug nor a collection.
+                Also if ``enabled`` is neither a ``bool`` nor ``None``.
+            TaxomeshRepositoryError: If the repository raises it.
+        """
+        _require_enabled(enabled)
+        wanted = _unique_slugs(slugs)
+        if not wanted:
+            return {}
+        found = {
+            slug: row
+            for slug, row in self._fetch_by_slugs(frozenset(wanted), enabled).items()
+            if not self._is_root(row.category_id)
+        }
+        if strict:
+            self._require_answered(wanted, found, enabled, key_name="slug")
+        return found
+
+    @memoize
+    def _fetch_by_slugs(self, slugs: frozenset[str], enabled: bool | None, /) -> dict[str, Category]:
+        """The cached read behind :meth:`get_many_by_slug`, keyed by the set of slugs."""
+        return dict(self._repo.get_many_categories_by_slug(slugs, enabled=enabled))
 
     def get_by_external_id(self, external_id: ExternalId, /) -> Category | None:
         """Return the category with this external id, or ``None``.
@@ -352,7 +405,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _by_external_id(self, external_id: str, /) -> Category | None:
         """The cached read behind :meth:`get_by_external_id`, keyed by the stored form."""
-        found = self._repo.find_category_by_external_id(external_id)
+        found = self._repo.get_category_by_external_id(external_id)
         if found is None or self._is_root(found.category_id):
             return None
         return found
@@ -411,7 +464,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _fetch_by_external_ids(self, external_ids: frozenset[str], enabled: bool | None, /) -> dict[str, Category]:
         """The cached read behind :meth:`get_many_by_external_id`, keyed by the set of stored external ids."""
-        return dict(self._repo.map_categories_by_external_id(external_ids, enabled=enabled))
+        return dict(self._repo.get_many_categories_by_external_id(external_ids, enabled=enabled))
 
     def list(
         self,
@@ -428,8 +481,8 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         With ``limit`` or ``offset``, the method returns one page: the rows that the same call
         without them returns, sliced as ``[offset:offset + limit]``. The filters, ``enabled`` and
-        the order apply before the cut. A repository that implements
-        ``TaxomeshPagedRepositoryBase`` reads the page in storage, and the method primes the rows
+        the order apply before the cut. A repository that has the optional member
+        ``list_categories_page`` reads the page in storage, and the method primes the rows
         of the page. On any other backend, the method reads the full listing, primes it, and
         slices it.
 
@@ -451,10 +504,10 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         Args:
             parent: When given, this parent's children, ordered by sort index. The category or
-                its identifier. ``None`` (the default) is no filter, not the top level, which
-                :meth:`roots` lists.
-            item: When given, the categories this item is placed in, ordered by the sort index
-                of each placement. The item or its identifier.
+                its identifier. ``None`` (the default) is no filter, not the root categories, which
+                :meth:`list_roots` lists.
+            item: When given, the categories this item is in, ordered by the sort index
+                of each category link. The item or its identifier.
             external_ids: When given, the categories of these external ids, in this order: a
                 sequence, such as a ``list``, a ``tuple`` or a ``range``. Each element is converted
                 as a write converts it, so ``42`` and ``"42"`` are one key, which keeps the place of
@@ -486,7 +539,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
                 ``parent`` or ``item``, naming the first of them.
             TaxomeshCategoryNotFoundError: If ``parent`` is given and names a category that is not
                 stored, or the implicit root, even for a page past the end. Also if a parent link or
-                a placement names a category that is not stored, as when another writer deletes it
+                a category link names a category that is not stored, as when another writer deletes it
                 during the call. Also when ``strict`` is true and the listing leaves out a key of
                 ``external_ids``.
             TaxomeshItemNotFoundError: If ``item`` is given and names an item that is not stored,
@@ -505,7 +558,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         Note:
             The method never returns the implicit root, with any filter. Every member treats its
             identifier as that of a category that is not stored (:meth:`_is_root`), so the root
-            never takes a position in a page. :meth:`roots` lists the top level.
+            never takes a position in a page. :meth:`list_roots` lists the root categories.
         """
         _require_enabled(enabled)
         _require_page(limit, offset)
@@ -514,7 +567,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             return self._listing_of_keys(keys, enabled, strict, offset, limit)
         if limit is None and offset == 0:
             return self._listing(parent_id, item_id, enabled)
-        if self._paged is not None:
+        if self._optional.list_categories_page:
             return self._stored_page(parent_id, item_id, enabled, offset, limit)
         # The slice is not cached on its own, so it expires with the listing it is cut from.
         return _page(self._listing(parent_id, item_id, enabled), offset, limit)
@@ -539,7 +592,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         that :meth:`list` leaves out.
 
         Without ``external_ids``, the method counts the listing when the cache holds it. Otherwise a
-        repository that implements ``TaxomeshCountRepositoryBase``, as each of the three that
+        repository that has the optional member ``count_categories``, as each of the three that
         taxomesh ships does, counts the rows, and the cache keeps the number. On any other
         repository, the method reads the listing.
 
@@ -577,23 +630,23 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         held = self._listing.cached(parent_id, item_id, enabled)
         if not isinstance(held, Miss):
             return len(held)
-        if self._counts is not None:
+        if self._optional.count_categories:
             return self._stored_count(parent_id, item_id, enabled)
         return len(self._listing(parent_id, item_id, enabled))
 
     @memoize
     def _stored_count(self, parent_id: UUID | None, item_id: UUID | None, enabled: bool | None, /) -> int:
-        """The cached count through the extension of the port, after the check of the filter.
+        """The cached count through the optional member of the port, after the check of the filter.
 
-        :meth:`count` calls this method only when the repository implements the extension.
+        :meth:`count` calls this method only when the repository has the member.
         """
-        counts = self._counts
-        assert counts is not None  # count() checked it
         if item_id is not None:
             self._service.items[item_id]
         elif parent_id is not None:
             self[parent_id]
-        return counts.count_categories(parent_category_id=parent_id, item_id=item_id, enabled=enabled)
+        return self._optional.repository.count_categories(
+            parent_category_id=parent_id, item_id=item_id, enabled=enabled
+        )
 
     @staticmethod
     def _checked_filters(
@@ -624,7 +677,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     @memoize
     def _ordered_ids(self, keys: tuple[str, ...], enabled: bool | None, /) -> tuple[UUID | None, ...]:
         """The cached identifier of each key, in key order, or ``None`` for the root or a key that no row holds."""
-        found = self._repo.map_category_ids_by_external_id(keys, enabled=enabled)
+        found = self._repo.get_many_category_ids_by_external_id(keys, enabled=enabled)
         return tuple(
             None if (category_id := found.get(key)) is None or self._is_root(category_id) else category_id
             for key in keys
@@ -644,21 +697,19 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         limit: int | None,
         /,
     ) -> Sequence[Category]:
-        """The cached read of one page through the extension of the port, after the check of the filter.
+        """The cached read of one page through the optional member of the port, after the check of the filter.
 
         The method primes each row of the page, as :meth:`_listing` primes each row that it reads.
-        :meth:`list` calls this method only when the repository implements the extension. The method
-        reads ``_paged`` itself rather than take the repository as an argument: the cache keys an entry
+        :meth:`list` calls this method only when the repository has the member. The method
+        reads the repository itself rather than take it as an argument: the cache keys an entry
         by the arguments, and a repository need not be hashable.
         """
-        pages = self._paged
-        assert pages is not None  # list() checked it
         if item_id is not None:
             self._service.items[item_id]
         elif parent_id is not None:
             self[parent_id]
         rows = tuple(
-            pages.list_categories_page(
+            self._optional.repository.list_categories_page(
                 parent_category_id=parent_id, item_id=item_id, enabled=enabled, offset=offset, limit=limit
             )
         )
@@ -675,11 +726,13 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             # The links of one item come ordered by category_id. This STABLE sort by sort_index
             # gives the order that callers see: sort_index, then category_id. Without it, the
             # order of the ties would change, and no error would show it.
-            placements = sorted(self._repo.list_item_parent_links(item_ids=[item_id]), key=lambda lnk: lnk.sort_index)
-            # Stored data can place an item in the implicit root, and that placement is not a
-            # category that the caller placed it in. It is left out before the rows are read, so
+            item_category_links = sorted(
+                self._repo.list_item_category_links(item_ids=[item_id]), key=lambda lnk: lnk.sort_index
+            )
+            # Stored data can hold an item in the implicit root, and that category link is not a
+            # category that the caller added it to. It is left out before the rows are read, so
             # it is not primed either.
-            ordered_ids = [lnk.category_id for lnk in placements if not self._is_root(lnk.category_id)]
+            ordered_ids = [lnk.category_id for lnk in item_category_links if not self._is_root(lnk.category_id)]
         elif parent_id is not None:
             self[parent_id]
             ordered_ids = self._child_ids(parent_id)
@@ -690,7 +743,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     def _child_ids(self, parent_id: UUID, /) -> builtins.list[UUID]:
         """Return the identifiers of a parent's children, ordered by sort index.
 
-        It does not check the parent: :meth:`list` checks it first, and :meth:`roots` passes the
+        It does not check the parent: :meth:`list` checks it first, and :meth:`list_roots` passes the
         implicit root, which the check refuses.
         """
         children = sorted(
@@ -743,26 +796,26 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             else:
                 found[category_id] = hit
         if missing:
-            fetched = self._repo.map_categories_by_id(missing, enabled=None)
+            fetched = self._repo.get_many_categories_by_id(missing, enabled=None)
             for category_id, category in fetched.items():
                 accessor.prime(category, category_id)
             found.update(fetched)
         return found
 
-    def roots(self, *, enabled: bool | None = True) -> Sequence[Category]:
-        """Return the top level: the categories that have no parent.
+    def list_roots(self, *, enabled: bool | None = True) -> Sequence[Category]:
+        """Return the root categories: the categories that have no parent.
 
-        The same categories, in the same order, as ``service.graph(enabled=enabled).roots``. The
+        The same categories, in the same order, as ``service.load_graph(enabled=enabled).roots``. The
         method primes each row into the cache of single rows, as :meth:`list` primes it.
 
         Args:
             enabled: ``True`` (the default) enabled only, ``False`` disabled only, ``None`` all.
 
         Returns:
-            The top-level categories, ordered by sort index.
+            The root categories, ordered by sort index.
 
         Raises:
-            TaxomeshCategoryNotFoundError: If a link to the top level names a category that is not
+            TaxomeshCategoryNotFoundError: If a link to the implicit root names a category that is not
                 stored, as when another writer deletes it during the call.
             TypeError: If ``enabled`` is neither a ``bool`` nor ``None``.
 
@@ -775,7 +828,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
     @memoize
     def _roots(self, enabled: bool | None, /) -> Sequence[Category]:
-        """The cached read behind :meth:`roots`, called after the filter is checked."""
+        """The cached read behind :meth:`list_roots`, called after the filter is checked."""
         top_level = self._child_ids(self._root_id)
         return _in_order(top_level, self._resolve_categories(top_level), enabled, self._missing)
 
@@ -843,7 +896,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         # Any: metadata is the caller's own JSON — arbitrary keys, heterogeneous values.
         metadata: dict[str, Any] | None = None,
     ) -> Category:
-        """Create a category at the top level, after its last category.
+        """Create a root category, after the last one.
 
         Args:
             name: The name of the category.
@@ -860,15 +913,15 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         Raises:
             TaxomeshDuplicateSlugError: If another category already has the slug.
-            TaxomeshExternalIdConflictError: If another category already has the external id.
-            TaxomeshRootCategoryError: If the name is the reserved name of the implicit root.
+            TaxomeshDuplicateExternalIdError: If another category already has the external id.
+            TaxomeshReservedNameError: If the name is the reserved name of the implicit root.
             TaxomeshValidationError: If the model refuses a value, such as a name over its maximum
                 length, or ``metadata`` is not plain JSON. Plain JSON is a mapping whose keys are
                 text and whose values are text, finite numbers, booleans, ``None``, lists or
                 tuples, and such dicts. taxomesh takes a tuple as a list, and a ``StrEnum`` or
                 ``IntEnum`` member as its value. For another ``Enum``, pass ``.value``.
             TaxomeshRepositoryError: If storage fails while writing the category or its link to the
-                top level.
+                implicit root.
             TypeError: If an argument is of a type the model does not take, or ``description`` is
                 ``None``. Also if ``external_id`` is not text, an integer, a UUID or ``None``.
         """
@@ -950,9 +1003,9 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             TaxomeshCategoryNotFoundError: If no category with this identifier is stored, or if the
                 identifier is that of the implicit root. Every member treats its identifier as that
                 of a category that is not stored.
-            TaxomeshRootCategoryError: If the new name is the reserved name of the implicit root.
+            TaxomeshReservedNameError: If the new name is the reserved name of the implicit root.
             TaxomeshDuplicateSlugError: If another category already has the new slug.
-            TaxomeshExternalIdConflictError: If another category already has the new external id,
+            TaxomeshDuplicateExternalIdError: If another category already has the new external id,
                 or the one that this category keeps.
             TaxomeshValidationError: If the model refuses a new value, such as a name over its
                 maximum length, ``metadata`` is not plain JSON, or ``expected_version`` is below 0.
@@ -988,7 +1041,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     ) -> CategoryParentLink:
         """Give a category an additional parent.
 
-        A category with a parent is not at the top level. So a category that was at the top
+        A category with a parent is not a root category. So a category that was at the top
         level leaves it, in the same ``atomic()`` block.
 
         Args:
@@ -1004,7 +1057,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             TaxomeshCategoryNotFoundError: If either category is not stored, or if either
                 identifier is that of the implicit root. Every member treats its identifier as that
                 of a category that is not stored.
-            TaxomeshCyclicDependencyError: If the link would make a cycle. A category given as its
+            TaxomeshCycleError: If the link would make a cycle. A category given as its
                 own parent is one, and the method refuses it before it looks up either identifier.
             TaxomeshValidationError: If ``sort_index`` is a value the link refuses, such as text
                 that is not a number.
@@ -1040,8 +1093,8 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
     def remove_parent(self, category: CategoryRef, parent: CategoryRef) -> None:
         """Remove one parent link from a category.
 
-        A no-op when the link is not stored. A category that loses its last parent moves to the
-        top level, after its last category, in the same ``atomic()`` block.
+        A no-op when the link is not stored. A category that loses its last parent becomes a
+        root category, after the last one, in the same ``atomic()`` block.
 
         Args:
             category: The category that loses a parent, or its identifier.
@@ -1071,29 +1124,29 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         to_parent: CategoryRef | None,
         before: CategoryRef | None = None,
     ) -> None:
-        """Move a category from one parent to another, onto the top level, or off it.
+        """Move a category from one parent to another, to no parent, or from no parent.
 
-        ``None`` on either side is the top level. Every check comes before the first write, so a
-        refused move changes nothing. The caller gives each category as the row or as its
-        identifier.
+        ``None`` on either side is no parent: there the category is a root category. Every check
+        comes before the first write, so a refused move changes nothing. The caller gives each
+        category as the row or as its identifier.
 
         Args:
             category: The category to move.
-            from_parent: The parent that it leaves, or ``None`` to take it off the top level.
-            to_parent: The parent that it joins, or ``None`` to put it at the top level.
-            before: The sibling to put it before: a child of ``to_parent``, or a top-level
+            from_parent: The parent that it leaves, or ``None`` when it is a root category.
+            to_parent: The parent that it joins, or ``None`` to make it a root category.
+            before: The sibling to put it before: a child of ``to_parent``, or a root
                 category when ``to_parent`` is ``None``, other than the category that moves. When it
                 is ``None``, the category goes last.
 
         Raises:
             TaxomeshCategoryNotFoundError: If the category, a given parent or a given ``before`` is
                 not stored, or is the implicit root.
-            TaxomeshCyclicDependencyError: If ``to_parent`` is the category or one of its
+            TaxomeshCycleError: If ``to_parent`` is the category or one of its
                 descendants.
             TaxomeshValidationError: If ``to_parent`` is ``None`` and the category keeps another
-                parent: a category with a parent is not at the top level. Also if ``before`` is the
+                parent: a category with a parent is not a root category. Also if ``before`` is the
                 category that moves, or is not a child of ``to_parent``, or, for ``None``, is not
-                at the top level.
+                a root category.
             TaxomeshRepositoryError: If storage fails while writing the move.
             TypeError: If one of them is neither a ``Category`` nor a ``UUID``.
 
@@ -1120,7 +1173,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
                 kept = {lnk.parent_category_id for lnk in own}
                 if kept - {leaving, self._root_id}:
                     raise TaxomeshValidationError(
-                        f"Category {category_id} keeps another parent, so it cannot be at the top level"
+                        f"Category {category_id} keeps another parent, so it cannot be a root category"
                     )
             else:
                 check_no_cycle(category_id, to_parent_id, self._links_above(to_parent_id), names)
@@ -1152,11 +1205,11 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         The caller calls it inside its block. With no link, the method does not call the repository.
         """
-        if self._batch is None:
+        if not self._optional.save_category_parent_links:
             for link in links:
                 self._repo.save_category_parent_link(link)
         elif links:
-            self._batch.save_category_parent_links(links)
+            self._optional.repository.save_category_parent_links(links)
 
     def _position_before(
         self, before_id: UUID, category_id: UUID, parent_id: UUID | None, siblings: Sequence[CategoryParentLink]
@@ -1170,7 +1223,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         Args:
             before_id: The category that the moving category goes before.
             category_id: The category that moves.
-            parent_id: The parent that it joins, or ``None`` for the top level.
+            parent_id: The parent that it joins, or ``None`` for no parent.
             siblings: The links of that parent, the moving category's own left out, in order.
 
         Returns:
@@ -1178,7 +1231,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
 
         Raises:
             TaxomeshValidationError: If ``before`` is the category that moves, or is not a child of
-                the parent, or, for ``None``, not at the top level.
+                the parent, or, for ``None``, not a root category.
             TaxomeshCategoryNotFoundError: If ``before`` names no stored category, or the implicit
                 root.
         """
@@ -1188,22 +1241,23 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             if link.category_id == before_id:
                 return position
         self._require_stored(before_id)
-        where = "at the top level" if parent_id is None else f"a child of {parent_id}"
+        where = "a root category" if parent_id is None else f"a child of {parent_id}"
         raise TaxomeshValidationError(f"before names category {before_id}, which is not {where}")
 
     def reorder(self, parent: CategoryRef | None, categories: Sequence[CategoryRef]) -> None:
-        """Set the order of a parent's children, or of the top level.
+        """Set the order of a parent's children, or of the root categories.
 
         Args:
             parent: The parent whose children get the order, or its identifier, or ``None`` for
-                the top level.
+                the root categories.
             categories: The children of that parent, in the new order, each the category or its
                 identifier. A child left out keeps its position.
 
         Raises:
             TaxomeshCategoryNotFoundError: If the parent is not stored, or is the implicit root.
-            TaxomeshValidationError: If a category is not a child of that parent, or, for ``None``,
-                not at the top level.
+            TaxomeshValidationError: If ``categories`` names a category twice, as the category or as
+                its identifier. The method checks that before it reads storage. Also if a category is
+                not a child of that parent, or, for ``None``, not a root category.
             TaxomeshRepositoryError: If storage fails while writing the order.
             TypeError: If the parent or a category is neither a ``Category`` nor a ``UUID``. Also
                 if ``categories`` is not a sequence, such as a set, a mapping or an iterator.
@@ -1211,6 +1265,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
         parent_id = None if parent is None else category_id_of(parent)
         _require_sequence("categories", categories)
         category_ids = [category_id_of(category) for category in categories]
+        _require_no_repeat("Category", category_ids)
         scope = self._root_id if parent_id is None else parent_id
         with self._atomic():
             if parent_id is not None:
@@ -1219,7 +1274,7 @@ class CategoryCollection(_UniqueKeysCollection[Category, CategoryRef]):
             existing = {lnk.category_id: lnk for lnk in stored}
             for uid in category_ids:
                 if uid not in existing:
-                    where = "at the top level" if parent_id is None else f"a child of {parent_id}"
+                    where = "a root category" if parent_id is None else f"a child of {parent_id}"
                     raise TaxomeshValidationError(f"Category {uid} is not {where}")
             self._save_parent_links(
                 [existing[uid].model_copy(update={"sort_index": i}) for i, uid in enumerate(category_ids)]

@@ -1,6 +1,6 @@
 """The mapping from taxomesh errors to HTTP answers.
 
-:func:`to_tuple` turns any ``TaxomeshError`` into a ``(status_code, body)`` pair, and JSON can
+:func:`to_status_and_body` turns any ``TaxomeshError`` into a ``(status_code, body)`` pair, and JSON can
 hold the body. An application calls it, and does not write the mapping again.
 """
 
@@ -8,9 +8,9 @@ import logging
 from typing import Any, Final
 
 from taxomesh.exceptions import (
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
     TaxomeshError,
-    TaxomeshExternalIdConflictError,
     TaxomeshNotFoundError,
     TaxomeshValidationError,
     TaxomeshVersionConflictError,
@@ -37,7 +37,7 @@ _HTTP_500: Final[int] = 500
 #: The errors answered with 409, checked before their validation parent.
 _CONFLICTS: Final[tuple[type[TaxomeshError], ...]] = (
     TaxomeshDuplicateSlugError,
-    TaxomeshExternalIdConflictError,
+    TaxomeshDuplicateExternalIdError,
     TaxomeshVersionConflictError,
 )
 
@@ -52,11 +52,11 @@ _SERVER_ERROR_LOG_MESSAGE: Final[str] = "Mapping a taxomesh error to HTTP 500"
 
 
 # Any: a JSON response body, whose values the consuming app's response serializes.
-def to_tuple(exc: TaxomeshError) -> tuple[int, dict[str, Any]]:
+def to_status_and_body(exc: TaxomeshError) -> tuple[int, dict[str, Any]]:
     """Map a ``TaxomeshError`` to an HTTP ``(status_code, body)`` pair.
 
     The order of the checks matters: the function checks a subclass before its parent.
-    ``TaxomeshDuplicateSlugError`` and ``TaxomeshExternalIdConflictError`` are validation errors,
+    ``TaxomeshDuplicateSlugError`` and ``TaxomeshDuplicateExternalIdError`` are validation errors,
     but they map to 409 (Conflict) and not to 422 (Unprocessable Entity). Both are conflicts on a
     unique value, and they get the same status. ``TaxomeshVersionConflictError`` maps to 409 too:
     the stored row changed after the caller read it. To continue, the caller reads the row again
@@ -84,13 +84,13 @@ def to_tuple(exc: TaxomeshError) -> tuple[int, dict[str, Any]]:
     return _HTTP_500, _server_error_body(exc)
 
 
-# Any: a JSON response body, as to_tuple returns it.
+# Any: a JSON response body, as to_status_and_body returns it.
 def _client_error_body(exc: TaxomeshError) -> dict[str, Any]:
     """Build the body of a 4xx: the exception's own message, which tells the caller what to correct."""
     return {"detail": str(exc)}
 
 
-# Any: a JSON response body, as to_tuple returns it.
+# Any: a JSON response body, as to_status_and_body returns it.
 def _server_error_body(exc: TaxomeshError) -> dict[str, Any]:
     """Build the body of a 500, and log the exception.
 

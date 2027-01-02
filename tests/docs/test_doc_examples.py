@@ -37,7 +37,7 @@ RUNNABLE_BLOCKS = {
     "docs/comparison.md": 1,
     "docs/configuration.md": 0,
     "docs/design.md": 3,
-    "docs/django-integration.md": 2,
+    "docs/django-integration.md": 3,
     "docs/http-api-integration.md": 2,
     "docs/python-api.md": 20,
     "docs/repositories.md": 1,
@@ -92,7 +92,7 @@ def test_cli_examples_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     commands = [
         ["category", "create", "--name", "Music"],
         ["category", "list"],
-        ["category", "roots"],
+        ["category", "list-roots"],
         ["item", "create", "--name", "Kind of Blue", "--external-id", "catalog:42"],
         ["tag", "create", "--name", "classic"],
         ["tag", "list"],
@@ -144,25 +144,25 @@ def test_every_cli_command_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     tag_id = _captured_id(_MODEL_ID, run(["tag", "create", "--name", "classic"]), "tag")
 
     child_id = _captured_id(_MODEL_ID, run(["category", "create", "--name", "Jazz"]), "child category")
-    run(["category", "add-parent", child_id, "--parent-id", category_id])
-    run(["category", "list", "--parent-id", category_id])
+    run(["category", "add-parent", child_id, "--parent-category-id", category_id])
+    run(["category", "list", "--parent-category-id", category_id])
     run(["category", "update", child_id, "--name", "World Music"])
-    run(["item", "place-in", item_id, "--category-id", child_id])
+    run(["item", "add-to-category", item_id, "--category-id", child_id])
     run(["item", "list", "--category-id", category_id, "--recursive"])
-    run(["item", "tag", item_id, "--tag-id", tag_id])
+    run(["item", "add-tag", item_id, "--tag-id", tag_id])
     run(["tag", "list", "--item-id", item_id])
     run(["item", "list", "--tag-id", tag_id])
-    run(["item", "relate", item_id, other_id, "covers"])
-    run(["item", "list-relations", item_id])
-    run(["item", "list-related", item_id])
-    run(["item", "unrelate", item_id, other_id, "covers"])
-    run(["item", "untag", item_id, "--tag-id", tag_id])
-    run(["item", "remove-from", item_id, "--category-id", child_id])
+    run(["item", "add-relation", item_id, other_id, "covers"])
+    run(["item", "list-relation-links", item_id])
+    run(["item", "list-related-items", item_id])
+    run(["item", "remove-relation", item_id, other_id, "covers"])
+    run(["item", "remove-tag", item_id, "--tag-id", tag_id])
+    run(["item", "remove-from-category", item_id, "--category-id", child_id])
     run(["item", "update", item_id, "--disable"])
-    run(["category", "remove-parent", child_id, "--parent-id", category_id])
+    run(["category", "remove-parent", child_id, "--parent-category-id", category_id])
     run(["item", "delete", item_id])
     run(["category", "delete", child_id])
-    run(["category", "roots"])
+    run(["category", "list-roots"])
     run(["tag", "update", tag_id, "--name", "classics"])
     run(["tag", "delete", tag_id])
     run(["graph"])

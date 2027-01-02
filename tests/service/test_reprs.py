@@ -38,7 +38,7 @@ class TestTheServiceAndItsParts:
         jazz = service.categories.create("Jazz")
         service.categories.add_parent(jazz.category_id, music.category_id)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert repr(graph) == "TaxomeshGraph(categories=3, roots=2)"
         assert (len(graph), len(graph.roots)) == (3, 2)
@@ -84,7 +84,7 @@ def test_no_repr_reads_storage(counting_service: CountedService) -> None:
     """Taking every repr costs no storage read, on every backend."""
     service = counting_service.service
     service.categories.create("Music")
-    graph = service.graph()
+    graph = service.load_graph()
     counting_service.cold()
 
     for part in (service, service.categories, service.items, service.tags, graph):

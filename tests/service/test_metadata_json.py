@@ -4,7 +4,7 @@ Plain JSON is, at any depth, a dict with ``str`` keys, a list or tuple, a ``str`
 finite ``float``, a ``bool`` or ``None``. Anything else would be stored differently by each
 backend, or not at all: a file store would write a ``datetime`` as text, and an ``object()`` would
 fail only at the file write, with the row already kept in memory and every later write failing with
-it. The check runs where a caller's metadata comes in, ``create``, ``update`` and ``relate``, and
+it. The check runs where a caller's metadata comes in, ``create``, ``update`` and ``add_relation``, and
 not on the model, so a store already holding such a value still loads.
 
 A value of a ``str``, ``int`` or ``float`` subclass, an enum member say, is plain JSON held as its
@@ -26,6 +26,7 @@ from uuid import uuid4
 import pytest
 
 from taxomesh.application.service import TaxomeshService
+from taxomesh.domain.constants import MAX_METADATA_DEPTH
 from taxomesh.domain.models import Category, Item, ItemRelationLink, Tag
 from taxomesh.domain.types import FrozenDict, FrozenList
 from taxomesh.exceptions import TaxomeshValidationError
@@ -54,7 +55,7 @@ WRITES: dict[str, Write] = {
     "item update": lambda svc, metadata: svc.items.update(svc.items.create("I"), metadata=metadata),
     "tag create": lambda svc, metadata: svc.tags.create("T", metadata=metadata),
     "tag update": lambda svc, metadata: svc.tags.update(svc.tags.create("T"), metadata=metadata),
-    "relate": lambda svc, metadata: svc.items.relate(
+    "add_relation": lambda svc, metadata: svc.items.add_relation(
         svc.items.create("A"), svc.items.create("B"), "covers", metadata=metadata
     ),
 }
@@ -79,7 +80,7 @@ def _stored(svc: TaxomeshService) -> list[dict[str, object]]:
         *svc.categories.list(enabled=None),
         *svc.items.list(enabled=None),
         *svc.tags.list(),
-        *(link for item in svc.items.list(enabled=None) for link in svc.items.list_relations(item)),
+        *(link for item in svc.items.list(enabled=None) for link in svc.items.list_relation_links(item)),
     ]
     return [dict(row.metadata) for row in rows]
 
@@ -169,10 +170,10 @@ def test_nested_metadata_read_afresh_is_frozen_at_every_depth(service: TaxomeshS
     category = service.categories.create("C", metadata=NESTED)
     item = service.items.create("I", metadata=NESTED)
     tag = service.tags.create("T", metadata=NESTED)
-    service.items.relate(item, service.items.create("J"), "covers", metadata=NESTED)
+    service.items.add_relation(item, service.items.create("J"), "covers", metadata=NESTED)
 
     fresh = _read_afresh(service)
-    (relation,) = fresh.items.list_relations(item)
+    (relation,) = fresh.items.list_relation_links(item)
 
     for stored in (fresh.categories[category], fresh.items[item], fresh.tags[tag], relation):
         assert _frozen_as_given(stored.metadata, NESTED), type(stored).__name__
@@ -270,6 +271,38 @@ def test_a_value_held_twice_is_not_a_value_that_contains_itself(service: Taxomes
     item = service.items.create("I", metadata={"a": shared, "b": {"c": shared}})
 
     assert _read_afresh(service).items[item].metadata == {"a": [1, 2], "b": {"c": [1, 2]}}
+
+
+def _nested(depth: int) -> dict[str, Any]:
+    """Return metadata whose deepest container is at this depth, where the metadata itself is at 1."""
+    value: Any = "leaf"
+    for level in range(depth - 1):
+        value = [value] if level % 2 else {"k": value}
+    return {"k": value}
+
+
+@pytest.mark.parametrize("write", WRITES.values(), ids=WRITES.keys())
+def test_metadata_nested_past_the_limit_is_refused(service: TaxomeshService, write: Write) -> None:
+    write(service, _nested(MAX_METADATA_DEPTH))
+    message = f"^metadata is nested deeper than {MAX_METADATA_DEPTH} levels$"
+    for depth in (MAX_METADATA_DEPTH + 1, 5_000):
+        with pytest.raises(TaxomeshValidationError, match=message):
+            write(service, _nested(depth))
+
+
+def test_metadata_at_the_limit_is_read_back_as_it_was_given(service: TaxomeshService) -> None:
+    item = service.items.create("I", metadata=_nested(MAX_METADATA_DEPTH))
+    fresh = TaxomeshService(service.repository)
+    assert fresh.items[item].model_dump()["metadata"] == _nested(MAX_METADATA_DEPTH)
+
+
+@pytest.mark.parametrize("backend", [YamlRepository, JsonRepository])
+def test_a_stored_value_nested_past_the_limit_still_loads(
+    tmp_path: Path, backend: type[YamlRepository | JsonRepository]
+) -> None:
+    item = Item(name="I", metadata=_nested(MAX_METADATA_DEPTH + 1))
+    backend(tmp_path / "store").save_item(item)
+    assert TaxomeshService(backend(tmp_path / "store")).items[item].metadata == item.metadata
 
 
 def test_a_stored_value_that_is_not_json_still_loads(tmp_path: Path) -> None:

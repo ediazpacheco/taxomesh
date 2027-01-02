@@ -27,7 +27,6 @@ from taxomesh import (
     TaxomeshTagNotFoundError,
     TaxomeshValidationError,
 )
-from taxomesh.ports.repository import TaxomeshItemIdsRepositoryBase, TaxomeshPagedRepositoryBase
 from taxomesh.utils.memoize import ReadCache
 from tests.service.conftest import CountedService
 
@@ -67,10 +66,10 @@ def _store(svc: TaxomeshService) -> Store:
     - ``left`` and ``right`` are under ``top`` at the same sort index, and ``off``, a disabled
       category, is under it too.
     - ``shared`` is under both ``left`` and ``right``: the subtree of ``top`` reaches it twice.
-    - Eight items are placed in ``top``, at sort indexes that tie in pairs; one of them is
+    - Eight items are in ``top``, at sort indexes that tie in pairs; one of them is
       disabled. Three items share a name, and the names mix upper and lower case.
-    - ``twice`` is placed in ``left`` and in ``shared``, so the recursive listing meets it twice.
-    - ``multi`` is placed in five categories, two of them at the same sort index.
+    - ``twice`` is in ``left`` and in ``shared``, so the recursive listing meets it twice.
+    - ``multi`` is in five categories, two of them at the same sort index.
     - ``hot`` tags items inside and outside ``top``; ``cold`` tags no item.
     """
     top = svc.categories.create("Top")
@@ -90,21 +89,21 @@ def _store(svc: TaxomeshService) -> Store:
     items = [svc.items.create(name) for name in names]
     svc.items.update(items[5], enabled=False)
     for n, item in enumerate(items[:8]):
-        svc.items.place_in(item, top, sort_index=n // 2)
+        svc.items.add_to_category(item, top, sort_index=n // 2)
     twice = items[8]
-    svc.items.place_in(twice, left)
-    svc.items.place_in(twice, shared)
-    svc.items.place_in(items[9], shared)
-    svc.items.place_in(items[0], right)
+    svc.items.add_to_category(twice, left)
+    svc.items.add_to_category(twice, shared)
+    svc.items.add_to_category(items[9], shared)
+    svc.items.add_to_category(items[0], right)
 
     multi = svc.items.create("Multi")
     for category, sort_index in ((top, 9), (left, 0), (right, 0), (shared, 2), (off, 1)):
-        svc.items.place_in(multi, category, sort_index=sort_index)
+        svc.items.add_to_category(multi, category, sort_index=sort_index)
 
     hot = svc.tags.create("hot")
     cold = svc.tags.create("cold")
     for item in (items[0], items[2], items[3], twice, items[11], multi):
-        svc.items.tag(item, hot)
+        svc.items.add_tag(item, hot)
     return Store(
         top=top,
         left=left,
@@ -370,13 +369,13 @@ class TestUnpagedCalls:
         counting_service.reads.reset()
 
         assert listing(**filters, limit=2, offset=1) == first
-        if _has_extension(counting_service) and form.name in RECURSIVE_FORMS:
-            assert counting_service.reads.calls == ["map_items_by_id"]  # the rows, never from the cache
+        if _reads_pages(counting_service) and form.name in RECURSIVE_FORMS:
+            assert counting_service.reads.calls == ["get_many_items_by_id"]  # the rows, never from the cache
         else:
             assert counting_service.reads.total == 0
 
 
-# The listings whose order comes from storage, with the reads of one page through the extension:
+# The listings whose order comes from storage, with the reads of one page in storage:
 # the page, after the check of each filter that the cache does not hold.
 SQL_FORMS: dict[str, int] = {
     "items": 1,
@@ -394,14 +393,19 @@ SLICED_FORMS: tuple[str, ...] = ("items-tag", "items-tag-with-no-item")
 # The listings whose page is cut from identifiers that storage orders, with the reads of one page:
 # the check of each filter, the parent links, the tag links, the identifiers and the page's rows.
 RECURSIVE_FORMS: dict[str, list[str]] = {
-    "items-recursive": ["find_category", "list_category_parent_links", "list_placed_item_ids", "map_items_by_id"],
+    "items-recursive": [
+        "get_category_by_id",
+        "list_category_parent_links",
+        "list_item_ids_in_categories",
+        "get_many_items_by_id",
+    ],
     "items-recursive-tag": [
-        "find_category",
-        "find_tag",
+        "get_category_by_id",
+        "get_tag_by_id",
         "list_item_tag_links",
         "list_category_parent_links",
-        "list_placed_item_ids",
-        "map_items_by_id",
+        "list_item_ids_in_categories",
+        "get_many_items_by_id",
     ],
 }
 
@@ -410,11 +414,11 @@ PAGE_READS: tuple[str, ...] = ("list_items_page", "list_categories_page")
 FULL_LISTING_READS: tuple[str, ...] = (
     "list_items",
     "list_categories",
-    "list_item_parent_links",
+    "list_item_category_links",
     "list_category_parent_links",
     "list_item_tag_links",
-    "map_items_by_id",
-    "map_categories_by_id",
+    "get_many_items_by_id",
+    "get_many_categories_by_id",
 )
 
 
@@ -426,16 +430,15 @@ def _page_reads(counted: CountedService) -> int:
     return sum(counted.reads.count_of(name) for name in PAGE_READS)
 
 
-def _has_extension(counted: CountedService) -> bool:
-    """Whether the backend has the optional extensions of the port. The counter claims both or neither."""
-    assert isinstance(counted.reads, TaxomeshItemIdsRepositoryBase) is isinstance(
-        counted.reads, TaxomeshPagedRepositoryBase
-    )
-    return isinstance(counted.reads, TaxomeshPagedRepositoryBase)
+def _reads_pages(counted: CountedService) -> bool:
+    """Whether the backend reads a page in storage. A shipped backend has the three members or none."""
+    members = {hasattr(counted.reads, name) for name in PAGE_READS}
+    assert len(members) == 1
+    return members == {True}
 
 
 class TestReadPath:
-    """Which read each page makes: one page read through the extension, or the full listing."""
+    """Which read each page makes: one page read in storage, or the full listing."""
 
     @pytest.mark.parametrize(("name", "reads"), SQL_FORMS.items(), ids=list(SQL_FORMS))
     def test_a_page_of_a_listing_ordered_in_storage_reads_one_page(
@@ -448,7 +451,7 @@ class TestReadPath:
 
         _listing(svc, form)(**filters, limit=2, offset=1)
 
-        if _has_extension(counting_service):
+        if _reads_pages(counting_service):
             assert _page_reads(counting_service) == 1
             assert not [read for read in FULL_LISTING_READS if counting_service.reads.count_of(read)]
             assert counting_service.reads.total == reads, counting_service.reads.calls
@@ -467,12 +470,12 @@ class TestReadPath:
         page = _listing(svc, form)(**filters, limit=2, offset=1)
 
         assert len(page) == 2
-        if _has_extension(counting_service):
+        if _reads_pages(counting_service):
             assert counting_service.reads.calls == reads
-            assert counting_service.reads.rows_of("map_items_by_id") == 2
+            assert counting_service.reads.rows_of("get_many_items_by_id") == 2
         else:
-            assert counting_service.reads.count_of("list_placed_item_ids") == 0
-            assert counting_service.reads.rows_of("map_items_by_id") > 2
+            assert counting_service.reads.count_of("list_item_ids_in_categories") == 0
+            assert counting_service.reads.rows_of("get_many_items_by_id") > 2
 
     def test_a_recursive_page_past_the_end_reads_no_row(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -481,8 +484,8 @@ class TestReadPath:
 
         assert svc.items.list(category=store.top, recursive=True, offset=10**6) == ()
 
-        if _has_extension(counting_service):
-            assert counting_service.reads.count_of("map_items_by_id") == 0
+        if _reads_pages(counting_service):
+            assert counting_service.reads.count_of("get_many_items_by_id") == 0
 
     @pytest.mark.parametrize("name", [*SLICED_FORMS, *RECURSIVE_FORMS])
     def test_a_page_of_a_listing_ordered_by_the_service_reads_no_page(
@@ -518,9 +521,9 @@ class TestReadPath:
 
         listing(**filters, limit=2, offset=2)
 
-        if _has_extension(counting_service) and form.name in RECURSIVE_FORMS:
-            assert counting_service.reads.calls == ["map_items_by_id"]  # the identifiers are in the cache
-        elif _has_extension(counting_service) and form.name not in SLICED_FORMS:
+        if _reads_pages(counting_service) and form.name in RECURSIVE_FORMS:
+            assert counting_service.reads.calls == ["get_many_items_by_id"]  # the identifiers are in the cache
+        elif _reads_pages(counting_service) and form.name not in SLICED_FORMS:
             assert _page_reads(counting_service) == 1  # each page is a read of its own
         else:
             assert counting_service.reads.total == 0  # the full listing is in the cache
@@ -576,7 +579,7 @@ class TestPageLifetime:
             first = service.items.list(category=top, recursive=True, limit=1)[0]  # t = 0
             clock[0] = 4.0
             service.items.list(category=top, recursive=True, limit=1, offset=1)
-            writer.items.remove_from(first, top)
+            writer.items.remove_from_category(first, top)
             clock[0] = 6.0
 
             page = service.items.list(category=top, recursive=True, limit=1, offset=1)
@@ -588,7 +591,7 @@ class TestAnotherWriter:
 
     @pytest.mark.parametrize("change", ["delete", "disable"])
     def test_the_page_leaves_the_item_out(self, service: TaxomeshService, change: str) -> None:
-        if not isinstance(service.repository, TaxomeshItemIdsRepositoryBase):
+        if not hasattr(service.repository, "list_item_ids_in_categories"):
             pytest.skip("this backend serves the page from the cached listing")
         top = _store(service).top
         writer = TaxomeshService(service.repository)

@@ -1,6 +1,6 @@
 """Removing a link that is not stored is a no-op, on every removal verb, as ``set.discard`` is.
 
-``remove_parent``, ``remove_from``, ``untag`` and ``unrelate`` leave the store as it was when the
+``remove_parent``, ``remove_from_category``, ``remove_tag`` and ``remove_relation`` leave the store as it was when the
 link they name is absent, whether it never existed or was removed a moment before. Deleting a row
 that is not stored still raises: a row is addressed, a link is only described.
 """
@@ -43,9 +43,9 @@ def links(service: TaxomeshService, rows: Rows) -> tuple[object, ...]:
     repository = service.repository
     return (
         tuple(repository.list_category_parent_links()),
-        tuple(repository.list_item_parent_links()),
+        tuple(repository.list_item_category_links()),
         tuple(repository.list_item_tag_links()),
-        tuple(repository.list_item_relation_links_batch([rows.song.item_id, rows.tune.item_id], direction="both")),
+        tuple(repository.list_item_relation_links([rows.song.item_id, rows.tune.item_id], direction="both")),
     )
 
 
@@ -59,19 +59,19 @@ VERBS: list[tuple[str, Addition, Removal]] = [
         lambda s, r: s.categories.remove_parent(r.jazz, r.music),
     ),
     (
-        "remove_from",
-        lambda s, r: s.items.place_in(r.song, r.jazz),
-        lambda s, r: s.items.remove_from(r.song, r.jazz),
+        "remove_from_category",
+        lambda s, r: s.items.add_to_category(r.song, r.jazz),
+        lambda s, r: s.items.remove_from_category(r.song, r.jazz),
     ),
     (
-        "untag",
-        lambda s, r: s.items.tag(r.song, r.live),
-        lambda s, r: s.items.untag(r.song, r.live),
+        "remove_tag",
+        lambda s, r: s.items.add_tag(r.song, r.live),
+        lambda s, r: s.items.remove_tag(r.song, r.live),
     ),
     (
-        "unrelate",
-        lambda s, r: s.items.relate(r.song, r.tune, "covers"),
-        lambda s, r: s.items.unrelate(r.song, r.tune, "covers"),
+        "remove_relation",
+        lambda s, r: s.items.add_relation(r.song, r.tune, "covers"),
+        lambda s, r: s.items.remove_relation(r.song, r.tune, "covers"),
     ),
 ]
 VERB_IDS = [name for name, _, _ in VERBS]
@@ -100,13 +100,15 @@ class TestRemovingAnAbsentLink:
         assert links(service, rows) == before
 
 
-def test_unrelate_ignores_the_type_s_case_and_whitespace_when_nothing_is_there(service: TaxomeshService) -> None:
+def test_remove_relation_ignores_the_type_s_case_and_whitespace_when_nothing_is_there(
+    service: TaxomeshService,
+) -> None:
     rows = build(service)
-    service.items.relate(rows.song, rows.tune, "covers")
-    service.items.unrelate(rows.song, rows.tune, " Covers ")
+    service.items.add_relation(rows.song, rows.tune, "covers")
+    service.items.remove_relation(rows.song, rows.tune, " Covers ")
     before = links(service, rows)
 
-    service.items.unrelate(rows.song, rows.tune, "COVERS")
+    service.items.remove_relation(rows.song, rows.tune, "COVERS")
 
     assert links(service, rows) == before
 

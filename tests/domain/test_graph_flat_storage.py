@@ -71,7 +71,7 @@ class TestFlatStorage:
         service = TaxomeshService(repository=InMemoryRepository())
         stack_diamonds(service, k)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(graph) == STORED_PER_DIAMOND * k + 1
 
@@ -85,7 +85,7 @@ class TestFlatStorage:
         service = TaxomeshService(repository=InMemoryRepository())
         stack_diamonds(service, k)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(graph) == len(service.categories)
 
@@ -101,6 +101,6 @@ class TestFlatStorage:
         service = TaxomeshService(repository=InMemoryRepository())
         stack_diamonds(service, k)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert count_by_path(graph.roots) == 2 ** (k + 2) - 3

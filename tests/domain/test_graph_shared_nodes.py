@@ -63,7 +63,7 @@ class TestSharedNodeIdentity:
         service = TaxomeshService(repository=InMemoryRepository())
         alpha, beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         from_alpha = only_child(graph[alpha.category_id])
         from_beta = only_child(graph[beta.category_id])
@@ -75,7 +75,7 @@ class TestSharedNodeIdentity:
         service = TaxomeshService(repository=InMemoryRepository())
         _alpha, _beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert graph[shared.category_id] is graph[shared.category_id]
 
@@ -84,7 +84,7 @@ class TestSharedNodeIdentity:
         service = TaxomeshService(repository=InMemoryRepository())
         alpha, beta, _shared, leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         via_alpha = only_child(only_child(graph[alpha.category_id]))
         via_beta = only_child(only_child(graph[beta.category_id]))
@@ -96,13 +96,13 @@ class TestSharedNodeIdentity:
         service = TaxomeshService(repository=InMemoryRepository())
         alpha, beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         parent_ids = {parent.category.category_id for parent in graph[shared.category_id].parents}
         assert parent_ids == {alpha.category_id, beta.category_id}
 
     def test_a_top_level_node_has_no_parents(self) -> None:
-        """The implicit root is not a node, so a top-level category's parents are empty.
+        """The implicit root is not a node, so a root category's parents are empty.
 
         Its stored link to the root is real — ``create`` writes one for every category — but the
         root is invisible to every public read, the graph included.
@@ -110,7 +110,7 @@ class TestSharedNodeIdentity:
         service = TaxomeshService(repository=InMemoryRepository())
         alpha, _beta, _shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert graph[alpha.category_id].parents == ()
 
@@ -123,8 +123,8 @@ class TestNodeEqualityAndRepr:
         service = TaxomeshService(repository=InMemoryRepository())
         _alpha, _beta, shared, _leaf = build_shared_taxonomy(service)
 
-        first = service.graph()
-        second = TaxomeshService(repository=service.repository).graph()
+        first = service.load_graph()
+        second = TaxomeshService(repository=service.repository).load_graph()
 
         assert first[shared.category_id] is not second[shared.category_id]
         assert first[shared.category_id] != second[shared.category_id]
@@ -134,7 +134,7 @@ class TestNodeEqualityAndRepr:
         service = TaxomeshService(repository=InMemoryRepository())
         alpha, _beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert graph[shared.category_id] == graph[shared.category_id]
         assert graph[shared.category_id] != graph[alpha.category_id]
@@ -144,7 +144,7 @@ class TestNodeEqualityAndRepr:
         service = TaxomeshService(repository=InMemoryRepository())
         alpha, beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         nodes = {graph[alpha.category_id], graph[beta.category_id], graph[shared.category_id]}
         assert len(nodes) == 3
@@ -155,7 +155,7 @@ class TestNodeEqualityAndRepr:
         service = TaxomeshService(repository=InMemoryRepository())
         _alpha, _beta, shared, leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
         rendered = repr(graph[shared.category_id])
 
         assert str(shared.category_id) in rendered
@@ -167,7 +167,7 @@ class TestNodeEqualityAndRepr:
         service = TaxomeshService(repository=InMemoryRepository())
         _alpha, _beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert repr(graph[shared.category_id]) == (
             f"CategoryNode(category_id={shared.category_id!r}, name={shared.name!r})"
@@ -182,7 +182,7 @@ class TestGraphContainerLaw:
         service = TaxomeshService(repository=InMemoryRepository())
         _alpha, _beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert shared.category_id in graph
         assert graph.get(shared.category_id) is graph[shared.category_id]
@@ -197,7 +197,7 @@ class TestGraphContainerLaw:
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
         unknown = uuid4()
 
         assert unknown not in graph
@@ -210,7 +210,7 @@ class TestGraphContainerLaw:
         service = TaxomeshService(repository=InMemoryRepository())
         _alpha, _beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
         fallback = object()
 
         assert graph.get(uuid4(), fallback) is fallback
@@ -229,7 +229,7 @@ class TestGraphContainerLaw:
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
         added = service.categories.create("Later")
 
         assert added.category_id not in graph
@@ -244,22 +244,22 @@ class TestEnabledFilterMembership:
         _alpha, _beta, shared, _leaf = build_shared_taxonomy(service)
         service.categories.update(shared.category_id, enabled=False)
 
-        assert shared.category_id not in service.graph()
-        assert service.graph(enabled=None)[shared.category_id].category.name == "Shared"
+        assert shared.category_id not in service.load_graph()
+        assert service.load_graph(enabled=None)[shared.category_id].category.name == "Shared"
 
     def test_a_category_whose_only_parent_was_filtered_out_is_not_a_root(self) -> None:
-        """A category with a parent is not at the top level, whatever the filter keeps.
+        """A category with a parent is not a root category, whatever the filter keeps.
 
         Parent links are filtered on **both** endpoints, so disabling ``Shared`` drops its link
         to ``Leaf`` as well. ``Leaf`` still has that parent, so it holds no link to the root and is
-        not a root, as ``categories.roots()`` does not list it. The snapshot holds it, and
+        not a root, as ``categories.list_roots()`` does not list it. The snapshot holds it, and
         ``walk()`` yields it, so ``len()`` and the walk still agree.
         """
         service = TaxomeshService(repository=InMemoryRepository())
         _alpha, _beta, shared, leaf = build_shared_taxonomy(service)
         service.categories.update(shared.category_id, enabled=False)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert leaf.category_id in graph
         assert leaf.category_id not in {node.category.category_id for node in graph.roots}
@@ -279,7 +279,7 @@ class TestEnabledFilterMembership:
         service.categories.update(shared.category_id, enabled=False)
 
         for enabled in (True, False, None):
-            graph = service.graph(enabled=enabled)
+            graph = service.load_graph(enabled=enabled)
             for category in (alpha, beta, shared, leaf):
                 node = graph.get(category.category_id)
                 if node is None:

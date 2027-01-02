@@ -1,4 +1,4 @@
-"""Cross-backend parity tests for enabled filter on categories.roots / items.list.
+"""Cross-backend parity tests for enabled filter on categories.list_roots / items.list.
 
 These tests run against all backends via the shared 'service' fixture to verify
 consistent filtering semantics.
@@ -13,12 +13,12 @@ class TestParityCategoriesListEnabled:
     def test_enabled_true_returns_only_enabled_across_backends(self, service: TaxomeshService) -> None:
         service.categories.create(name="ParityEnabled")
         cat_off = service.categories.create(name="ParityDisabled")
-        cat_off_obj = service.repository.find_category(cat_off.category_id)
+        cat_off_obj = service.repository.get_category_by_id(cat_off.category_id)
         assert cat_off_obj is not None
         service.repository.save_category(cat_off_obj.model_copy(update={"enabled": False}))
         service._cache.clear()
 
-        result = service.categories.roots(enabled=True)
+        result = service.categories.list_roots(enabled=True)
         names = {c.name for c in result}
         assert "ParityEnabled" in names
         assert "ParityDisabled" not in names
@@ -26,12 +26,12 @@ class TestParityCategoriesListEnabled:
     def test_enabled_none_returns_both_across_backends(self, service: TaxomeshService) -> None:
         service.categories.create(name="ParityAll1")
         cat_off = service.categories.create(name="ParityAll2")
-        cat_off_obj = service.repository.find_category(cat_off.category_id)
+        cat_off_obj = service.repository.get_category_by_id(cat_off.category_id)
         assert cat_off_obj is not None
         service.repository.save_category(cat_off_obj.model_copy(update={"enabled": False}))
         service._cache.clear()
 
-        result = service.categories.roots(enabled=None)
+        result = service.categories.list_roots(enabled=None)
         names = {c.name for c in result}
         assert "ParityAll1" in names
         assert "ParityAll2" in names
@@ -74,13 +74,13 @@ class TestParityItemsListByCategoryEnabled:
         category = service.categories.create(name="PlacementEnabledParity")
         live = service.items.create(name="PlacementLive")
         dark = service.items.create(name="PlacementDark")
-        service.items.place_in(live.item_id, category.category_id, sort_index=0)
-        service.items.place_in(dark.item_id, category.category_id, sort_index=1)
+        service.items.add_to_category(live.item_id, category.category_id, sort_index=0)
+        service.items.add_to_category(dark.item_id, category.category_id, sort_index=1)
         service.items.update(dark.item_id, enabled=False)
         service._cache.clear()
         return "PlacementLive", "PlacementDark", category.category_id
 
-    def test_enabled_true_excludes_the_disabled_placement(self, service: TaxomeshService) -> None:
+    def test_enabled_true_excludes_the_disabled_item_category_link(self, service: TaxomeshService) -> None:
         live, dark, category_id = self._category_with_one_enabled_and_one_disabled(service)
 
         names = {item.name for item in service.items.list(category=category_id)}
@@ -88,7 +88,7 @@ class TestParityItemsListByCategoryEnabled:
         assert live in names
         assert dark not in names
 
-    def test_enabled_false_returns_only_the_disabled_placement(self, service: TaxomeshService) -> None:
+    def test_enabled_false_returns_only_the_disabled_item_category_link(self, service: TaxomeshService) -> None:
         live, dark, category_id = self._category_with_one_enabled_and_one_disabled(service)
 
         names = {item.name for item in service.items.list(category=category_id, enabled=False)}
@@ -102,7 +102,7 @@ class TestParityItemsListByCategoryEnabled:
 
         assert names == {live, dark}
 
-    def test_disabled_placement_is_filtered_not_treated_as_missing(self, service: TaxomeshService) -> None:
+    def test_disabled_item_category_link_is_filtered_not_treated_as_missing(self, service: TaxomeshService) -> None:
         """A disabled endpoint must never raise — that is what pushing the filter down would cause."""
         live, dark, category_id = self._category_with_one_enabled_and_one_disabled(service)
 
@@ -120,7 +120,7 @@ class TestParityCategoriesListByParentEnabled:
         dark = service.categories.create(name="ChildDark")
         service.categories.add_parent(live.category_id, parent.category_id, sort_index=0)
         service.categories.add_parent(dark.category_id, parent.category_id, sort_index=1)
-        dark_row = service.repository.find_category(dark.category_id)
+        dark_row = service.repository.get_category_by_id(dark.category_id)
         assert dark_row is not None
         service.repository.save_category(dark_row.model_copy(update={"enabled": False}))
         service._cache.clear()

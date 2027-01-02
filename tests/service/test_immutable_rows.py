@@ -23,7 +23,7 @@ from taxomesh.adapters.repositories.yaml_repository import YamlRepository
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.constants import MAX_EXTERNAL_ID_STR_LENGTH, MAX_ITEM_NAME_LENGTH
 from taxomesh.domain.models import Category, Item
-from taxomesh.exceptions import TaxomeshExternalIdConflictError, TaxomeshValidationError
+from taxomesh.exceptions import TaxomeshDuplicateExternalIdError, TaxomeshValidationError
 from tests.service.conftest import DJANGO_PARAM
 
 
@@ -37,7 +37,7 @@ class TestASave:
         assert row.version == 0
         assert (inserted.category_id, inserted.version) == (row.category_id, 0)
         assert (replaced.name, replaced.version) == ("Tango", 1)
-        stored = service.repository.find_category(row.category_id)
+        stored = service.repository.get_category_by_id(row.category_id)
         assert stored is not None
         assert stored.version == 1
 
@@ -48,7 +48,7 @@ class TestASave:
         assert row.version == 0
         assert (inserted.item_id, inserted.version) == (row.item_id, 0)
         assert (replaced.name, replaced.version) == ("Percanta", 1)
-        stored = service.repository.find_item(row.item_id)
+        stored = service.repository.get_item_by_id(row.item_id)
         assert stored is not None
         assert stored.version == 1
 
@@ -135,7 +135,7 @@ class TestARefusedUpdate:
         service.items.create("A", external_id="taken")
         b = service.items.create("B")
         message = "External id 'taken' is already used by another item"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.items.update(b.item_id, name="B2", external_id="taken")
         assert _item_fields(service, b.item_id) == ("B", None, "", True)
         service.items.create("C")
@@ -156,7 +156,7 @@ class TestARefusedUpdate:
         service.categories.create("X", external_id="taken")
         y = service.categories.create("Y")
         message = "External id 'taken' is already used by another category"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.categories.update(y.category_id, name="Y2", external_id="taken")
         assert _category_fields(service, y.category_id) == ("Y", None, "", True)
         service.categories.create("Z")
@@ -183,7 +183,7 @@ class TestARefusedUpdate:
         b = service.items.create("B", external_id="43")
         _hold_twice(kind, path, "items", b.item_id, "42")
         service = _open(kind, path)
-        with pytest.raises(TaxomeshExternalIdConflictError):
+        with pytest.raises(TaxomeshDuplicateExternalIdError):
             service.items.update(a.item_id, name="A2")
         assert _item_fields(service, a.item_id) == ("A", "42", "", True)
         service.items.create("C")
@@ -200,7 +200,7 @@ class TestARefusedUpdate:
         y = service.categories.create("Y", external_id="43")
         _hold_twice(kind, path, "categories", y.category_id, "42")
         service = _open(kind, path)
-        with pytest.raises(TaxomeshExternalIdConflictError):
+        with pytest.raises(TaxomeshDuplicateExternalIdError):
             service.categories.update(x.category_id, name="X2")
         assert _category_fields(service, x.category_id) == ("X", "42", "", True)
         service.categories.create("Z")
@@ -213,9 +213,9 @@ class TestARefusedUpdate:
         """An external id the check misses, as a write landing in between would, is refused by the save."""
         service.items.create("A", external_id="taken")
         b = service.items.create("B")
-        monkeypatch.setattr(service.repository, "find_item_by_external_id", lambda _external_id: None)
+        monkeypatch.setattr(service.repository, "get_item_by_external_id", lambda _external_id: None)
         message = "External id 'taken' is already used by another item"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.items.update(b.item_id, name="B2", external_id="taken")
         assert _item_fields(service, b.item_id) == ("B", None, "", True)
         service.items.create("C")
@@ -228,9 +228,9 @@ class TestARefusedUpdate:
         """An external id the check misses, as a write landing in between would, is refused by the save."""
         service.categories.create("X", external_id="taken")
         y = service.categories.create("Y")
-        monkeypatch.setattr(service.repository, "find_category_by_external_id", lambda _external_id: None)
+        monkeypatch.setattr(service.repository, "get_category_by_external_id", lambda _external_id: None)
         message = "External id 'taken' is already used by another category"
-        with pytest.raises(TaxomeshExternalIdConflictError, match=re.escape(message)):
+        with pytest.raises(TaxomeshDuplicateExternalIdError, match=re.escape(message)):
             service.categories.update(y.category_id, name="Y2", external_id="taken")
         assert _category_fields(service, y.category_id) == ("Y", None, "", True)
         service.categories.create("Z")
@@ -250,23 +250,23 @@ class TestAHeldLink:
         assert (link_a.sort_index, link_b.sort_index) == (0, 1)
         assert [c.name for c in service.categories.list(parent=parent.category_id)] == ["B", "A"]
 
-    def test_reorder_leaves_a_held_placement(self, service: TaxomeshService) -> None:
+    def test_reorder_leaves_a_held_item_category_link(self, service: TaxomeshService) -> None:
         category = service.categories.create("C")
         x = service.items.create("X")
         y = service.items.create("Y")
-        link_x = service.items.place_in(x.item_id, category.category_id, sort_index=0)
-        link_y = service.items.place_in(y.item_id, category.category_id, sort_index=1)
+        link_x = service.items.add_to_category(x.item_id, category.category_id, sort_index=0)
+        link_y = service.items.add_to_category(y.item_id, category.category_id, sort_index=1)
         service.items.reorder(category.category_id, [y.item_id, x.item_id])
         assert (link_x.sort_index, link_y.sort_index) == (0, 1)
         assert [i.name for i in service.items.list(category=category.category_id)] == ["Y", "X"]
 
-    def test_move_leaves_a_held_placement_of_a_sibling(self, service: TaxomeshService) -> None:
+    def test_move_leaves_a_held_item_category_link_of_a_sibling(self, service: TaxomeshService) -> None:
         source = service.categories.create("Source")
         target = service.categories.create("Target")
         x = service.items.create("X")
         y = service.items.create("Y")
-        service.items.place_in(x.item_id, source.category_id)
-        link_y = service.items.place_in(y.item_id, target.category_id, sort_index=5)
+        service.items.add_to_category(x.item_id, source.category_id)
+        link_y = service.items.add_to_category(y.item_id, target.category_id, sort_index=5)
         service.items.move(
             x.item_id, from_category=source.category_id, to_category=target.category_id, before=y.item_id
         )
@@ -280,39 +280,43 @@ class TestAGraph:
     def test_a_graph_built_before_an_update_is_unchanged_after_it(self, service: TaxomeshService) -> None:
         category = service.categories.create("Tango")
         item = service.items.create("Percanta")
-        service.items.place_in(item.item_id, category.category_id)
-        graph = service.graph()
+        service.items.add_to_category(item.item_id, category.category_id)
+        graph = service.load_graph()
         node = graph[category.category_id]
         service.categories.update(category.category_id, name="Milonga")
         service.items.update(item.item_id, name="Mina")
         assert node.category.name == "Tango"
         assert [i.name for i in node.items] == ["Percanta"]
-        assert service.graph()[category.category_id].category.name == "Milonga"
+        assert service.load_graph()[category.category_id].category.name == "Milonga"
 
 
 MAPPING_MEMBERS = [
     "categories.get_many",
     "categories.get_many_by_external_id",
+    "categories.get_many_by_slug",
     "items.get_many",
     "items.get_many_by_external_id",
-    "items.get_many_related",
+    "items.get_many_by_slug",
+    "items.get_many_related_items",
     "tags.get_many",
 ]
 
 
 def _mapping_calls(service: TaxomeshService) -> dict[str, Callable[[], object]]:
     """Store one row for each mapping member to find, and return a call to each member."""
-    category = service.categories.create("Tango", external_id="c-1")
-    item = service.items.create("Percanta", external_id="i-1")
+    category = service.categories.create("Tango", slug="tango", external_id="c-1")
+    item = service.items.create("Percanta", slug="percanta", external_id="i-1")
     other = service.items.create("Mina")
-    service.items.relate(item.item_id, other.item_id, "covers")
+    service.items.add_relation(item.item_id, other.item_id, "covers")
     tag = service.tags.create("lunfardo")
     return {
         "categories.get_many": lambda: service.categories.get_many([category.category_id]),
         "categories.get_many_by_external_id": lambda: service.categories.get_many_by_external_id(["c-1"]),
+        "categories.get_many_by_slug": lambda: service.categories.get_many_by_slug(["tango"]),
         "items.get_many": lambda: service.items.get_many([item.item_id]),
         "items.get_many_by_external_id": lambda: service.items.get_many_by_external_id(["i-1"]),
-        "items.get_many_related": lambda: service.items.get_many_related([item.item_id]),
+        "items.get_many_by_slug": lambda: service.items.get_many_by_slug(["percanta"]),
+        "items.get_many_related_items": lambda: service.items.get_many_related_items([item.item_id]),
         "tags.get_many": lambda: service.tags.get_many([tag.tag_id]),
     }
 
@@ -334,8 +338,8 @@ class TestAReturnedMapping:
     ) -> None:
         item = service.items.create("Percanta")
         other = service.items.create("Mina")
-        service.items.relate(item.item_id, other.item_id, "covers")
+        service.items.add_relation(item.item_id, other.item_id, "covers")
         for _ in range(2):
-            by_type = service.items.get_many_related([item.item_id])[item.item_id].by_type
+            by_type = service.items.get_many_related_items([item.item_id])[item.item_id].by_type
             assert [[related.item_id for related in group] for group in by_type.values()] == [[other.item_id]]
             assert not hasattr(by_type, "clear")

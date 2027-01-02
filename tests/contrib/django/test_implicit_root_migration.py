@@ -3,7 +3,7 @@
 With the root stored by ``migrate``, two services that start at the same moment find it, and neither
 stores another. A database that two such services left with two roots, before this migration, holds
 one afterwards: the root that every service and ``0011`` pick, the one with the lowest key, takes the
-child links of the other, and the other is deleted. Then the store is brought to the top-level
+child links of the other, and the other is deleted. Then the store is brought to the root
 invariant, as ``0011`` brings it. The forward function runs here with the live app registry, over rows
 planted through the repository port, which is the only way to store those shapes.
 """
@@ -20,7 +20,6 @@ import pytest
 
 django = pytest.importorskip("django", reason="Django is not installed")
 
-from django.apps import apps  # noqa: E402
 from django.db import connection, migrations  # noqa: E402
 from django.db.models.query import QuerySet  # noqa: E402
 
@@ -29,11 +28,12 @@ from taxomesh.application.service import TaxomeshService  # noqa: E402
 from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
     CategoryParentLinkModel,
-    ItemParentLinkModel,
+    ItemCategoryLinkModel,
     _implicit_root,
 )
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
-from taxomesh.domain.models import Category, CategoryParentLink, ItemParentLink  # noqa: E402
+from taxomesh.domain.models import Category, CategoryParentLink, ItemCategoryLink  # noqa: E402
+from tests.contrib.django._apps_before_0014 import apps_before_0014  # noqa: E402
 
 pytestmark = pytest.mark.django_db
 
@@ -55,7 +55,7 @@ def _forward() -> None:
     test's transaction.
     """
     operation = _migration().Migration.operations[0]
-    operation.code(apps, connection.schema_editor())
+    operation.code(apps_before_0014, connection.schema_editor())
 
 
 def _roots() -> list[UUID]:
@@ -71,10 +71,10 @@ def _parents(category: Category) -> dict[UUID, int]:
 
 
 def _rows() -> tuple[set[tuple[UUID, UUID, int]], set[tuple[UUID, UUID, int]], set[tuple[UUID, str]]]:
-    """Every parent link, every placement and every category, as stored."""
+    """Every parent link, every category link and every category, as stored."""
     return (
         set(CategoryParentLinkModel.objects.values_list("category_id", "parent_category_id", "sort_index")),
-        set(ItemParentLinkModel.objects.values_list("item_id", "category_id", "sort_index")),
+        set(ItemCategoryLinkModel.objects.values_list("item_id", "category_id", "sort_index")),
         set(CategoryModel.objects.values_list("category_id", "name")),
     )
 
@@ -118,7 +118,7 @@ class TestTheMigrationStoresOneRoot:
         jazz = service.categories.create("Jazz")
         service.categories.add_parent(jazz, music, sort_index=2)
         song = service.items.create("Song")
-        service.items.place_in(song, music, sort_index=5)
+        service.items.add_to_category(song, music, sort_index=5)
         before = _rows()
 
         _forward()
@@ -134,7 +134,7 @@ class TestTheMigrationStoresOneRoot:
         stray = repository.save_category(Category(name="Made by the second"))
         both = repository.save_category(Category(name="Both"))
         song = service.items.create("Song")
-        # The shape that two services and then 0011 left: the second root at the top level under the
+        # The shape that two services and then 0011 left: the second root under the
         # first, its own categories under it, one of them under another category too, and an item in it.
         for child, parent, position in [(second, first, 0), (stray, second, 4), (both, second, 1), (both, jazz, 2)]:
             repository.save_category_parent_link(
@@ -142,7 +142,7 @@ class TestTheMigrationStoresOneRoot:
                     category_id=child.category_id, parent_category_id=parent.category_id, sort_index=position
                 )
             )
-        repository.save_item_parent_link(ItemParentLink(item_id=song.item_id, category_id=SECOND_ROOT))
+        repository.save_item_category_link(ItemCategoryLink(item_id=song.item_id, category_id=SECOND_ROOT))
 
         _forward()
 
@@ -150,9 +150,9 @@ class TestTheMigrationStoresOneRoot:
         assert _parents(stray) == {FIRST_ROOT: 4}
         assert _parents(both) == {jazz.category_id: 2}
         assert _parents(jazz) == {FIRST_ROOT: 0}
-        assert not ItemParentLinkModel.objects.filter(item_id=song.item_id).exists()
+        assert not ItemCategoryLinkModel.objects.filter(item_id=song.item_id).exists()
         later = TaxomeshService(DjangoRepository(), cache_ttl=0)
-        assert sorted(category.name for category in later.categories.roots()) == ["Jazz", "Made by the second"]
+        assert sorted(category.name for category in later.categories.list_roots()) == ["Jazz", "Made by the second"]
         assert ROOT_CATEGORY_NAME not in {category.name for category in later.categories.list(enabled=None)}
 
     def test_a_category_that_a_collation_without_case_matches_is_not_a_root(self) -> None:

@@ -1,10 +1,10 @@
 """Race the schedules of ``tests/service/_concurrent_writes.py`` on Django, and print the outcomes as JSON.
 
-``python -m tests.contrib.django._concurrent_writes <directory>`` builds one SQLite database, a file
-in ``<directory>``, and migrates it. For each schedule it empties the database and stores a scene,
+``python -m tests.contrib.django._concurrent_writes <directory>`` builds a database of its own and
+migrates it. For each schedule it empties the database and stores a scene,
 then races the two writes from two services, each over its own ``DjangoRepository``, as two workers
 do. Each thread opens a connection of its own and closes it at its end. It runs in a process of its
-own: the suite's test database is SQLite in memory, which refuses a second writer at once instead of
+own: the suite's test database can be SQLite in memory, which refuses a second writer at once instead of
 making it wait.
 """
 
@@ -19,13 +19,14 @@ from django.db import connections
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
 from taxomesh.application.service import TaxomeshService
+from tests.contrib.django._database import own_databases
 from tests.service._concurrent_writes import SCHEDULES, Outcome, build_scene, run
 
 
 def _configure(directory: Path) -> None:
     settings.configure(
         INSTALLED_APPS=["django.contrib.contenttypes", "taxomesh.contrib.django"],
-        DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": str(directory / "taxomesh.sqlite3")}},
+        DATABASES=own_databases(directory, "default"),
         DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
         USE_TZ=True,
     )

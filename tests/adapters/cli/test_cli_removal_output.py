@@ -43,29 +43,29 @@ def _cases(service: TaxomeshService) -> dict[str, tuple[list[str], str, Callable
     assert len(set(ids)) == len(ids)
     return {
         "remove-parent": (
-            ["category", "remove-parent", str(c), "--parent-id", str(p)],
+            ["category", "remove-parent", str(c), "--parent-category-id", str(p)],
             f"Category {c} has no parent {p}",
             lambda: service.categories.add_parent(child, parent),
         ),
-        "remove-from": (
-            ["item", "remove-from", str(i), "--category-id", str(p)],
+        "remove-from-category": (
+            ["item", "remove-from-category", str(i), "--category-id", str(p)],
             f"Item {i} is not in category {p}",
-            lambda: service.items.place_in(item, parent),
+            lambda: service.items.add_to_category(item, parent),
         ),
-        "untag": (
-            ["item", "untag", str(i), "--tag-id", str(t)],
+        "remove-tag": (
+            ["item", "remove-tag", str(i), "--tag-id", str(t)],
             f"Item {i} has no tag {t}",
-            lambda: service.items.tag(item, tag),
+            lambda: service.items.add_tag(item, tag),
         ),
-        "unrelate": (
-            ["item", "unrelate", str(i), str(o), "covers"],
+        "remove-relation": (
+            ["item", "remove-relation", str(i), str(o), "covers"],
             f"No relation {i} --[covers]--> {o}",
-            lambda: service.items.relate(item, other, "covers"),
+            lambda: service.items.add_relation(item, other, "covers"),
         ),
     }
 
 
-@pytest.mark.parametrize("command", ["remove-parent", "remove-from", "untag", "unrelate"])
+@pytest.mark.parametrize("command", ["remove-parent", "remove-from-category", "remove-tag", "remove-relation"])
 class TestARemovalCommandPrintsTheStateItLeaves:
     def test_when_the_link_was_stored(self, command: str) -> None:
         repo = InMemoryRepository()

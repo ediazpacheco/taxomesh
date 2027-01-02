@@ -1,10 +1,11 @@
 """A failed write to a file store raises ``TaxomeshRepositoryError`` and leaves no trace.
 
 A file store changes memory, then writes the whole store to a temporary file and renames it into
-place. When any step of that write fails, the file still holds the last good state, so the store
-puts back the copy of memory it took before the write: memory and file agree again, even when the
-clean-up fails too, and the next write cannot carry the failed change to disk. The error is
-``TaxomeshRepositoryError``, whichever public write met it.
+place, once for each member of a collection. When any step of that write fails, the file still
+holds the last good state, so the store puts back the copy of memory it took before the member
+started: memory and file agree again, even when the clean-up fails too, and the next write cannot
+carry the failed change to disk. The error is ``TaxomeshRepositoryError``, whichever public write
+met it.
 """
 
 import errno
@@ -66,11 +67,11 @@ def _world(kind: FileKind, tmp_path: Path, *, cache_ttl: float = 0) -> World:
     svc.categories.add_parent(a, p, sort_index=0)
     svc.categories.add_parent(b, p, sort_index=1)
     first, second = svc.items.create("first"), svc.items.create("second")
-    svc.items.place_in(first, a, sort_index=0)
-    svc.items.place_in(second, a, sort_index=1)
+    svc.items.add_to_category(first, a, sort_index=0)
+    svc.items.add_to_category(second, a, sort_index=1)
     featured, spare = svc.tags.create("featured"), svc.tags.create("spare")
-    svc.items.tag(first, featured)
-    svc.items.relate(first, second, "see-also")
+    svc.items.add_tag(first, featured)
+    svc.items.add_relation(first, second, "see-also")
     return World(path, repo, svc, p, q, a, b, first, second, featured, spare)
 
 
@@ -86,30 +87,25 @@ WRITES: Final[dict[str, Callable[[World], object]]] = {
     "items.create": lambda w: w.svc.items.create("new"),
     "items.update": lambda w: w.svc.items.update(w.first, name="renamed"),
     "items.delete": lambda w: w.svc.items.delete(w.second),
-    "items.place_in": lambda w: w.svc.items.place_in(w.first, w.b),
-    "items.remove_from": lambda w: w.svc.items.remove_from(w.first, w.a),
+    "items.add_to_category": lambda w: w.svc.items.add_to_category(w.first, w.b),
+    "items.remove_from_category": lambda w: w.svc.items.remove_from_category(w.first, w.a),
     "items.move": lambda w: w.svc.items.move(w.first, from_category=w.a, to_category=w.b),
     "items.reorder": lambda w: w.svc.items.reorder(w.a, [w.second, w.first]),
-    "items.tag": lambda w: w.svc.items.tag(w.second, w.featured),
-    "items.untag": lambda w: w.svc.items.untag(w.first, w.featured),
-    "items.relate": lambda w: w.svc.items.relate(w.second, w.first, "see-also"),
-    "items.unrelate": lambda w: w.svc.items.unrelate(w.first, w.second, "see-also"),
+    "items.add_tag": lambda w: w.svc.items.add_tag(w.second, w.featured),
+    "items.remove_tag": lambda w: w.svc.items.remove_tag(w.first, w.featured),
+    "items.add_relation": lambda w: w.svc.items.add_relation(w.second, w.first, "see-also"),
+    "items.remove_relation": lambda w: w.svc.items.remove_relation(w.first, w.second, "see-also"),
     "tags.create": lambda w: w.svc.tags.create("new"),
     "tags.update": lambda w: w.svc.tags.update(w.featured, name="renamed"),
     "tags.delete": lambda w: w.svc.tags.delete(w.spare),
 }
 
-# The writes that make more than one file write: a failure after the first leaves that one on disk.
-MULTI_WRITES: Final[tuple[str, ...]] = (
-    "categories.add_parent",
-    "categories.remove_parent",
-    "categories.move",
-    "items.move",
-)
-
-# The writes that run inside ``atomic()``: a failure after their first file write leaves that one on disk.
-ATOMIC_WRITES: Final[dict[str, Callable[[World], object]]] = {
-    **{write: WRITES[write] for write in MULTI_WRITES},
+# The writes that call more than one write of the port, which reach the file together.
+SEVERAL_WRITES: Final[dict[str, Callable[[World], object]]] = {
+    "categories.add_parent": WRITES["categories.add_parent"],
+    "categories.remove_parent": WRITES["categories.remove_parent"],
+    "categories.move": WRITES["categories.move"],
+    "items.move": WRITES["items.move"],
     "categories.create": WRITES["categories.create"],
     "categories.delete, with children": lambda w: w.svc.categories.delete(w.p),
 }
@@ -124,9 +120,9 @@ def _names(read: Callable[[], Sequence[Category] | Sequence[Item]]) -> list[str]
 
 
 def _seen(svc: TaxomeshService, world: World) -> dict[str, list[str] | str]:
-    """What a caller of ``svc`` sees of the world: the top level, each category's rows, and a search."""
+    """What a caller of ``svc`` sees of the world: the root categories, each category's rows, and a search."""
     reads: dict[str, Callable[[], Sequence[Category] | Sequence[Item]]] = {
-        "the top level": svc.categories.roots,
+        "the root categories": svc.categories.list_roots,
         "under P": lambda: svc.categories.list(parent=world.p),
         "under Q": lambda: svc.categories.list(parent=world.q),
         "in A": lambda: svc.items.list(category=world.a),
@@ -140,14 +136,14 @@ def _seen(svc: TaxomeshService, world: World) -> dict[str, list[str] | str]:
 def _snapshot(repo: FileRepository) -> Snapshot:
     """Everything the port reads back, in a fixed order."""
     items = repo.list_items(enabled=None)
-    relations = repo.list_item_relation_links_batch([i.item_id for i in items], direction="both")
+    relations = repo.list_item_relation_links([i.item_id for i in items], direction="both")
     return {
         "categories": [c.model_dump(mode="json") for c in repo.list_categories(enabled=None)],
         "items": [i.model_dump(mode="json") for i in items],
         "tags": [t.model_dump(mode="json") for t in sorted(repo.list_tags(), key=lambda t: str(t.tag_id))],
         "tag_links": [lnk.model_dump(mode="json") for lnk in repo.list_item_tag_links()],
         "parent_links": [lnk.model_dump(mode="json") for lnk in repo.list_category_parent_links()],
-        "placements": [lnk.model_dump(mode="json") for lnk in repo.list_item_parent_links()],
+        "category links": [lnk.model_dump(mode="json") for lnk in repo.list_item_category_links()],
         "relations": [lnk.model_dump(mode="json") for lnk in relations],
     }
 
@@ -178,19 +174,9 @@ def _unreachable(directory: Path) -> Iterator[None]:
         directory.chmod(mode)
 
 
-def _failing_replace(failing_call: int) -> Callable[[str | os.PathLike[str], str | os.PathLike[str]], None]:
-    """An ``os.replace`` that fails on its ``failing_call``-th call and renames on the others."""
-    real_replace = os.replace
-    calls = 0
-
-    def replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
-        nonlocal calls
-        calls += 1
-        if calls == failing_call:
-            raise OSError(errno.ENOSPC, "No space left on device")
-        real_replace(src, dst)
-
-    return replace
+def _failing_replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+    """An ``os.replace`` that fails as a full disk does."""
+    raise OSError(errno.ENOSPC, "No space left on device")
 
 
 def _replace_failing_after(
@@ -271,24 +257,21 @@ class TestAWriteThatCannotReachTheDisk:
 
 
 class TestAFailedRename:
-    """A rename that fails partway through an operation leaves memory equal to the file."""
+    """A rename that fails leaves memory and the file as they were before the operation."""
 
-    @pytest.mark.parametrize("failing_call", [1, 2])
-    @pytest.mark.parametrize("write", MULTI_WRITES)
-    def test_memory_equals_the_file(
-        self, kind: FileKind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write: str, failing_call: int
+    @pytest.mark.parametrize("write", sorted(SEVERAL_WRITES))
+    def test_memory_and_the_file_are_as_before(
+        self, kind: FileKind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write: str
     ) -> None:
         world = _world(kind, tmp_path)
         before = _snapshot(world.repo)
 
         with monkeypatch.context() as patch:
-            patch.setattr(REPLACE, _failing_replace(failing_call))
+            patch.setattr(REPLACE, _failing_replace)
             with pytest.raises(TaxomeshRepositoryError, match="No space left on device"):
-                WRITES[write](world)
+                SEVERAL_WRITES[write](world)
 
-        assert _snapshot(world.repo) == _snapshot(_open(kind, world.path))
-        if failing_call == 1:
-            assert _snapshot(world.repo) == before
+        assert _snapshot(world.repo) == _snapshot(_open(kind, world.path)) == before
 
     def test_a_category_moved_off_the_top_level_stays_listed(
         self, kind: FileKind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -296,11 +279,11 @@ class TestAFailedRename:
         world = _world(kind, tmp_path)
 
         with monkeypatch.context() as patch:
-            patch.setattr(REPLACE, _failing_replace(1))
+            patch.setattr(REPLACE, _failing_replace)
             with pytest.raises(TaxomeshRepositoryError):
                 world.svc.categories.move(world.q, from_parent=None, to_parent=world.p)
 
-        assert world.q.category_id in {c.category_id for c in world.svc.categories.roots()}
+        assert world.q.category_id in {c.category_id for c in world.svc.categories.list_roots()}
         assert world.q.category_id not in {c.category_id for c in world.svc.categories.list(parent=world.p)}
 
     def test_a_file_spoiled_by_the_failed_rename_is_not_written_over(
@@ -369,9 +352,9 @@ class TestAFailedCleanUp:
 
 
 class TestAFailedOperationAndTheCache:
-    """An operation whose later file write fails leaves its service reading what storage kept."""
+    """An operation whose file write fails leaves its service reading what storage kept."""
 
-    @pytest.mark.parametrize("write", sorted(ATOMIC_WRITES))
+    @pytest.mark.parametrize("write", sorted(SEVERAL_WRITES))
     def test_the_service_reads_what_storage_kept(
         self, kind: FileKind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write: str
     ) -> None:
@@ -379,8 +362,8 @@ class TestAFailedOperationAndTheCache:
         _seen(world.svc, world)
 
         with monkeypatch.context() as patch:
-            patch.setattr(REPLACE, _failing_replace(2))
+            patch.setattr(REPLACE, _failing_replace)
             with pytest.raises(TaxomeshRepositoryError):
-                ATOMIC_WRITES[write](world)
+                SEVERAL_WRITES[write](world)
 
         assert _seen(world.svc, world) == _seen(TaxomeshService(_open(kind, world.path), cache_ttl=0), world)

@@ -7,7 +7,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemTagLink,
     ModelBase,
     Tag,
@@ -230,19 +230,19 @@ class TestCategoryParentLink:
         assert link.sort_index == 5
 
 
-class TestItemParentLink:
+class TestItemCategoryLink:
     def test_construction(self) -> None:
-        link = ItemParentLink(item_id=uuid4(), category_id=uuid4())
+        link = ItemCategoryLink(item_id=uuid4(), category_id=uuid4())
         assert isinstance(link.item_id, UUID)
         assert isinstance(link.category_id, UUID)
 
     def test_item_id_is_uuid(self) -> None:
         uid = uuid4()
-        link = ItemParentLink(item_id=uid, category_id=uuid4())
+        link = ItemCategoryLink(item_id=uid, category_id=uuid4())
         assert link.item_id == uid
 
     def test_sort_index_defaults_zero(self) -> None:
-        link = ItemParentLink(item_id=uuid4(), category_id=uuid4())
+        link = ItemCategoryLink(item_id=uuid4(), category_id=uuid4())
         assert link.sort_index == 0
 
 

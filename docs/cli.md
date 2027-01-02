@@ -15,17 +15,18 @@ To try the commands on sample data, copy [`examples/taxomesh_example.yaml`](../e
 a small taxonomy, and name the copy as the `path` of a `taxomesh.toml`.
 
 The command builds its service as `TaxomeshService()` does, from the `taxomesh.toml` in the
-working directory or the one that `--config` names ([Configuration](configuration.md)). With
+working directory or the one that `--config` names ([Configuration](configuration.md)). A file that
+`--config` names must exist: if it does not, the command says so and exits with status 1. With
 `type = "django"`, the command sets Django up itself, from the settings module that
 `DJANGO_SETTINGS_MODULE` names. Without that variable, or with a module that is not found, it says
 what to fix and exits with status 1. A console script does not put the working directory on the
 import path, so a settings module in it needs `PYTHONPATH=.`.
 
 Each command of the `category`, `item` and `tag` groups is the name of the member that it calls,
-with `_` written `-`: `taxomesh item place-in` calls `svc.items.place_in`. Each option is an
+with `_` written `-`: `taxomesh item add-to-category` calls `svc.items.add_to_category`. Each option is an
 argument of that member. Three options have their own names: `--state` and `--enable`/`--disable`
 are `enabled`, and `--relation-type`, repeated, is `relation_types`. An option that names an entity
-ends in `-id`, as HTTP names it: `--parent-id`, `--category-id`, `--item-id`, `--tag-id`. `graph`
+ends in `-id`, as HTTP names it: `--parent-category-id`, `--category-id`, `--item-id`, `--tag-id`. `graph`
 and `version` stand alone, and every command takes `--help`.
 
 `item list` and `category list` take `--limit` and `--offset`, the member's `limit` and `offset`,
@@ -47,15 +48,15 @@ $ taxomesh item create --name "Kind of Blue" --external-id kind-of-blue
 Kind of Blue (id: <item-id>, external_id: kind-of-blue)
 $ taxomesh item create --name Milestones
 Milestones (id: <other-item-id>)
-$ taxomesh item place-in <item-id> --category-id <music-id>
-Placed item <item-id> in category <music-id> at sort index 0
+$ taxomesh item add-to-category <item-id> --category-id <music-id>
+Added item <item-id> to category <music-id> at sort index 0
 $ taxomesh tag create --name live
 live (id: <tag-id>)
-$ taxomesh item tag <item-id> --tag-id <tag-id>
+$ taxomesh item add-tag <item-id> --tag-id <tag-id>
 Added tag <tag-id> to item <item-id>
-$ taxomesh item relate <item-id> <other-item-id> same-artist
-Stored relation: <item-id> --[same-artist]--> <other-item-id>
-$ taxomesh category roots
+$ taxomesh item add-relation <item-id> <other-item-id> same-artist
+Added relation: <item-id> --[same-artist]--> <other-item-id>
+$ taxomesh category list-roots
 --- Categories ---
 Music (id: <music-id>)
 --- Total: 1 ---
@@ -77,26 +78,26 @@ A script generates these tables from the application, and a test fails when they
 | Command | Description |
 |---|---|
 | `taxomesh version` | Print the taxomesh package version and exit. |
-| `taxomesh graph [--show-relations/--no-show-relations] [--max-depth INTEGER] [--state enabled\|disabled\|all]` | Draw the category graph as a tree, from the top-level categories down. |
-| `taxomesh category list [--parent-id UUID] [--item-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List categories: every one, the children of a parent, or the categories an item is placed in. |
-| `taxomesh category roots [--state enabled\|disabled\|all]` | List the top level: the categories that have no parent. |
-| `taxomesh category create --name TEXT [--description TEXT] [--slug TEXT] [--external-id TEXT]` | Create a category at the top level. |
-| `taxomesh category add-parent CATEGORY_ID --parent-id UUID [--sort-index INTEGER]` | Add a parent to a category. A category with a parent is not at the top level. |
-| `taxomesh category remove-parent CATEGORY_ID --parent-id UUID` | Remove one parent from a category. Its other parents stay (idempotent). |
+| `taxomesh graph [--show-relations/--no-show-relations] [--max-depth INTEGER] [--state enabled\|disabled\|all]` | Draw the category graph as a tree, from the root categories down. |
+| `taxomesh category list [--parent-category-id UUID] [--item-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List categories: every one, the children of a parent, or the categories an item is in. |
+| `taxomesh category list-roots [--state enabled\|disabled\|all]` | List the root categories: the categories that have no parent. |
+| `taxomesh category create --name TEXT [--description TEXT] [--slug TEXT] [--external-id TEXT]` | Create a root category. |
+| `taxomesh category add-parent CATEGORY_ID --parent-category-id UUID [--sort-index INTEGER]` | Add a parent to a category. A category with a parent is not a root category. |
+| `taxomesh category remove-parent CATEGORY_ID --parent-category-id UUID` | Remove one parent from a category. Its other parents stay (idempotent). |
 | `taxomesh category update CATEGORY_ID [--name TEXT] [--description TEXT] [--slug TEXT] [--enable/--disable]` | Update a category's name, description, slug or enabled state. An omitted option keeps the stored value. |
 | `taxomesh category delete CATEGORY_ID` | Delete a category, and every link that names it. |
 | `taxomesh item list [--category-id UUID] [--recursive] [--tag-id UUID] [--state enabled\|disabled\|all] [--limit INTEGER] [--offset INTEGER]` | List items: every one, the items in a category, the items with a tag, or both. |
 | `taxomesh item create --name TEXT [--slug TEXT] [--external-id TEXT]` | Create an item. |
 | `taxomesh item update ITEM_ID [--name TEXT] [--slug TEXT] [--enable/--disable]` | Update an item's name, slug or enabled state. An omitted option keeps the stored value. |
 | `taxomesh item delete ITEM_ID` | Delete an item, and every link that names it. |
-| `taxomesh item place-in ITEM_ID --category-id UUID [--sort-index INTEGER]` | Place an item in a category (idempotent). |
-| `taxomesh item remove-from ITEM_ID --category-id UUID` | Remove an item from one category. Its other placements stay (idempotent). |
-| `taxomesh item tag ITEM_ID --tag-id UUID` | Tag an item (idempotent). |
-| `taxomesh item untag ITEM_ID --tag-id UUID` | Remove a tag from an item (idempotent). |
-| `taxomesh item relate SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE [--sort-index INTEGER] [--metadata TEXT ...]` | Create or update a directed relation between two items. |
-| `taxomesh item unrelate SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE` | Remove a directed relation between two items (idempotent). |
-| `taxomesh item list-relations ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both]` | List an item's relations. |
-| `taxomesh item list-related ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both] [--state enabled\|disabled\|all]` | List the items related to an item. |
+| `taxomesh item add-to-category ITEM_ID --category-id UUID [--sort-index INTEGER]` | Add an item to a category (idempotent). |
+| `taxomesh item remove-from-category ITEM_ID --category-id UUID` | Remove an item from one category. Its other category links stay (idempotent). |
+| `taxomesh item add-tag ITEM_ID --tag-id UUID` | Add a tag to an item (idempotent). |
+| `taxomesh item remove-tag ITEM_ID --tag-id UUID` | Remove a tag from an item (idempotent). |
+| `taxomesh item add-relation SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE [--sort-index INTEGER] [--metadata TEXT ...]` | Create or update a directed relation between two items. |
+| `taxomesh item remove-relation SOURCE_ITEM_ID TARGET_ITEM_ID RELATION_TYPE` | Remove a directed relation between two items (idempotent). |
+| `taxomesh item list-relation-links ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both]` | List an item's relations. |
+| `taxomesh item list-related-items ITEM_ID [--relation-type TEXT ...] [--direction outgoing\|incoming\|both] [--state enabled\|disabled\|all]` | List the items related to an item. |
 | `taxomesh tag list [--item-id UUID]` | List tags: every one, or the tags on an item. |
 | `taxomesh tag create --name TEXT` | Create a tag. |
 | `taxomesh tag update TAG_ID [--name TEXT]` | Rename a tag. |
@@ -113,7 +114,7 @@ Taxonomy
 ```
 
 `graph` draws three levels in full by default, and the categories one level below them without
-their items or children. `--max-depth 0` removes the limit. The tree goes down from the top-level
+their items or children. `--max-depth 0` removes the limit. The tree goes down from the root
 categories, one branch for each path, and the drawing ends on any stored shape, at every depth:
 
 - A category that several parents share is drawn under each of them, so nested shared branches add
@@ -121,22 +122,22 @@ categories, one branch for each path, and the drawing ends on any stored shape, 
   asks for a smaller `--max-depth`.
 - A category that is already on the path being drawn is drawn again, marked `↻ cycle`, with its
   items within `--max-depth`. Its children are not drawn. Only a cycle in stored data does this.
-- A category that no top-level category reaches is not drawn:
+- A category that no root category reaches is not drawn:
   - on Django, a category with no parent link at all, which only a write to the repository, not
     through the service, can leave;
-  - a member of a stored cycle that no top-level category reaches, and a category reached only
+  - a member of a stored cycle that no root category reaches, and a category reached only
     through those;
   - a category that passes `--state` while every parent fails it.
 
-  On YAML and JSON, the repository puts a category with no parent link at the top level.
+  On YAML and JSON, the repository makes a category with no parent link a root category.
 
-When the graph has no top-level category to draw, `graph` prints *No categories found*.
+When the graph has no root category to draw, `graph` prints *No categories found*.
 
 The outgoing relations of each drawn item are drawn below it, read in one batch for every item
 drawn. `--no-show-relations` leaves them out. A relation is drawn when its related item passes
 `--state` too.
 
-`svc.graph().walk()` in the [Python API](python-api.md#the-graph) visits every category of the graph
+`svc.load_graph().walk()` in the [Python API](python-api.md#the-graph) visits every category of the graph
 exactly once, whatever the shape.
 
 ← [Back to README](../README.md)

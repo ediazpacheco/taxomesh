@@ -9,19 +9,19 @@ import pytest
 
 import taxomesh.exceptions as exceptions_module
 from taxomesh.contrib.api import errors as errors_module
-from taxomesh.contrib.api.errors import GENERIC_SERVER_ERROR_DETAIL, TaxomeshGraphTooLargeError, to_tuple
+from taxomesh.contrib.api.errors import GENERIC_SERVER_ERROR_DETAIL, TaxomeshGraphTooLargeError, to_status_and_body
 from taxomesh.exceptions import (
     TaxomeshCategoryNotFoundError,
     TaxomeshConfigError,
-    TaxomeshCyclicDependencyError,
+    TaxomeshCycleError,
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
     TaxomeshError,
-    TaxomeshExternalIdConflictError,
+    TaxomeshInvalidRelationError,
     TaxomeshItemNotFoundError,
     TaxomeshNotFoundError,
-    TaxomeshRelationError,
     TaxomeshRepositoryError,
-    TaxomeshRootCategoryError,
+    TaxomeshReservedNameError,
     TaxomeshTagNotFoundError,
     TaxomeshValidationError,
     TaxomeshVersionConflictError,
@@ -43,68 +43,68 @@ class TestGenericServerErrorDetail:
 
 
 class TestToTuple:
-    """Tests for to_tuple() — maps TaxomeshError subclasses to (status, body) pairs."""
+    """Tests for to_status_and_body() — maps TaxomeshError subclasses to (status, body) pairs."""
 
     def test_not_found_error_is_404(self) -> None:
         """TaxomeshNotFoundError → 404."""
-        status, body = to_tuple(TaxomeshNotFoundError("not found"))
+        status, body = to_status_and_body(TaxomeshNotFoundError("not found"))
         assert status == 404
         assert "detail" in body
 
     def test_category_not_found_is_404(self) -> None:
         """TaxomeshCategoryNotFoundError (subclass of NotFound) → 404."""
-        status, body = to_tuple(TaxomeshCategoryNotFoundError("cat missing"))
+        status, body = to_status_and_body(TaxomeshCategoryNotFoundError("cat missing"))
         assert status == 404
         assert body["detail"] == "cat missing"
 
     def test_item_not_found_is_404(self) -> None:
         """TaxomeshItemNotFoundError → 404."""
-        status, _ = to_tuple(TaxomeshItemNotFoundError("item missing"))
+        status, _ = to_status_and_body(TaxomeshItemNotFoundError("item missing"))
         assert status == 404
 
     def test_tag_not_found_is_404(self) -> None:
         """TaxomeshTagNotFoundError → 404."""
-        status, _ = to_tuple(TaxomeshTagNotFoundError("tag missing"))
+        status, _ = to_status_and_body(TaxomeshTagNotFoundError("tag missing"))
         assert status == 404
 
     def test_duplicate_slug_is_409(self) -> None:
         """TaxomeshDuplicateSlugError → 409 (conflict), not 422."""
-        status, body = to_tuple(TaxomeshDuplicateSlugError("slug taken"))
+        status, body = to_status_and_body(TaxomeshDuplicateSlugError("slug taken"))
         assert status == 409
         assert body["detail"] == "slug taken"
 
     def test_external_id_conflict_is_409(self) -> None:
-        """TaxomeshExternalIdConflictError → 409 (conflict), not 422 — identical to the slug conflict."""
-        status, body = to_tuple(TaxomeshExternalIdConflictError("external_id taken"))
+        """TaxomeshDuplicateExternalIdError → 409 (conflict), not 422 — identical to the slug conflict."""
+        status, body = to_status_and_body(TaxomeshDuplicateExternalIdError("external_id taken"))
         assert status == 409
         assert body["detail"] == "external_id taken"
 
     def test_version_conflict_is_409(self) -> None:
         """TaxomeshVersionConflictError → 409: the request was valid, and the stored row moved."""
-        status, body = to_tuple(TaxomeshVersionConflictError("category changed since version 3"))
+        status, body = to_status_and_body(TaxomeshVersionConflictError("category changed since version 3"))
         assert status == 409
         assert body["detail"] == "category changed since version 3"
 
     def test_validation_error_is_422(self) -> None:
         """TaxomeshValidationError → 422."""
-        status, body = to_tuple(TaxomeshValidationError("invalid"))
+        status, body = to_status_and_body(TaxomeshValidationError("invalid"))
         assert status == 422
         assert "detail" in body
 
     def test_cyclic_dependency_is_422(self) -> None:
-        """TaxomeshCyclicDependencyError (subclass of Validation) → 422."""
-        status, _ = to_tuple(TaxomeshCyclicDependencyError("cycle"))
+        """TaxomeshCycleError (subclass of Validation) → 422."""
+        status, _ = to_status_and_body(TaxomeshCycleError("cycle"))
         assert status == 422
 
     def test_repository_error_is_500(self) -> None:
         """TaxomeshRepositoryError → 500."""
-        status, body = to_tuple(TaxomeshRepositoryError("io error"))
+        status, body = to_status_and_body(TaxomeshRepositoryError("io error"))
         assert status == 500
         assert "detail" in body
 
     def test_base_error_fallback_is_500(self) -> None:
         """Unrecognised TaxomeshError subclass → 500 fallback, redacted to a fixed constant."""
-        status, body = to_tuple(TaxomeshError("unexpected"))
+        status, body = to_status_and_body(TaxomeshError("unexpected"))
         assert status == 500
         assert body["detail"] == GENERIC_SERVER_ERROR_DETAIL
 
@@ -116,7 +116,7 @@ class TestServerErrorRedaction:
 
     def test_repository_error_body_is_the_generic_constant(self) -> None:
         """The TaxomeshRepositoryError branch returns the constant, not str(exc)."""
-        status, body = to_tuple(TaxomeshRepositoryError(self._LEAKY_MESSAGE))
+        status, body = to_status_and_body(TaxomeshRepositoryError(self._LEAKY_MESSAGE))
         assert status == 500
         assert body == {"detail": GENERIC_SERVER_ERROR_DETAIL}
 
@@ -129,7 +129,7 @@ class TestServerErrorRedaction:
         """
         marker = "S3CR3T-TABLE-NAME"
         message = f"{self._LEAKY_MESSAGE} [{marker}]"
-        _, body = to_tuple(TaxomeshRepositoryError(message))
+        _, body = to_status_and_body(TaxomeshRepositoryError(message))
         detail = body["detail"]
 
         assert marker not in detail
@@ -149,7 +149,7 @@ class TestServerErrorRedaction:
         TaxomeshConfigError matches no branch and lands on the fallback; its message can carry
         the taxomesh.toml path.
         """
-        status, body = to_tuple(error_type("/Users/someone/private/taxomesh.toml is malformed"))
+        status, body = to_status_and_body(error_type("/Users/someone/private/taxomesh.toml is malformed"))
         assert status == 500
         assert body["detail"] == GENERIC_SERVER_ERROR_DETAIL
 
@@ -163,13 +163,13 @@ class TestClientErrorMessagesArePreserved:
 
     @pytest.mark.parametrize(
         "error_type",
-        [TaxomeshDuplicateSlugError, TaxomeshExternalIdConflictError, TaxomeshVersionConflictError],
+        [TaxomeshDuplicateSlugError, TaxomeshDuplicateExternalIdError, TaxomeshVersionConflictError],
         ids=lambda c: c.__name__,
     )
     def test_conflict_messages_survive_verbatim(self, error_type: type[TaxomeshError]) -> None:
         """409 bodies are byte-identical to the exception message."""
         message = "slug 'jazz' already exists"
-        status, body = to_tuple(error_type(message))
+        status, body = to_status_and_body(error_type(message))
         assert status == 409
         assert body["detail"] == message
 
@@ -186,19 +186,19 @@ class TestClientErrorMessagesArePreserved:
     def test_not_found_messages_survive_verbatim(self, error_type: type[TaxomeshError]) -> None:
         """404 bodies are byte-identical to the exception message."""
         message = "category 'jazz' does not exist"
-        status, body = to_tuple(error_type(message))
+        status, body = to_status_and_body(error_type(message))
         assert status == 404
         assert body["detail"] == message
 
     @pytest.mark.parametrize(
         "error_type",
-        [TaxomeshValidationError, TaxomeshCyclicDependencyError, TaxomeshRelationError, TaxomeshRootCategoryError],
+        [TaxomeshValidationError, TaxomeshCycleError, TaxomeshInvalidRelationError, TaxomeshReservedNameError],
         ids=lambda c: c.__name__,
     )
     def test_validation_messages_survive_verbatim(self, error_type: type[TaxomeshError]) -> None:
         """422 bodies are byte-identical to the exception message."""
         message = "adding 'music' under 'jazz' would create a cycle"
-        status, body = to_tuple(error_type(message))
+        status, body = to_status_and_body(error_type(message))
         assert status == 422
         assert body["detail"] == message
 
@@ -213,7 +213,7 @@ class TestServerErrorLogging:
         """One ERROR log record on the module logger, carrying the exception."""
         exc = TaxomeshRepositoryError("constraint taxomesh_item_external_id_key on taxomesh_item")
         with caplog.at_level(logging.ERROR, logger=_ERRORS_LOGGER):
-            to_tuple(exc)
+            to_status_and_body(exc)
 
         records = [r for r in caplog.records if r.name == _ERRORS_LOGGER]
         assert len(records) == 1
@@ -229,7 +229,7 @@ class TestServerErrorLogging:
         """
         marker = "S3CR3T-TABLE-NAME"
         with caplog.at_level(logging.ERROR, logger=_ERRORS_LOGGER):
-            to_tuple(TaxomeshRepositoryError(f"failure near {marker}"))
+            to_status_and_body(TaxomeshRepositoryError(f"failure near {marker}"))
 
         record = next(r for r in caplog.records if r.name == _ERRORS_LOGGER)
         assert marker not in record.getMessage()
@@ -239,11 +239,11 @@ class TestServerErrorLogging:
         [
             TaxomeshNotFoundError,
             TaxomeshDuplicateSlugError,
-            TaxomeshExternalIdConflictError,
+            TaxomeshDuplicateExternalIdError,
             TaxomeshVersionConflictError,
             TaxomeshValidationError,
-            TaxomeshCyclicDependencyError,
-            TaxomeshRootCategoryError,
+            TaxomeshCycleError,
+            TaxomeshReservedNameError,
         ],
         ids=lambda c: c.__name__,
     )
@@ -252,7 +252,7 @@ class TestServerErrorLogging:
     ) -> None:
         """4xx mappings log nothing; they are client mistakes, not operator events."""
         with caplog.at_level(logging.DEBUG, logger=_ERRORS_LOGGER):
-            to_tuple(error_type("client mistake"))
+            to_status_and_body(error_type("client mistake"))
 
         assert [r for r in caplog.records if r.name == _ERRORS_LOGGER] == []
 
@@ -264,9 +264,9 @@ class TestServerErrorLogging:
         taxomesh/__init__.py is what stops logging.lastResort from writing to stderr.
         """
         script = (
-            "from taxomesh.contrib.api.errors import to_tuple\n"
+            "from taxomesh.contrib.api.errors import to_status_and_body\n"
             "from taxomesh.exceptions import TaxomeshRepositoryError\n"
-            "status, body = to_tuple(TaxomeshRepositoryError('secret backend detail'))\n"
+            "status, body = to_status_and_body(TaxomeshRepositoryError('secret backend detail'))\n"
             "assert status == 500, status\n"
             "print(body['detail'])\n"
         )
@@ -281,7 +281,7 @@ class TestServerErrorLogging:
 
 
 class TestToTupleIsTotal:
-    """to_tuple must not raise, whatever it is handed."""
+    """to_status_and_body must not raise, whatever it is handed."""
 
     def test_exception_with_a_raising_str_still_maps(self) -> None:
         """A 500 body never touches str(exc), so a broken __str__ cannot break the mapping."""
@@ -290,7 +290,7 @@ class TestToTupleIsTotal:
             def __str__(self) -> str:
                 raise RuntimeError("__str__ is broken")
 
-        status, body = to_tuple(HostileError())
+        status, body = to_status_and_body(HostileError())
         assert status == 500
         assert body == {"detail": GENERIC_SERVER_ERROR_DETAIL}
 
@@ -302,12 +302,12 @@ class TestToTupleBodyShape:
             TaxomeshNotFoundError("a"),
             TaxomeshDuplicateSlugError("b"),
             TaxomeshValidationError("c"),
-            TaxomeshCyclicDependencyError("d"),
+            TaxomeshCycleError("d"),
             TaxomeshRepositoryError("e"),
             TaxomeshError("f"),
         ]
         for exc in exceptions:
-            _, body = to_tuple(exc)
+            _, body = to_status_and_body(exc)
             assert "detail" in body, f"Missing 'detail' for {type(exc).__name__}"
 
 
@@ -322,14 +322,14 @@ EXPECTED_STATUS: dict[type[TaxomeshError], int] = {
     TaxomeshCategoryNotFoundError: 404,
     TaxomeshTagNotFoundError: 404,
     TaxomeshValidationError: 422,
-    TaxomeshCyclicDependencyError: 422,
-    TaxomeshRelationError: 422,
+    TaxomeshCycleError: 422,
+    TaxomeshInvalidRelationError: 422,
     TaxomeshDuplicateSlugError: 409,
-    TaxomeshExternalIdConflictError: 409,
+    TaxomeshDuplicateExternalIdError: 409,
     TaxomeshVersionConflictError: 409,
     TaxomeshRepositoryError: 500,
     TaxomeshConfigError: 500,
-    TaxomeshRootCategoryError: 422,
+    TaxomeshReservedNameError: 422,
     TaxomeshGraphTooLargeError: 500,
 }
 
@@ -357,11 +357,11 @@ class TestMappingCompleteness:
         unlisted = _all_taxomesh_error_types() - set(EXPECTED_STATUS)
         assert not unlisted, (
             f"Unlisted TaxomeshError types: {sorted(c.__name__ for c in unlisted)}. "
-            "Assign each an intended status in errors.to_tuple and EXPECTED_STATUS."
+            "Assign each an intended status in errors.to_status_and_body and EXPECTED_STATUS."
         )
 
     @pytest.mark.parametrize("error_type", list(EXPECTED_STATUS), ids=lambda c: c.__name__)
     def test_error_type_maps_to_expected_status(self, error_type: type[TaxomeshError]) -> None:
         """Each error type maps to its intended status, so equivalent errors stay identical."""
-        status, _ = to_tuple(error_type("boom"))
+        status, _ = to_status_and_body(error_type("boom"))
         assert status == EXPECTED_STATUS[error_type]

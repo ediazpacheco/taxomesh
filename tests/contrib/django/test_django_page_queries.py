@@ -1,6 +1,6 @@
 """A Django page of a listing that SQL can page reads one page of rows, and builds only those.
 
-``DjangoRepository`` implements ``TaxomeshPagedRepositoryBase``. So a page of six listings is one
+``DjangoRepository`` has the optional members that read a page. So a page of six listings is one
 query with the filters, ``enabled``, the order and the cut in SQL, after the check of each filter.
 The point of this module is that the cost does not grow with the listing: the same number of
 queries for 50 rows as for 1,000, and at most one page of rows built.
@@ -30,7 +30,6 @@ from taxomesh.application.service import TaxomeshService  # noqa: E402
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 from taxomesh.domain.models import Category, Item  # noqa: E402
 from taxomesh.domain.models.base import ModelBase  # noqa: E402
-from taxomesh.ports.repository import TaxomeshItemIdsRepositoryBase, TaxomeshPagedRepositoryBase  # noqa: E402
 
 if TYPE_CHECKING:
     from django.db.models import Model, QuerySet
@@ -50,13 +49,13 @@ class Corpus:
 
     service: TaxomeshService
     holder: UUID
-    """A category with ``size`` items placed in it."""
+    """A category with ``size`` items in it."""
     tag: UUID
     """A tag on every second item of ``holder``."""
     parent: UUID
     """A category with ``size`` children."""
     probe: UUID
-    """An item placed in ``size`` categories."""
+    """An item in ``size`` categories."""
     size: int
 
 
@@ -66,8 +65,8 @@ def corpus(request: pytest.FixtureRequest) -> Corpus:
     from taxomesh.contrib.django.models import (  # noqa: PLC0415
         CategoryModel,
         CategoryParentLinkModel,
+        ItemCategoryLinkModel,
         ItemModel,
-        ItemParentLinkModel,
         ItemTagLinkModel,
         TagModel,
     )
@@ -84,9 +83,9 @@ def corpus(request: pytest.FixtureRequest) -> Corpus:
     children = CategoryModel.objects.bulk_create(
         [CategoryModel(category_id=uuid4(), name=f"child-{size}-{n:04d}") for n in range(size)]
     )
-    ItemParentLinkModel.objects.bulk_create(
-        [ItemParentLinkModel(item=item, category=holder, sort_index=n) for n, item in enumerate(items)]
-        + [ItemParentLinkModel(item=probe, category=child, sort_index=n) for n, child in enumerate(children)]
+    ItemCategoryLinkModel.objects.bulk_create(
+        [ItemCategoryLinkModel(item=item, category=holder, sort_index=n) for n, item in enumerate(items)]
+        + [ItemCategoryLinkModel(item=probe, category=child, sort_index=n) for n, child in enumerate(children)]
     )
     CategoryParentLinkModel.objects.bulk_create(
         [
@@ -158,9 +157,9 @@ def rows_built() -> Iterator[Counter[str]]:
         yield built
 
 
-def test_django_implements_the_extensions() -> None:
-    assert isinstance(DjangoRepository(), TaxomeshPagedRepositoryBase)
-    assert isinstance(DjangoRepository(), TaxomeshItemIdsRepositoryBase)
+def test_django_has_the_members_that_read_a_page() -> None:
+    for member in ("list_items_page", "list_categories_page", "list_item_ids_in_categories"):
+        assert callable(getattr(DjangoRepository(), member))
 
 
 @pytest.mark.django_db(transaction=True)
@@ -227,7 +226,7 @@ def test_a_category_named_like_the_root_that_has_a_parent_is_in_every_page() -> 
     from taxomesh.contrib.django.models import (  # noqa: PLC0415
         CategoryModel,
         CategoryParentLinkModel,
-        ItemParentLinkModel,
+        ItemCategoryLinkModel,
     )
 
     service = TaxomeshService(repository=DjangoRepository())
@@ -236,10 +235,10 @@ def test_a_category_named_like_the_root_that_has_a_parent_is_in_every_page() -> 
     for n in range(3):
         child = service.categories.create(f"Child {n}")
         service.categories.add_parent(child, parent, sort_index=n)
-        service.items.place_in(item, child, sort_index=n)
+        service.items.add_to_category(item, child, sort_index=n)
     namesake = CategoryModel.objects.create(name=ROOT_CATEGORY_NAME)
     CategoryParentLinkModel.objects.create(category=namesake, parent_category_id=parent.category_id, sort_index=1)
-    ItemParentLinkModel.objects.create(item_id=item.item_id, category=namesake, sort_index=1)
+    ItemCategoryLinkModel.objects.create(item_id=item.item_id, category=namesake, sort_index=1)
 
     listings: list[Callable[..., Sequence[Category]]] = [
         service.categories.list,
@@ -294,8 +293,8 @@ def keyed() -> Keyed:
 def test_an_identifier_map_reads_its_keys_in_one_query_and_builds_no_row(keyed: Keyed) -> None:
     repository = DjangoRepository()
     for member, expected in (
-        (repository.map_item_ids_by_external_id, keyed.item_ids),
-        (repository.map_category_ids_by_external_id, keyed.category_ids),
+        (repository.get_many_item_ids_by_external_id, keyed.item_ids),
+        (repository.get_many_category_ids_by_external_id, keyed.category_ids),
     ):
         with rows_built() as built, CaptureQueriesContext(connection) as queries:
             answer = member(keyed.keys)
@@ -361,7 +360,7 @@ class Subtree:
 @pytest.fixture(params=CORPUS_SIZES, ids=lambda n: f"n{n}")
 def subtree(request: pytest.FixtureRequest) -> Subtree:
     """Store the subtree with one ``bulk_create`` per model."""
-    from taxomesh.contrib.django.models import ItemModel, ItemParentLinkModel  # noqa: PLC0415
+    from taxomesh.contrib.django.models import ItemCategoryLinkModel, ItemModel  # noqa: PLC0415
 
     # Three times the page sizes, so that a third of the items still fills a page.
     size = 3 * int(request.param)
@@ -373,11 +372,11 @@ def subtree(request: pytest.FixtureRequest) -> Subtree:
     items = ItemModel.objects.bulk_create(
         [ItemModel(item_id=uuid4(), name=f"item-{n:04d}", enabled=n % 3 == 0) for n in range(size)]
     )
-    ItemParentLinkModel.objects.bulk_create(
+    ItemCategoryLinkModel.objects.bulk_create(
         [
-            ItemParentLinkModel(item=item, category_id=children[(n + extra) % 4].category_id, sort_index=n // 2)
+            ItemCategoryLinkModel(item=item, category_id=children[(n + extra) % 4].category_id, sort_index=n // 2)
             for n, item in enumerate(items)
-            for extra in range(1 + (n % 5 == 0))  # every fifth item is placed twice
+            for extra in range(1 + (n % 5 == 0))  # every fifth item is in two categories
         ]
     )
     return Subtree(service=service, top=top.category_id, size=size)
@@ -396,7 +395,7 @@ def test_a_recursive_page_builds_only_its_rows(subtree: Subtree, enabled: bool |
     assert len(page) == PAGE
     assert page == full[offset:]
     assert built["Item"] == PAGE
-    assert built["ItemParentLink"] == 0
+    assert built["ItemCategoryLink"] == 0
     # The category, the parent links, the identifiers and the rows of the page, at either size.
     assert len(queries.captured_queries) == 4
 
@@ -413,27 +412,29 @@ def test_a_later_recursive_page_makes_one_query(subtree: Subtree) -> None:
     assert len(queries.captured_queries) == 1
 
 
-def test_the_placed_identifiers_build_no_row(subtree: Subtree) -> None:
+def test_the_item_ids_in_categories_build_no_row(subtree: Subtree) -> None:
     children = [category.category_id for category in subtree.service.categories.list(parent=subtree.top)]
 
     with rows_built() as built, CaptureQueriesContext(connection) as queries:
-        ids = DjangoRepository().list_placed_item_ids(children, enabled=None)
+        ids = DjangoRepository().list_item_ids_in_categories(children, enabled=None)
 
     assert len(ids) == subtree.size
     assert len(queries.captured_queries) == 1
     assert not built
 
 
-def test_the_placed_identifiers_keep_their_order_when_the_categories_need_several_queries(subtree: Subtree) -> None:
+def test_the_item_ids_in_categories_keep_their_order_when_the_categories_need_several_queries(
+    subtree: Subtree,
+) -> None:
     children = [category.category_id for category in subtree.service.categories.list(parent=subtree.top)]
     repository = DjangoRepository()
-    expected = repository.list_placed_item_ids(children)
+    expected = repository.list_item_ids_in_categories(children)
 
     with (
         patch.object(type(connection.features), "max_query_params", 3),
         CaptureQueriesContext(connection) as queries,
     ):
-        answer = repository.list_placed_item_ids(children)
+        answer = repository.list_item_ids_in_categories(children)
 
     assert len(queries.captured_queries) == 2  # two categories and the ``enabled`` value in each query
     assert answer == expected

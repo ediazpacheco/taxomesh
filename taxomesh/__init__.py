@@ -1,17 +1,13 @@
-"""Multi-parent category graphs for Python with dict-like collections, ordered item placements, and typed relations.
+"""Multi-parent category graphs for Python with dict-like collections, ordered items per category, and typed relations.
 
 taxomesh gives a multi-parent category graph a Python stdlib-style interface: categories, items and
 tags take subscript, get, in, len and del as a dict does. The graph is stored in a YAML file, a JSON
 file, the Django ORM or a backend of your own.
 
-You place items in categories, tag them, and relate them to other items. A category has its own sort
+You add items to categories, and add tags and relations to them. A category has its own sort
 index under each parent, and an item under each category. A storage backend of your own implements
-``TaxomeshRepositoryBase``. It may also implement ``TaxomeshPagedRepositoryBase`` to read a page in storage,
-``TaxomeshItemIdsRepositoryBase`` to order the items of a recursive page there,
-``TaxomeshBatchRepositoryBase`` to store many links in one write,
-``TaxomeshLastLinkRepositoryBase`` to find the last item or child of a category in storage,
-``TaxomeshCountRepositoryBase`` to count rows without listing them, and
-``TaxomeshCategoryNameRepositoryBase`` to find the categories of one name in storage.
+``TaxomeshRepositoryBase``. It may also implement any of the optional members that
+``TaxomeshOptionalRepositoryBase`` declares, such as a page read or a count in storage.
 """
 
 import logging
@@ -24,7 +20,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -35,28 +31,20 @@ from taxomesh.domain.types import UNSET, Direction, ExternalId, UnsetType
 from taxomesh.exceptions import (
     TaxomeshCategoryNotFoundError,
     TaxomeshConfigError,
-    TaxomeshCyclicDependencyError,
+    TaxomeshCycleError,
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
     TaxomeshError,
-    TaxomeshExternalIdConflictError,
+    TaxomeshInvalidRelationError,
     TaxomeshItemNotFoundError,
     TaxomeshNotFoundError,
-    TaxomeshRelationError,
     TaxomeshRepositoryError,
-    TaxomeshRootCategoryError,
+    TaxomeshReservedNameError,
     TaxomeshTagNotFoundError,
     TaxomeshValidationError,
     TaxomeshVersionConflictError,
 )
-from taxomesh.ports.repository import (
-    TaxomeshBatchRepositoryBase,
-    TaxomeshCategoryNameRepositoryBase,
-    TaxomeshCountRepositoryBase,
-    TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshPagedRepositoryBase,
-    TaxomeshRepositoryBase,
-)
+from taxomesh.ports.repository import TaxomeshOptionalRepositoryBase, TaxomeshRepositoryBase
 
 __version__ = version("taxomesh")
 
@@ -74,20 +62,20 @@ __all__ = [
     "TaxomeshItemNotFoundError",
     "TaxomeshTagNotFoundError",
     "TaxomeshValidationError",
-    "TaxomeshCyclicDependencyError",
+    "TaxomeshCycleError",
     "TaxomeshDuplicateSlugError",
-    "TaxomeshExternalIdConflictError",
-    "TaxomeshRelationError",
+    "TaxomeshDuplicateExternalIdError",
+    "TaxomeshInvalidRelationError",
     "TaxomeshRepositoryError",
     "TaxomeshConfigError",
-    "TaxomeshRootCategoryError",
+    "TaxomeshReservedNameError",
     "TaxomeshVersionConflictError",
     # Domain models
     "Category",
     "Item",
     "Tag",
     "CategoryParentLink",
-    "ItemParentLink",
+    "ItemCategoryLink",
     "ItemRelationLink",
     "ItemTagLink",
     # Read models
@@ -96,14 +84,9 @@ __all__ = [
     "RelatedItems",
     "TaxomeshInfo",
     "RepositoryInfo",
-    # Repository port, and its optional extensions
+    # Repository port, and its optional members
     "TaxomeshRepositoryBase",
-    "TaxomeshPagedRepositoryBase",
-    "TaxomeshItemIdsRepositoryBase",
-    "TaxomeshBatchRepositoryBase",
-    "TaxomeshCategoryNameRepositoryBase",
-    "TaxomeshCountRepositoryBase",
-    "TaxomeshLastLinkRepositoryBase",
+    "TaxomeshOptionalRepositoryBase",
     # Public types
     "ExternalId",
     "UnsetType",

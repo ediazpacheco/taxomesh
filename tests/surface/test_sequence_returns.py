@@ -15,8 +15,8 @@ Two guarantees, checked two ways.
 The type-checking fixtures are written to a temporary file rather than committed, for the reason
 ``tests/utils/test_memoize_typing.py`` gives for the same choice: a committed file full of
 deliberate errors would fail the repository's own ``mypy --strict .`` gate, and an exclusion added
-to keep it out is one more thing that can drift. They cover three layers: the collections, the
-port and the HTTP handlers.
+to keep it out is one more thing that can drift. They cover two layers: the collections and the
+port.
 """
 
 import re
@@ -84,18 +84,18 @@ def taxonomy(tmp_path: Path) -> _Taxonomy:
     service.categories.add_parent(child.category_id, parent.category_id)
     item = service.items.create("Percanta")
     other = service.items.create("Mina")
-    service.items.place_in(item.item_id, child.category_id)
-    service.items.relate(item.item_id, other.item_id, "covers")
+    service.items.add_to_category(item.item_id, child.category_id)
+    service.items.add_relation(item.item_id, other.item_id, "covers")
     tag = service.tags.create("lunfardo")
-    service.items.tag(item.item_id, tag.tag_id)
+    service.items.add_tag(item.item_id, tag.tag_id)
     return _Taxonomy(service=service, parent=parent, child=child, item=item, other=other, tag=tag)
 
 
 def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
     """Return, per member, calls covering each path it takes, an empty result included."""
     s = t.service
-    graph = s.graph()
-    related = s.items.get_many_related([t.item.item_id])[t.item.item_id]
+    graph = s.load_graph()
+    related = s.items.get_many_related_items([t.item.item_id])[t.item.item_id]
     return {
         "CategoryCollection.list": [
             s.categories.list,
@@ -103,7 +103,7 @@ def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
             lambda: s.categories.list(item=t.item.item_id),
             lambda: s.categories.list(parent=t.child.category_id),
         ],
-        "CategoryCollection.roots": [s.categories.roots],
+        "CategoryCollection.list_roots": [s.categories.list_roots],
         "CategoryCollection.search": [
             lambda: s.categories.search("milonga"),
             lambda: s.categories.search("milonga", parent=t.parent.category_id),
@@ -117,13 +117,13 @@ def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
             lambda: s.items.list(tag=t.tag.tag_id),
             lambda: s.items.list(category=t.child.category_id, tag=t.tag.tag_id),
         ],
-        "ItemCollection.list_related": [
-            lambda: s.items.list_related(t.item.item_id),
-            lambda: s.items.list_related(t.other.item_id),
+        "ItemCollection.list_related_items": [
+            lambda: s.items.list_related_items(t.item.item_id),
+            lambda: s.items.list_related_items(t.other.item_id),
         ],
-        "ItemCollection.list_relations": [
-            lambda: s.items.list_relations(t.item.item_id),
-            lambda: s.items.list_relations(t.other.item_id),
+        "ItemCollection.list_relation_links": [
+            lambda: s.items.list_relation_links(t.item.item_id),
+            lambda: s.items.list_relation_links(t.other.item_id),
         ],
         "ItemCollection.search": [
             lambda: s.items.search("percanta"),
@@ -150,14 +150,17 @@ def _calls(t: _Taxonomy) -> dict[str, list[Callable[[], object]]]:
             lambda: graph[t.parent.category_id].items,
         ],
         "CategoryNode.ancestors": [
-            graph[t.child.category_id].ancestors,
-            graph[t.parent.category_id].ancestors,
+            lambda: graph[t.child.category_id].ancestors,
+            lambda: graph[t.parent.category_id].ancestors,
         ],
         "CategoryNode.descendants": [
-            graph[t.parent.category_id].descendants,
-            graph[t.child.category_id].descendants,
+            lambda: graph[t.parent.category_id].descendants,
+            lambda: graph[t.child.category_id].descendants,
         ],
-        "RelatedItems.of_type": [lambda: related.of_type("covers"), lambda: related.of_type("absent")],
+        "RelatedItems.list_items_by_relation_type": [
+            lambda: related.list_items_by_relation_type("covers"),
+            lambda: related.list_items_by_relation_type("absent"),
+        ],
         "RelatedItems.relation_types": [lambda: related.relation_types],
     }
 
@@ -179,7 +182,7 @@ def test_a_sequence_member_returns_a_tuple(taxonomy: _Taxonomy, member: str) -> 
 def test_the_groups_of_related_items_are_tuples(taxonomy: _Taxonomy) -> None:
     """Each relation type's group, read straight from ``by_type``, is a tuple too."""
     for _ in range(2):
-        related = taxonomy.service.items.get_many_related([taxonomy.item.item_id])[taxonomy.item.item_id]
+        related = taxonomy.service.items.get_many_related_items([taxonomy.item.item_id])[taxonomy.item.item_id]
         assert [type(group) for group in related.by_type.values()] == [tuple]
 
 
@@ -191,7 +194,6 @@ MUTATION_SOURCE = '''\
 """Deliberate mutations of sequence-returning members. Every marked line must error."""
 
 from taxomesh.application.service import TaxomeshService
-from taxomesh.contrib.api import handlers
 from taxomesh.ports.repository import TaxomeshRepositoryBase
 
 
@@ -207,13 +209,9 @@ def through_the_port(repository: TaxomeshRepositoryBase) -> None:
     items = repository.list_items()
     items.append(items[0])  # E: a port listing is not the caller's to mutate
 
-    links = repository.list_item_parent_links()
+    links = repository.list_item_category_links()
     links.append(links[0])  # E: link reads are sequences on the port as well
 
-
-def through_a_handler(service: TaxomeshService) -> None:
-    tags = handlers.tags_list(service)
-    tags.append(tags[0])  # E: the HTTP handler layer agrees with the port it calls
 '''
 
 # The counterpart's fixture: every shape a consumer legitimately uses. Without it the
@@ -222,14 +220,15 @@ READ_ONLY_SOURCE = '''\
 """Read-only use of sequence-returning members — must type-check clean."""
 
 from taxomesh.application.service import TaxomeshService
-from taxomesh.contrib.api import handlers, schemas, serializers
+from taxomesh.contrib.api import schemas, serializers
 from taxomesh.domain.models import Category
 from taxomesh.ports.repository import TaxomeshRepositoryBase
 
 
 def serializing(service: TaxomeshService) -> int:
     """A result goes straight into the serializers, as docs/http-api-integration.md shows."""
-    found = handlers.items_search(service, params=schemas.SearchItemsRequest(query="q"))
+    params = schemas.SearchItemsRequest(query="q")
+    found = service.items.search(params.query, limit=params.limit)
     payload = serializers.items_to_list(found) + serializers.categories_to_list(service.categories.list())
     return len(payload)
 
@@ -239,13 +238,13 @@ def reading(service: TaxomeshService, repository: TaxomeshRepositoryBase) -> int
     first: Category = categories[0]
     for category in categories:
         first = category
-    total = len(categories) + len(repository.list_items()) + len(handlers.tags_list(service))
+    total = len(categories) + len(repository.list_items()) + len(service.tags.list())
     return total if first.name else 0
 
 
 def copying(service: TaxomeshService) -> list[Category]:
     """Taking a mutable copy is how a consumer that needs one asks for it."""
-    owned = list(service.categories.roots())
+    owned = list(service.categories.list_roots())
     owned.append(owned[0])
     return owned
 '''

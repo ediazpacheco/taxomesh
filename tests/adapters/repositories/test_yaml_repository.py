@@ -16,4 +16,4 @@ def test_an_empty_file_loads_as_an_empty_store(tmp_path: Path) -> None:
     assert repo.list_items() == []
     assert repo.list_tags() == []
     assert repo.list_category_parent_links() == []
-    assert repo.list_item_parent_links() == []
+    assert repo.list_item_category_links() == []

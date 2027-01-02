@@ -3,8 +3,8 @@
 The parent links of the categories form a directed acyclic graph (DAG). This module has the cycle
 check that the category collection runs before it stores a new parent link. The domain owns that
 check, and no adapter repeats it. The module also has the one depth-first walk.
-``svc.graph(root=…)``, a recursive item listing, the graph's ``walk()``, and a node's
-``ancestors()`` and ``descendants()`` run it, and so does the cycle check.
+``svc.load_graph(root=…)``, a recursive item listing, the graph's ``walk()``, and a node's
+``ancestors`` and ``descendants`` run it, and so does the cycle check.
 
 The walk is **iterative**, and it keeps a set of the categories it visited. Neither is an
 optimization. Without them, a chain deeper than the interpreter's recursion limit would raise
@@ -17,11 +17,11 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from uuid import UUID
 
 from taxomesh.domain.models import CategoryParentLink
-from taxomesh.exceptions import TaxomeshCyclicDependencyError
+from taxomesh.exceptions import TaxomeshCycleError
 
 
 def check_not_own_parent(category_id: UUID, parent_id: UUID) -> None:
-    """Raise TaxomeshCyclicDependencyError if a category would be its own parent.
+    """Raise TaxomeshCycleError if a category would be its own parent.
 
     The shortest cycle, and the one refusal that needs no stored link. :func:`check_no_cycle` runs
     it first, so every entry point refuses it in the same words.
@@ -31,10 +31,10 @@ def check_not_own_parent(category_id: UUID, parent_id: UUID) -> None:
         parent_id: The proposed parent.
 
     Raises:
-        TaxomeshCyclicDependencyError: If both identifiers are the same.
+        TaxomeshCycleError: If both identifiers are the same.
     """
     if category_id == parent_id:
-        raise TaxomeshCyclicDependencyError(f"Category {category_id} cannot be its own parent")
+        raise TaxomeshCycleError(f"Category {category_id} cannot be its own parent")
 
 
 def check_no_cycle(
@@ -43,7 +43,7 @@ def check_no_cycle(
     existing_links: Sequence[CategoryParentLink],
     names: Mapping[UUID, str] | None = None,
 ) -> None:
-    """Raise TaxomeshCyclicDependencyError if the link category_id → parent_id makes a cycle.
+    """Raise TaxomeshCycleError if the link category_id → parent_id makes a cycle.
 
     The function builds the parent graph from ``existing_links``, and checks whether ``parent_id``
     reaches ``category_id``. If it does, the new link would close a cycle.
@@ -57,7 +57,7 @@ def check_no_cycle(
             names each as ``'Jazz' (<id>)``.
 
     Raises:
-        TaxomeshCyclicDependencyError: If the proposed link would introduce a cycle.
+        TaxomeshCycleError: If the proposed link would introduce a cycle.
     """
     check_not_own_parent(category_id, parent_id)
     parents_map: dict[UUID, list[UUID]] = {}
@@ -70,7 +70,7 @@ def check_no_cycle(
         def label(key: UUID) -> str:
             return f"'{known[key]}' ({key})" if key in known else str(key)
 
-        raise TaxomeshCyclicDependencyError(
+        raise TaxomeshCycleError(
             f"Category {label(category_id)} cannot have the parent {label(parent_id)}: the parent link makes a cycle"
         )
 
@@ -78,8 +78,8 @@ def check_no_cycle(
 def depth_first(seeds: Iterable[UUID], neighbours: Mapping[UUID, Sequence[UUID]]) -> Iterator[UUID]:
     """Yield the seeds and every category they reach, depth-first, each exactly once.
 
-    The one walk of the category graph. ``svc.graph(root=…)``, a recursive item listing,
-    ``TaxomeshGraph.walk`` and a node's ``ancestors()`` and ``descendants()`` all run it, over the
+    The one walk of the category graph. ``svc.load_graph(root=…)``, a recursive item listing,
+    ``TaxomeshGraph.walk`` and a node's ``ancestors`` and ``descendants`` all run it, over the
     children or over the parents. So they cannot disagree about cycles or about the order.
 
     Every seed shares one visited set. The walk does not yield again, from a later seed, a category

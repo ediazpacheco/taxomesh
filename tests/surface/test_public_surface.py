@@ -38,7 +38,7 @@ LEDGER = Path(__file__).parent / "public_surface.txt"
 
 # Public members of ``TaxomeshService``. The facade has no public memoized member: the graph's
 # cached read is a private flat loader, and the memoized public reads live on the collections.
-SERVICE_MEMBERS = 3
+SERVICE_MEMBERS = 4
 
 
 class TestPublicSurfaceLedger:
@@ -104,11 +104,11 @@ class TestPublicSurfaceLedger:
 
         assert rendered.count("TaxomeshService.") == SERVICE_MEMBERS
         assert (
-            "TaxomeshService.graph(self, *, root: CategoryRef | None = None, "
+            "TaxomeshService.load_graph(self, *, root: CategoryRef | None = None, "
             "enabled: bool | None = True, include_items: builtins.bool = True) "
             "-> taxomesh.domain.graph.TaxomeshGraph" in rendered
         )
-        assert "CategoryCollection.roots(self, *, enabled: bool | None = True)" in rendered
+        assert "CategoryCollection.list_roots(self, *, enabled: bool | None = True)" in rendered
 
 
 class TestIntrospectionThroughAService:
@@ -162,10 +162,10 @@ class TestSurfaceEnumeration:
     """The enumerator sees what it claims to see."""
 
     def test_covers_every_subject(self) -> None:
-        """The service, the port, its optional extensions and the three collections are all enumerated.
+        """The service, the port, the protocol of its optional members and the three collections are all enumerated.
 
         Widened from "both subjects" when the collections joined ``SUBJECTS``, and again when the
-        port's optional extensions did. A new public surface that the ledger does not watch is the
+        port's optional members did. A new public surface that the ledger does not watch is the
         one thing this file exists to prevent, so the set is stated exhaustively rather than as a
         minimum: adding another subject must fail here and be an explicit decision.
         """
@@ -174,12 +174,7 @@ class TestSurfaceEnumeration:
         assert names == {
             "TaxomeshService",
             "TaxomeshRepositoryBase",
-            "TaxomeshPagedRepositoryBase",
-            "TaxomeshItemIdsRepositoryBase",
-            "TaxomeshBatchRepositoryBase",
-            "TaxomeshLastLinkRepositoryBase",
-            "TaxomeshCountRepositoryBase",
-            "TaxomeshCategoryNameRepositoryBase",
+            "TaxomeshOptionalRepositoryBase",
             "CategoryCollection",
             "ItemCollection",
             "TagCollection",
@@ -193,13 +188,13 @@ class TestSurfaceEnumeration:
     def test_no_layer_names_a_lookup_get_category(self) -> None:
         """The nullable and the raising category lookups have names no one can confuse.
 
-        The port's nullable lookup is ``find_category``. The service's raising lookup is
+        The port's nullable lookup is ``get_category_by_id``. The service's raising lookup is
         ``svc.categories[...]`` and its nullable one ``svc.categories.get(...)``, told apart by
         the container law: subscript raises, ``get*`` does not unless the caller passes
         ``strict=True``. A ``get_category`` on either layer would put one name on two contracts,
         so its absence from both is asserted.
         """
-        port_line = render_member(SUBJECTS[1], "find_category")
+        port_line = render_member(SUBJECTS[1], "get_category_by_id")
         collection_line = render_member(CategoryCollection, "get")
 
         assert port_line.endswith("-> taxomesh.domain.models.category.Category | None")

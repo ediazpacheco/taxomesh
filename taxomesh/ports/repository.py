@@ -2,19 +2,12 @@
 
 ``TaxomeshRepositoryBase`` is a ``typing.Protocol``. A class that has every member below, with
 compatible signatures, is a repository. It does not need to inherit from the port. The type checker
-mypy checks that a class has the members of the port. ``TaxomeshService`` checks, with
-``isinstance``, that the repository it is given has them.
+mypy checks that a class has the members of the port. ``TaxomeshService`` looks for each member by
+its name when it is built, and refuses a repository that lacks one.
 
-Six more ``Protocol`` classes are optional extensions of the port. A backend implements any of them
-beside the port. The port requires none, and none requires another:
-
-- ``TaxomeshPagedRepositoryBase``, when the backend can read one page of a listing in storage.
-- ``TaxomeshItemIdsRepositoryBase``, when it can order the identifiers of the items placed in many
-  categories.
-- ``TaxomeshBatchRepositoryBase``, when it can store many links in one write.
-- ``TaxomeshLastLinkRepositoryBase``, when it can find the last item or child of a category in storage.
-- ``TaxomeshCountRepositoryBase``, when it can count rows without listing them.
-- ``TaxomeshCategoryNameRepositoryBase``, when it can find the categories of one name in storage.
+``TaxomeshOptionalRepositoryBase`` is a second ``Protocol``, which declares the optional members of
+the port. A backend implements any of them beside the port, one by one. The service looks for each
+by its name, and reads or writes through the members of the port when the backend lacks it.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -27,7 +20,7 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
@@ -41,17 +34,18 @@ class TaxomeshRepositoryBase(Protocol):
     The names and the signatures below are the contract. Implement them in any class, with no
     inheritance. Give an instance to ``TaxomeshService`` when you build the service.
 
-    Given an object that lacks one of them, the service raises ``TypeError``. The service checks
-    with ``isinstance``, which does not see a member that ``__getattr__`` gives. So pass a class
-    that forwards the port that way to ``TaxomeshRepositoryBase.register``.
+    Given an object that lacks one of them, the service raises ``TypeError``, and the message names
+    each member that the object lacks. The service looks for each member by its name: a callable
+    attribute for a method, and an attribute for ``in_transaction``. So a member that
+    ``__getattr__`` gives counts, and no class needs ``register``.
 
     A store holds the implicit root: a ``Category`` row named ``__root__``. Its identifier can be
     any ``UUID``, because the service finds the row by its name. When the service is built over a
-    store that holds no such row, it stores one. Each top-level category holds a parent link to the
+    store that holds no such row, it stores one. Each root category holds a parent link to the
     implicit root, and the service writes these links.
 
-    A category that holds no parent link is not at the top level: ``svc.categories.roots()`` and
-    ``svc.graph().roots`` leave it out, and nothing raises. So a backend that loads a store written
+    A category that holds no parent link is not a root category: ``svc.categories.list_roots()`` and
+    ``svc.load_graph().roots`` leave it out, and nothing raises. So a backend that loads a store written
     without these links repairs it. It first stores the implicit root, when the store holds none.
     Then it links each category that holds no parent link to the root. The file repositories link
     them when they load a file that holds the implicit root, or in the write that stores it.
@@ -60,7 +54,7 @@ class TaxomeshRepositoryBase(Protocol):
     # --- Atomicity boundary ---
 
     def atomic(self) -> AbstractContextManager[None]:
-        """Return a context manager that keeps every other block out, and groups writes as far as it can.
+        """Return a context manager that keeps every other block out, and stores its writes together or not at all.
 
         Each member of the collections that writes runs its writes inside one
         ``with repository.atomic():`` block. Inside the block, the member also makes the reads that
@@ -77,24 +71,20 @@ class TaxomeshRepositoryBase(Protocol):
 
         ``DjangoRepository`` starts each block with an ``UPDATE`` of the implicit root's row, which
         the database makes the next block wait for. The file repositories hold their lock for the
-        block. A backend that one thread at a time uses may do nothing, as
-        ``contextlib.nullcontext()`` does.
+        block.
 
-        What the block guarantees for a failure depends on the backend:
-
-        - **A backend with transactions**, such as ``DjangoRepository``, must roll back the whole
-          block. If the body raises, the backend rolls back every write in the block. That
-          includes the inner blocks that the backend's own writes open (Django savepoints). The
-          data is then as it was before the block.
-        - **A backend without transactions**, such as ``JsonRepository``, ``YamlRepository`` or
-          one in memory, does **not roll back**. When the block succeeds, the writes are the same
-          as without the block. After a failure in the block, the writes made before the failure
-          stay.
+        If the body raises, the backend rolls back every write of the block, and the data is then
+        as it was before the block. Blocks nest. A block inside another one that raises rolls back
+        only its own writes, and the outer block goes on. ``DjangoRepository`` runs the block as a
+        database transaction, and a block inside it as a savepoint. The file repositories write
+        their file once, when the outermost block ends, and put their memory back when a block
+        raises or that write fails.
 
         Entering the block may wait for another block, and raises only ``TaxomeshRepositoryError``,
-        when storage fails. On a normal exit, the writes are durable as the backend's writes always
-        are. On an exit by an exception, the context manager must propagate the exception, and a
-        backend with transactions also rolls back.
+        when storage fails. On a normal exit of the outermost block, the writes are durable as the
+        backend's writes always are. A failure to store them raises ``TaxomeshRepositoryError``,
+        and the data is as it was before the block. On an exit by an exception, the context manager
+        must propagate the exception.
 
         Returns:
             A context manager for ``with repo.atomic():``, which yields ``None``.
@@ -107,14 +97,12 @@ class TaxomeshRepositoryBase(Protocol):
 
         A read inside a transaction sees the transaction's own writes before they commit, and a
         rollback undoes them. So while this is ``True``, the service does not cache such a read,
-        and does not answer a read from its cache. The transaction may be the caller's or one that
-        the backend opens for ``atomic()``.
+        and does not answer a read from its cache. The transaction may be an ``atomic()`` block of
+        this repository or, on a database, the caller's own.
 
-        - A backend with transactions answers for the calling thread's connection.
-          ``DjangoRepository`` answers ``True`` inside an ``atomic`` block of its database alias,
-          and while autocommit is off.
-        - A backend without transactions, such as ``JsonRepository``, ``YamlRepository`` or one in
-          memory, answers ``False``, inside its ``atomic()`` too.
+        - ``DjangoRepository`` answers for the calling thread's connection: ``True`` inside an
+          ``atomic`` block of its database alias, and while autocommit is off.
+        - A file repository answers ``True`` on the thread whose ``atomic()`` block is open.
 
         Reading it never raises, and opens no connection.
 
@@ -145,13 +133,13 @@ class TaxomeshRepositoryBase(Protocol):
         Raises:
             TaxomeshVersionConflictError: If ``expected_version`` is given and the stored row is
                 not at it, or no row is stored. Nothing is written.
-            TaxomeshExternalIdConflictError: If ``category.external_id`` is not ``None`` and
+            TaxomeshDuplicateExternalIdError: If ``category.external_id`` is not ``None`` and
                 another category already has it.
             TaxomeshRepositoryError: On storage failure. Nothing is written.
         """
         ...
 
-    def find_category(self, category_id: UUID) -> Category | None:
+    def get_category_by_id(self, category_id: UUID) -> Category | None:
         """Return the category with this identifier, or ``None``.
 
         Args:
@@ -189,7 +177,7 @@ class TaxomeshRepositoryBase(Protocol):
         """Delete a category and every link that names it, in one write.
 
         The links deleted with it are its parent links, as child and as parent, and its item
-        placements. No stored link names the category afterwards.
+        category links. No stored link names the category afterwards.
 
         Args:
             category_id: The identifier of the category to delete.
@@ -225,13 +213,13 @@ class TaxomeshRepositoryBase(Protocol):
         Raises:
             TaxomeshVersionConflictError: If ``expected_version`` is given and the stored row is
                 not at it, or no row is stored. Nothing is written.
-            TaxomeshExternalIdConflictError: If ``item.external_id`` is not ``None`` and another
+            TaxomeshDuplicateExternalIdError: If ``item.external_id`` is not ``None`` and another
                 item already has it.
             TaxomeshRepositoryError: On storage failure. Nothing is written.
         """
         ...
 
-    def find_item(self, item_id: UUID) -> Item | None:
+    def get_item_by_id(self, item_id: UUID) -> Item | None:
         """Return the item with this identifier, or ``None``.
 
         Args:
@@ -267,7 +255,7 @@ class TaxomeshRepositoryBase(Protocol):
     def delete_item(self, item_id: UUID) -> bool:
         """Delete an item and every link that names it, in one write.
 
-        The links deleted with it are its placements, its tag links and its relation links at
+        The links deleted with it are its category links, its tag links and its relation links at
         either end. No stored link names the item afterwards.
 
         Args:
@@ -295,7 +283,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_tag(self, tag_id: UUID) -> Tag | None:
+    def get_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return the tag with this identifier, or ``None``.
 
         Args:
@@ -320,7 +308,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
+    def get_many_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
         """Return the tags whose ``tag_id`` is in ``tag_ids``.
 
         A tag has no ``enabled`` field, so this member takes no ``enabled`` filter.
@@ -340,12 +328,11 @@ class TaxomeshRepositoryBase(Protocol):
 
     # --- Tag ↔ Item association ---
 
-    def add_item_tag_link(self, item_id: UUID, tag_id: UUID) -> None:
+    def save_item_tag_link(self, link: ItemTagLink) -> None:
         """Store a tag link: the tag on the item. Nothing changes when the link is already stored.
 
         Args:
-            item_id: The identifier of the item.
-            tag_id: The identifier of the tag.
+            link: The tag link to store.
 
         Raises:
             TaxomeshRepositoryError: On storage failure. Nothing is written.
@@ -464,47 +451,47 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    # --- Item → Category placement ---
+    # --- Item → category link ---
 
-    def save_item_parent_link(self, link: ItemParentLink) -> None:
-        """Store a placement: insert it, or update the stored one.
+    def save_item_category_link(self, link: ItemCategoryLink) -> None:
+        """Store a category link: insert it, or update the stored one.
 
-        When a placement with the same ``(item_id, category_id)`` is stored, the repository
-        updates its ``sort_index``. The repository creates no second placement.
+        When a category link with the same ``(item_id, category_id)`` is stored, the repository
+        updates its ``sort_index``. The repository creates no second category link.
 
         Args:
-            link: The placement to store.
+            link: The category link to store.
 
         Raises:
             TaxomeshRepositoryError: On storage failure. Nothing is written.
         """
         ...
 
-    def list_item_parent_links(
+    def list_item_category_links(
         self,
         *,
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
-    ) -> Sequence[ItemParentLink]:
-        """Return the stored placements, filtered by either end when a filter is given.
+    ) -> Sequence[ItemCategoryLink]:
+        """Return the stored category links, filtered by either end when a filter is given.
 
         The order is ``(category_id ASC, sort_index ASC, item_id ASC)``. So the items of one
-        category are together, in the order of their ``sort_index``. Two placements with the same
+        category are together, in the order of their ``sort_index``. Two category links with the same
         category and ``sort_index`` are in the order of ``item_id``. Every combination of filters
         keeps this order.
 
         Args:
-            item_ids: When given, the repository returns only the placements whose ``item_id`` is
+            item_ids: When given, the repository returns only the category links whose ``item_id`` is
                 in it. An **empty** collection returns ``[]``: it is **not** "no filter". ``None``
                 (the default) applies no item filter.
-            category_ids: When given, the repository returns only the placements whose
+            category_ids: When given, the repository returns only the category links whose
                 ``category_id`` is in it. An **empty** collection returns ``[]``: it is **not** "no
                 filter". ``None`` (the default) applies no category filter. When both filters are
-                given, a placement must match both.
+                given, a category link must match both.
 
         Returns:
-            The matching placements, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
-            Empty when none match. With both filters ``None``, every stored placement.
+            The matching category links, ordered by ``(category_id ASC, sort_index ASC, item_id ASC)``.
+            Empty when none match. With both filters ``None``, every stored category link.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.
@@ -513,7 +500,7 @@ class TaxomeshRepositoryBase(Protocol):
 
     # --- External-ID lookup ---
 
-    def find_item_by_external_id(self, external_id: str) -> Item | None:
+    def get_item_by_external_id(self, external_id: str) -> Item | None:
         """Return the item with the given external id, or ``None``.
 
         Args:
@@ -527,7 +514,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_category_by_external_id(self, external_id: str) -> Category | None:
+    def get_category_by_external_id(self, external_id: str) -> Category | None:
         """Return the category with the given external id, or ``None``.
 
         Args:
@@ -541,7 +528,7 @@ class TaxomeshRepositoryBase(Protocol):
             TaxomeshRepositoryError: On storage failure.
         """
 
-    def map_items_by_id(
+    def get_many_items_by_id(
         self,
         item_ids: Collection[UUID],
         *,
@@ -567,7 +554,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_categories_by_id(
+    def get_many_categories_by_id(
         self,
         category_ids: Collection[UUID],
         *,
@@ -594,7 +581,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_items_by_external_id(
+    def get_many_items_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -621,7 +608,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_item_ids_by_external_id(
+    def get_many_item_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -652,7 +639,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_categories_by_external_id(
+    def get_many_categories_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -682,7 +669,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def map_category_ids_by_external_id(
+    def get_many_category_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -716,7 +703,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_item_by_slug(self, slug: str) -> Item | None:
+    def get_item_by_slug(self, slug: str) -> Item | None:
         """Return the item with the given non-empty slug, or ``None``.
 
         Args:
@@ -730,7 +717,7 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def find_category_by_slug(self, slug: str) -> Category | None:
+    def get_category_by_slug(self, slug: str) -> Category | None:
         """Return the category with the given non-empty slug, or ``None``.
 
         Args:
@@ -744,25 +731,45 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    # --- Configuration introspection ---
+    def get_many_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+        """Return the items whose slug is in ``slugs``, keyed by slug.
 
-    @property
-    def config_summary(self) -> str:
-        """Text, for a person to read, that describes the configuration of this repository.
-
-        An implementation must keep this contract:
-
-        - The text is not empty.
-        - Reading it never raises.
-        - The text contains no password, credential or other secret: the implementation removes
-          or masks each sensitive value.
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled items, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching item.
 
         Returns:
-            A description of the configuration of the repository, not empty, for a person to read.
-            Examples are the path of the storage file, a connection string without its secrets, and
-            the name of a data source.
+            A mapping from the slug of each stored item to its row. The mapping leaves out a slug that no
+            stored item has, and the member raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
         """
         ...
+
+    def get_many_categories_by_slug(
+        self, slugs: Collection[str], *, enabled: bool | None = None
+    ) -> Mapping[str, Category]:
+        """Return the categories whose slug is in ``slugs``, keyed by slug.
+
+        The service leaves out the implicit root, and the repository does not.
+
+        Args:
+            slugs: The slugs to look up, none of them empty, with no duplicates.
+            enabled: ``True`` returns only the enabled categories, ``False`` only the disabled ones, and
+                ``None`` (the default) every matching category.
+
+        Returns:
+            A mapping from the slug of each stored category to its row. The mapping leaves out a slug that no
+            stored category has, and the member raises no error.
+
+        Raises:
+            TaxomeshRepositoryError: On storage failure.
+        """
+        ...
+
+    # --- Configuration introspection ---
 
     def describe(self) -> RepositoryInfo:
         """Return what this repository reports about itself.
@@ -789,15 +796,15 @@ class TaxomeshRepositoryBase(Protocol):
         """
         ...
 
-    def delete_item_parent_link(self, item_id: UUID, category_id: UUID) -> bool:
-        """Delete the placement of this item in this category.
+    def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
+        """Delete the category link of this item in this category.
 
         Args:
             item_id: The identifier of the item.
             category_id: The identifier of the category.
 
         Returns:
-            ``True`` if the repository found and deleted the placement. ``False`` if the placement
+            ``True`` if the repository found and deleted the category link. ``False`` if the category link
             was not stored.
 
         Raises:
@@ -824,50 +831,17 @@ class TaxomeshRepositoryBase(Protocol):
 
     def list_item_relation_links(
         self,
-        item_id: UUID,
-        *,
-        relation_types: Collection[str] | None = None,
-        direction: Literal["outgoing", "incoming", "both"] = "outgoing",
-    ) -> Sequence[ItemRelationLink]:
-        """Return the relations of one item, ordered by sort index.
-
-        The order is ``(sort_index ASC, source_item_id ASC, target_item_id ASC)``. The filters
-        apply before the sort.
-
-        Args:
-            item_id: The identifier of the item.
-            relation_types: The relation types to keep, already stripped and in lowercase, as
-                :meth:`list_item_relation_links_batch` takes them. ``None`` or an empty collection
-                is no filter.
-            direction: ``"outgoing"`` returns the links whose ``source_item_id`` is ``item_id``.
-                ``"incoming"`` returns the links whose ``target_item_id`` is ``item_id``.
-                ``"both"`` returns the links whose source *or* target is ``item_id``, each link at
-                most once.
-
-        Returns:
-            The matching relations, ordered by ``(sort_index ASC, source_item_id ASC,
-            target_item_id ASC)``. Empty when none match.
-
-        Raises:
-            TypeError: If ``relation_types`` is a ``str``: one type goes in a list.
-            TaxomeshRepositoryError: On storage failure.
-        """
-        ...
-
-    def list_item_relation_links_batch(
-        self,
         item_ids: Collection[UUID],
         *,
         relation_types: Collection[str] | None = None,
         direction: Literal["outgoing", "incoming", "both"] = "outgoing",
     ) -> Sequence[ItemRelationLink]:
-        """Return the relations of many items, by direction.
+        """Return the relations of the given items, by direction.
 
-        One call replaces a loop of :meth:`list_item_relation_links` calls, one for each item: the
-        N+1 query pattern. The repository reads every given item in one query, whatever the
-        *direction*: ``"both"`` also uses one ``source OR target`` query, and not two. The storage
-        may limit the number of parameters in one query. The repository may then cut ``item_ids``
-        into parts that fit, and read each part in one such query, as ``DjangoRepository`` does.
+        The repository reads every given item in one query, whatever the *direction*: ``"both"``
+        also uses one ``source OR target`` query, and not two. The storage may limit the number of
+        parameters in one query. The repository may then cut ``item_ids`` into parts that fit, and
+        read each part in one such query, as ``DjangoRepository`` does.
 
         What each direction selects, and its fixed order:
 
@@ -879,10 +853,10 @@ class TaxomeshRepositoryBase(Protocol):
           target, ordered by ``(sort_index, source_item_id, target_item_id)``.
 
         Args:
-            item_ids: The identifiers of the items. An empty collection returns ``[]`` at once,
-                and the repository does not read storage.
-            relation_types: The relation types to keep. ``None`` or ``[]`` is no filter: the
-                repository returns every type.
+            item_ids: The identifiers of the items, also for one item. An empty collection returns
+                ``[]`` at once, and the repository does not read storage.
+            relation_types: The relation types to keep, already stripped and in lowercase. ``None``
+                or ``[]`` is no filter: the repository returns every type.
             direction: The end of the link that the given items are matched on.
 
         Returns:
@@ -894,7 +868,7 @@ class TaxomeshRepositoryBase(Protocol):
             # links: item_a --(related_to)--> item_b
             #        item_c --(related_to)--> item_b
 
-            links = repo.list_item_relation_links_batch(
+            links = repo.list_item_relation_links(
                 [item_b_id],
                 direction="incoming",
                 relation_types=["related_to"],
@@ -933,27 +907,44 @@ class TaxomeshRepositoryBase(Protocol):
         ...
 
 
-@runtime_checkable
-class TaxomeshPagedRepositoryBase(Protocol):
-    """The optional members that read one page of a listing in storage.
+class TaxomeshOptionalRepositoryBase(Protocol):
+    """The optional members of the port: what a backend may do in storage for the service.
 
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
+    A backend implements any of the members below beside ``TaxomeshRepositoryBase``, one by one. The
+    port requires none of them, and none requires another. ``DjangoRepository`` implements them all.
+    ``YamlRepository`` and ``JsonRepository`` implement the two that store many links and the three
+    counts: their store is in memory, so the others would save them nothing.
 
-    The service checks the repository with ``isinstance`` once, when it builds its collections. It
-    calls a member below only for a call that gives a page, ``limit`` or ``offset``, and only for a
-    listing whose order comes from storage. The recursive item listing and the item listing filtered
-    by a tag alone have an order that the service makes, so the service never calls a member for
-    them. A page of the recursive listing uses ``TaxomeshItemIdsRepositoryBase`` when the repository
-    has it. For every other page that no extension serves, the service reads the full listing and
-    slices it.
+    ``TaxomeshService`` looks for each member once, when it is built. A repository has a member when
+    it has a callable attribute of that name, so a member that ``__getattr__`` gives counts. The
+    service then calls a member that the repository has, and reads or writes through the port when
+    it lacks it, with the same result:
 
-    The service checks that each filter names a stored entity before the call. It passes only an
-    ``offset`` that is an ``int`` of at least 0, and a ``limit`` that is ``None`` or an ``int`` of at
-    least 1.
+    - ``list_items_page`` and ``list_categories_page`` read one page, ``limit`` or ``offset``, of a
+      listing whose order comes from storage. Without one, the service reads the full listing and
+      slices it. The recursive item listing and the item listing filtered by a tag alone have an
+      order that the service makes, so the service never calls ``list_items_page`` for them.
+    - ``list_item_ids_in_categories`` orders the identifiers of a page, and of a count, of the recursive item
+      listing. Without it, the service reads the full listing.
+    - ``save_item_category_links`` and ``save_category_parent_links`` store, in one call inside the
+      ``atomic()`` block, every link that a ``reorder`` or a ``move`` orders. Without one, the
+      service stores the links one at a time.
+    - ``get_last_item_category_link`` and ``get_last_category_parent_link`` find the last link of a
+      category when a new link gets no position: in ``items.add_to_category`` and ``categories.add_parent``
+      given no ``sort_index``, and in every write that makes a category a root category. Without
+      one, the service lists the links of the category.
+    - ``count_items``, ``count_categories`` and ``count_tags`` count rows for ``count`` given no
+      ``external_ids``, when the cache does not hold the listing, and for ``len()`` of a collection.
+      Without one, the service reads the rows and counts them.
+    - ``list_categories_by_name`` finds the implicit root by its reserved name when a service is built.
+      Without it, the service lists every category.
 
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards these members that way to ``TaxomeshPagedRepositoryBase.register``.
+    The service checks that each filter names a stored entity before it calls a member. It passes a
+    page only an ``offset`` that is an ``int`` of at least 0, and a ``limit`` that is ``None`` or an
+    ``int`` of at least 1.
+
+    The class is not for ``isinstance``, which would ask for all the members together. A backend
+    that implements them all may name the class in an annotation, and mypy then checks each signature.
     """
 
     def list_items_page(
@@ -972,15 +963,15 @@ class TaxomeshPagedRepositoryBase(Protocol):
         - With no filter, the rows of ``list_items(enabled=enabled)``, ordered by
           ``(name ASC, item_id ASC)``.
         - With ``tag_id`` alone, the same rows and order, keeping only the items that have the tag.
-        - With ``category_id``, the items placed in that category that ``enabled`` keeps, ordered by
-          the ``(sort_index ASC, item_id ASC)`` of their placements. With ``tag_id`` too, only the
+        - With ``category_id``, the items in that category that ``enabled`` keeps, ordered by
+          the ``(sort_index ASC, item_id ASC)`` of their category links. With ``tag_id`` too, only the
           items that have the tag.
 
         Then the member cuts the rows: ``rows[offset:offset + limit]``, or ``rows[offset:]`` when
         ``limit`` is ``None``. An item comes at most once.
 
         Args:
-            category_id: When given, only the items placed in this category.
+            category_id: When given, only the items in this category.
             tag_id: When given, only the items that have this tag.
             enabled: ``True`` (the default) returns only the enabled items, ``False`` only the
                 disabled ones, and ``None`` all of them.
@@ -1015,8 +1006,8 @@ class TaxomeshPagedRepositoryBase(Protocol):
           ``(name ASC, category_id ASC)``.
         - With ``parent_category_id``, the children of that parent that ``enabled`` keeps, ordered
           by the ``(sort_index ASC, category_id ASC)`` of their parent links.
-        - With ``item_id``, the categories that the item is placed in that ``enabled`` keeps,
-          ordered by the ``(sort_index ASC, category_id ASC)`` of its placements.
+        - With ``item_id``, the categories that the item is in that ``enabled`` keeps,
+          ordered by the ``(sort_index ASC, category_id ASC)`` of its category links.
 
         The implicit root is never in a page and never takes a position. It is the ``Category`` named
         ``__root__`` that holds no parent link: every other category holds one. Leave it out by both,
@@ -1028,7 +1019,7 @@ class TaxomeshPagedRepositoryBase(Protocol):
 
         Args:
             parent_category_id: When given, only the children of this parent.
-            item_id: When given, only the categories that this item is placed in.
+            item_id: When given, only the categories that this item is in.
             enabled: ``True`` (the default) returns only the enabled categories, ``False`` only the
                 disabled ones, and ``None`` all of them.
             offset: The position of the first row of the page. Any ``int`` from 0 is accepted. A
@@ -1045,31 +1036,14 @@ class TaxomeshPagedRepositoryBase(Protocol):
         """
         ...
 
-
-@runtime_checkable
-class TaxomeshItemIdsRepositoryBase(Protocol):
-    """The optional member that orders the identifiers of the items placed in several categories.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``, with or without
-    ``TaxomeshPagedRepositoryBase``. ``DjangoRepository`` implements it.
-
-    The service checks the repository with ``isinstance`` once, when it builds its item collection.
-    It calls the member only for a page, ``limit`` or ``offset``, of the recursive item listing, and
-    for the count of that listing. The service walks the category graph and gives the member the
-    categories in walk order. For a page, it cuts the answer and reads the rows of that page. For a
-    count, it takes the length of the answer. On a backend without this extension, the service reads
-    the full listing.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards the member that way to ``TaxomeshItemIdsRepositoryBase.register``.
-    """
-
-    def list_placed_item_ids(self, category_ids: Sequence[UUID], *, enabled: bool | None = True) -> Sequence[UUID]:
-        """Return the identifiers of the items placed in these categories, each item once.
+    def list_item_ids_in_categories(
+        self, category_ids: Sequence[UUID], *, enabled: bool | None = True
+    ) -> Sequence[UUID]:
+        """Return the identifiers of the items in these categories, each item once.
 
         The order is the order of ``category_ids``, then the ``(sort_index ASC, item_id ASC)`` of the
-        placements in each category. An item placed in several of the categories takes the position
-        of its first placement in that order.
+        category links in each category. An item in several of the categories takes the position
+        of its first category link in that order.
 
         Args:
             category_ids: The identifiers of the categories, in order. A category given twice counts
@@ -1085,34 +1059,15 @@ class TaxomeshItemIdsRepositoryBase(Protocol):
         """
         ...
 
+    def save_item_category_links(self, links: Collection[ItemCategoryLink]) -> None:
+        """Store each category link as ``save_item_category_link`` does, all in one write.
 
-@runtime_checkable
-class TaxomeshBatchRepositoryBase(Protocol):
-    """The optional members that store many links in one write.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``YamlRepository``, ``JsonRepository`` and
-    ``DjangoRepository`` implement it.
-
-    The service checks the repository with ``isinstance`` once, when it builds its collections. The
-    ``reorder`` and ``move`` members of ``svc.items`` and ``svc.categories`` then give a member below,
-    in one call inside their ``atomic()`` block, every link that they order. They make no call when
-    there is no link to store. On a backend without this extension, they store the links one at a
-    time, with ``save_item_parent_link`` or ``save_category_parent_link``.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards these members that way to ``TaxomeshBatchRepositoryBase.register``.
-    """
-
-    def save_item_parent_links(self, links: Collection[ItemParentLink]) -> None:
-        """Store each placement as ``save_item_parent_link`` does, all in one write.
-
-        The repository inserts a placement that is not stored, and updates the ``sort_index`` of one
-        that is. Of two placements with the same ``(item_id, category_id)``, it stores the last. It
-        changes no other placement.
+        The repository inserts a category link that is not stored, and updates the ``sort_index`` of one
+        that is. Of two category links with the same ``(item_id, category_id)``, it stores the last. It
+        changes no other category link.
 
         Args:
-            links: The placements to store. When it is empty, the repository writes nothing.
+            links: The category links to store. When it is empty, the repository writes nothing.
 
         Raises:
             TaxomeshRepositoryError: On storage failure. Nothing is written.
@@ -1134,29 +1089,10 @@ class TaxomeshBatchRepositoryBase(Protocol):
         """
         ...
 
+    def get_last_item_category_link(self, category_id: UUID) -> ItemCategoryLink | None:
+        """Return the category link of this category with the largest ``sort_index``, or ``None``.
 
-@runtime_checkable
-class TaxomeshLastLinkRepositoryBase(Protocol):
-    """The optional members that find the last item, or the last child, of a category in storage.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
-
-    The service checks the repository with ``isinstance`` once, when it builds its collections. It
-    calls a member below when a new link gets no position: in ``items.place_in`` and
-    ``categories.add_parent`` given no ``sort_index``, and in every write that puts a category at the
-    top level. On a backend without this extension, the service lists the links of the category
-    instead, and gives the same position.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards these members that way to
-    ``TaxomeshLastLinkRepositoryBase.register``.
-    """
-
-    def find_last_item_parent_link(self, category_id: UUID) -> ItemParentLink | None:
-        """Return the placement of this category with the largest ``sort_index``, or ``None``.
-
-        When several placements share the largest ``sort_index``, the member may return any of them:
+        When several category links share the largest ``sort_index``, the member may return any of them:
         the service uses only the ``sort_index``. The service calls the member inside an ``atomic()``
         block, so the member must see the writes of that block.
 
@@ -1164,20 +1100,20 @@ class TaxomeshLastLinkRepositoryBase(Protocol):
             category_id: The identifier of the category.
 
         Returns:
-            The last placement, or ``None`` when the category holds no item or is not stored.
+            The last category link, or ``None`` when the category holds no item or is not stored.
 
         Raises:
             TaxomeshRepositoryError: On storage failure.
         """
         ...
 
-    def find_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
+    def get_last_category_parent_link(self, parent_category_id: UUID) -> CategoryParentLink | None:
         """Return the link of a child to this parent with the largest ``sort_index``, or ``None``.
 
-        A tie and the writes of the block are as for :meth:`find_last_item_parent_link`.
+        A tie and the writes of the block are as for :meth:`get_last_item_category_link`.
 
         Args:
-            parent_category_id: The identifier of the parent. For the top level, the service gives
+            parent_category_id: The identifier of the parent. For the root categories, the service gives
                 the identifier of the implicit root.
 
         Returns:
@@ -1188,35 +1124,13 @@ class TaxomeshLastLinkRepositoryBase(Protocol):
         """
         ...
 
-
-@runtime_checkable
-class TaxomeshCountRepositoryBase(Protocol):
-    """The optional members that count stored rows without a listing.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``YamlRepository``, ``JsonRepository`` and
-    ``DjangoRepository`` implement it.
-
-    The service checks the repository with ``isinstance`` once, when it builds its collections.
-    ``svc.items.count`` and ``svc.categories.count`` call a member below when they are given no
-    ``external_ids`` and the cache does not hold the listing. The recursive item count is the
-    exception: it uses ``TaxomeshItemIdsRepositoryBase``, or the listing. ``len()`` of a collection
-    always calls a member. On a backend without this extension, the service reads the rows and counts
-    them.
-
-    The service checks that each filter names a stored entity before the call.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards these members that way to ``TaxomeshCountRepositoryBase.register``.
-    """
-
     def count_items(
         self, *, category_id: UUID | None = None, tag_id: UUID | None = None, enabled: bool | None = True
     ) -> int:
         """Return the number of stored items that the filters and ``enabled`` keep, each item once.
 
         Args:
-            category_id: When given, only the items placed in this category.
+            category_id: When given, only the items in this category.
             tag_id: When given, only the items that have this tag. With ``category_id`` too, an item
                 must match both.
             enabled: ``True`` (the default) counts only the enabled items, ``False`` only the
@@ -1237,13 +1151,13 @@ class TaxomeshCountRepositoryBase(Protocol):
 
         The count never includes the implicit root. It is the ``Category`` named ``__root__`` that
         holds no parent link: every other category holds one. Leave it out by both, not by the name
-        alone, as ``TaxomeshPagedRepositoryBase.list_categories_page`` says.
+        alone, as ``list_categories_page`` says.
 
         The service never passes both filters. A backend may raise ``ValueError`` for that call.
 
         Args:
             parent_category_id: When given, only the children of this parent.
-            item_id: When given, only the categories that this item is placed in.
+            item_id: When given, only the categories that this item is in.
             enabled: ``True`` (the default) counts only the enabled categories, ``False`` only the
                 disabled ones, and ``None`` all of them.
 
@@ -1266,23 +1180,7 @@ class TaxomeshCountRepositoryBase(Protocol):
         """
         ...
 
-
-@runtime_checkable
-class TaxomeshCategoryNameRepositoryBase(Protocol):
-    """The optional member that finds the categories of one name in storage.
-
-    A backend may implement this extension beside ``TaxomeshRepositoryBase``. The port does not
-    require it, and no member of the port changes for it. ``DjangoRepository`` implements it.
-
-    ``TaxomeshService`` calls the member when it is built, to find the implicit root by its reserved
-    name. On a backend without this extension, it lists every category instead.
-
-    The service checks with ``isinstance``, which does not see a member that ``__getattr__`` gives.
-    So pass a class that forwards this member that way to
-    ``TaxomeshCategoryNameRepositoryBase.register``.
-    """
-
-    def list_categories_named(self, name: str) -> Sequence[Category]:
+    def list_categories_by_name(self, name: str) -> Sequence[Category]:
         """Return the stored categories with this name, enabled or not, ordered by ``category_id``.
 
         A database may compare names under a collation that ignores case or accents, so the member

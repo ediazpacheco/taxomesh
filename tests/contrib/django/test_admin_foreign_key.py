@@ -1,4 +1,4 @@
-"""Tests for TaxomeshLinkedFKWidget and TaxomeshLinkedFKMixin."""
+"""Tests for TaxomeshForeignKeyWidget and TaxomeshForeignKeyMixin."""
 
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
@@ -10,21 +10,21 @@ django = pytest.importorskip("django", reason="Django is not installed")
 from django.contrib import admin  # noqa: E402
 from django.db import models  # noqa: E402
 
-from taxomesh.contrib.django.admin import TaxomeshLinkedFKMixin  # noqa: E402
+from taxomesh.contrib.django.admin import TaxomeshForeignKeyMixin  # noqa: E402
 
 pytestmark = pytest.mark.django_db
 
 # Django cannot subscript ``ModelAdmin`` at run time; the type checker reads it with a model. The
 # admin's own model plays no part here: these tests call only ``formfield_for_foreignkey``.
 if TYPE_CHECKING:
-    from taxomesh.contrib.django.widgets import TaxomeshLinkedFKWidget
+    from taxomesh.contrib.django.widgets import TaxomeshForeignKeyWidget
 
     _ModelAdminBase = admin.ModelAdmin[models.Model]
 else:
     _ModelAdminBase = admin.ModelAdmin
 
 
-class _ConsumerAdmin(TaxomeshLinkedFKMixin, _ModelAdminBase):
+class _ConsumerAdmin(TaxomeshForeignKeyMixin, _ModelAdminBase):
     """A consumer's admin using the mixin."""
 
 
@@ -33,11 +33,11 @@ class _ConsumerAdmin(TaxomeshLinkedFKMixin, _ModelAdminBase):
 # ---------------------------------------------------------------------------
 
 
-def _make_widget(related_model: type[models.Model]) -> "TaxomeshLinkedFKWidget":
-    """Build a TaxomeshLinkedFKWidget with a mocked field pointing to related_model."""
+def _make_widget(related_model: type[models.Model]) -> "TaxomeshForeignKeyWidget":
+    """Build a TaxomeshForeignKeyWidget with a mocked field pointing to related_model."""
     from django.contrib import admin  # noqa: PLC0415
 
-    from taxomesh.contrib.django.widgets import TaxomeshLinkedFKWidget  # noqa: PLC0415
+    from taxomesh.contrib.django.widgets import TaxomeshForeignKeyWidget  # noqa: PLC0415
 
     mock_field = MagicMock()
     mock_field.remote_field.model = related_model
@@ -48,7 +48,7 @@ def _make_widget(related_model: type[models.Model]) -> "TaxomeshLinkedFKWidget":
     # AutocompleteMixin.optgroups accesses self.choices.field.empty_values
     mock_choices = MagicMock()
     mock_choices.field.empty_values = ["", None]
-    widget = TaxomeshLinkedFKWidget(field=mock_field, admin_site=admin.site)
+    widget = TaxomeshForeignKeyWidget(field=mock_field, admin_site=admin.site)
     widget.choices = mock_choices
     return widget
 
@@ -144,17 +144,17 @@ def test_widget_render_with_category_value(db: object) -> None:
 
 
 # ---------------------------------------------------------------------------
-# TaxomeshLinkedFKMixin: Item FK field uses TaxomeshLinkedFKWidget
+# TaxomeshForeignKeyMixin: Item FK field uses TaxomeshForeignKeyWidget
 # ---------------------------------------------------------------------------
 
 
 def test_mixin_item_fk_uses_widget() -> None:
-    """formfield_for_foreignkey returns TaxomeshLinkedFKWidget for an ItemModel FK."""
+    """formfield_for_foreignkey returns TaxomeshForeignKeyWidget for an ItemModel FK."""
     from django.contrib import admin  # noqa: PLC0415
     from django.http import HttpRequest  # noqa: PLC0415
 
     from taxomesh.contrib.django.models import ItemModel  # noqa: PLC0415
-    from taxomesh.contrib.django.widgets import TaxomeshLinkedFKWidget  # noqa: PLC0415
+    from taxomesh.contrib.django.widgets import TaxomeshForeignKeyWidget  # noqa: PLC0415
 
     mock_db_field = MagicMock()
     mock_db_field.related_model = ItemModel
@@ -178,21 +178,21 @@ def test_mixin_item_fk_uses_widget() -> None:
         ma.formfield_for_foreignkey(mock_db_field, request)
 
     assert "widget" in captured
-    assert isinstance(captured["widget"], TaxomeshLinkedFKWidget)
+    assert isinstance(captured["widget"], TaxomeshForeignKeyWidget)
 
 
 # ---------------------------------------------------------------------------
-# TaxomeshLinkedFKMixin: Category FK field uses TaxomeshLinkedFKWidget
+# TaxomeshForeignKeyMixin: Category FK field uses TaxomeshForeignKeyWidget
 # ---------------------------------------------------------------------------
 
 
 def test_mixin_category_fk_uses_widget() -> None:
-    """formfield_for_foreignkey returns TaxomeshLinkedFKWidget for a CategoryModel FK."""
+    """formfield_for_foreignkey returns TaxomeshForeignKeyWidget for a CategoryModel FK."""
     from django.contrib import admin  # noqa: PLC0415
     from django.http import HttpRequest  # noqa: PLC0415
 
     from taxomesh.contrib.django.models import CategoryModel  # noqa: PLC0415
-    from taxomesh.contrib.django.widgets import TaxomeshLinkedFKWidget  # noqa: PLC0415
+    from taxomesh.contrib.django.widgets import TaxomeshForeignKeyWidget  # noqa: PLC0415
 
     mock_db_field = MagicMock()
     mock_db_field.related_model = CategoryModel
@@ -214,21 +214,21 @@ def test_mixin_category_fk_uses_widget() -> None:
         ma.formfield_for_foreignkey(mock_db_field, request)
 
     assert "widget" in captured
-    assert isinstance(captured["widget"], TaxomeshLinkedFKWidget)
+    assert isinstance(captured["widget"], TaxomeshForeignKeyWidget)
 
 
 # ---------------------------------------------------------------------------
-# TaxomeshLinkedFKMixin: unrelated FK does not use TaxomeshLinkedFKWidget
+# TaxomeshForeignKeyMixin: unrelated FK does not use TaxomeshForeignKeyWidget
 # ---------------------------------------------------------------------------
 
 
 def test_mixin_unrelated_fk_unchanged() -> None:
-    """formfield_for_foreignkey does not inject TaxomeshLinkedFKWidget for unrelated FKs."""
+    """formfield_for_foreignkey does not inject TaxomeshForeignKeyWidget for unrelated FKs."""
     from django.contrib import admin  # noqa: PLC0415
     from django.contrib.auth.models import User  # noqa: PLC0415
     from django.http import HttpRequest  # noqa: PLC0415
 
-    from taxomesh.contrib.django.widgets import TaxomeshLinkedFKWidget  # noqa: PLC0415
+    from taxomesh.contrib.django.widgets import TaxomeshForeignKeyWidget  # noqa: PLC0415
 
     mock_db_field = MagicMock()
     mock_db_field.related_model = User  # unrelated model
@@ -248,5 +248,5 @@ def test_mixin_unrelated_fk_unchanged() -> None:
     with patch.object(admin.ModelAdmin, "formfield_for_foreignkey", _fake_super_formfield):
         ma.formfield_for_foreignkey(mock_db_field, request)
 
-    # No 'widget' key injected, or if injected it must not be TaxomeshLinkedFKWidget
-    assert "widget" not in captured or not isinstance(captured.get("widget"), TaxomeshLinkedFKWidget)
+    # No 'widget' key injected, or if injected it must not be TaxomeshForeignKeyWidget
+    assert "widget" not in captured or not isinstance(captured.get("widget"), TaxomeshForeignKeyWidget)

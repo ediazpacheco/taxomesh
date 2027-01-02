@@ -6,7 +6,7 @@ import pytest
 
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.models import CategoryParentLink
-from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshCyclicDependencyError
+from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshCycleError
 
 from .conftest import InMemoryRepository
 
@@ -146,7 +146,7 @@ def test_categories_remove_parent_raises_if_category_not_found(service: Taxomesh
 
 
 def test_categories_add_parent_self_reference_raises_cyclic_error(service: TaxomeshService) -> None:
-    """categories.add_parent(A, A) raises TaxomeshCyclicDependencyError with a clear message."""
+    """categories.add_parent(A, A) raises TaxomeshCycleError with a clear message."""
     cat = service.categories.create(name="SelfRef")
-    with pytest.raises(TaxomeshCyclicDependencyError, match="cannot be its own parent"):
+    with pytest.raises(TaxomeshCycleError, match="cannot be its own parent"):
         service.categories.add_parent(cat.category_id, cat.category_id)

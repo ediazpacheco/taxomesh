@@ -35,7 +35,7 @@ class TestAnUpdateKeepsAnotherServicesChange:
         version = renamed.version if with_version else None
         target = held if by_row else held.item_id
         updated = service.items.update(target, metadata={"k": 1}, expected_version=version)
-        stored = service.repository.find_item(held.item_id)
+        stored = service.repository.get_item_by_id(held.item_id)
         assert stored is not None
         assert (updated.name, stored.name, stored.version, dict(stored.metadata)) == ("Mina", "Mina", 2, {"k": 1})
 
@@ -50,7 +50,7 @@ class TestAnUpdateKeepsAnotherServicesChange:
         version = renamed.version if with_version else None
         target = held if by_row else held.category_id
         updated = service.categories.update(target, description="danced", expected_version=version)
-        stored = service.repository.find_category(held.category_id)
+        stored = service.repository.get_category_by_id(held.category_id)
         assert stored is not None
         assert (updated.name, stored.name, stored.version, stored.description) == ("Milonga", "Milonga", 2, "danced")
 
@@ -59,7 +59,7 @@ class TestAnUpdateKeepsAnotherServicesChange:
         assert service.tags[held] == held
         other.tags.update(held, name="pinned")
         service.tags.update(held, metadata={"k": 1})
-        stored = service.repository.find_tag(held.tag_id)
+        stored = service.repository.get_tag_by_id(held.tag_id)
         assert stored is not None
         assert (stored.name, dict(stored.metadata)) == ("pinned", {"k": 1})
 
@@ -73,7 +73,7 @@ class TestAnUpdateOfADeletedRow:
         other.items.delete(held)
         with pytest.raises(TaxomeshItemNotFoundError):
             service.items.update(held, name="Mina")
-        assert service.repository.find_item(held.item_id) is None
+        assert service.repository.get_item_by_id(held.item_id) is None
 
     def test_a_category(self, service: TaxomeshService, other: TaxomeshService) -> None:
         held = service.categories.create("Tango")
@@ -81,60 +81,60 @@ class TestAnUpdateOfADeletedRow:
         other.categories.delete(held)
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.categories.update(held, name="Milonga")
-        assert service.repository.find_category(held.category_id) is None
+        assert service.repository.get_category_by_id(held.category_id) is None
 
 
 class TestALinkWriteNamingADeletedRow:
     """Each row a link write names is checked in storage, so no link names a deleted row."""
 
-    def test_place_in_a_deleted_item(self, service: TaxomeshService, other: TaxomeshService) -> None:
+    def test_add_to_category_a_deleted_item(self, service: TaxomeshService, other: TaxomeshService) -> None:
         item = service.items.create("Percanta")
         category = service.categories.create("Tango")
         assert (service.items[item], service.categories[category]) == (item, category)
         other.items.delete(item)
         with pytest.raises(TaxomeshItemNotFoundError):
-            service.items.place_in(item, category)
-        assert not service.repository.list_item_parent_links(item_ids=[item.item_id])
+            service.items.add_to_category(item, category)
+        assert not service.repository.list_item_category_links(item_ids=[item.item_id])
 
-    def test_place_in_a_deleted_category(self, service: TaxomeshService, other: TaxomeshService) -> None:
+    def test_add_to_category_a_deleted_category(self, service: TaxomeshService, other: TaxomeshService) -> None:
         item = service.items.create("Percanta")
         category = service.categories.create("Tango")
         assert (service.items[item], service.categories[category]) == (item, category)
         other.categories.delete(category)
         with pytest.raises(TaxomeshCategoryNotFoundError):
-            service.items.place_in(item, category)
-        assert not service.repository.list_item_parent_links(category_ids=[category.category_id])
+            service.items.add_to_category(item, category)
+        assert not service.repository.list_item_category_links(category_ids=[category.category_id])
 
-    def test_relate_to_a_deleted_item(self, service: TaxomeshService, other: TaxomeshService) -> None:
+    def test_add_relation_to_a_deleted_item(self, service: TaxomeshService, other: TaxomeshService) -> None:
         source = service.items.create("Percanta")
         target = service.items.create("Mina")
         assert (service.items[source], service.items[target]) == (source, target)
         other.items.delete(target)
         with pytest.raises(TaxomeshItemNotFoundError):
-            service.items.relate(source, target, "related_to")
-        assert not service.repository.list_item_relation_links(source.item_id)
+            service.items.add_relation(source, target, "related_to")
+        assert not service.repository.list_item_relation_links([source.item_id])
 
     def test_items_move_a_deleted_item(self, service: TaxomeshService, other: TaxomeshService) -> None:
         item = service.items.create("Percanta")
         leaving = service.categories.create("Tango")
         joining = service.categories.create("Milonga")
-        service.items.place_in(item, leaving)
+        service.items.add_to_category(item, leaving)
         assert service.items[item] == item
         other.items.delete(item)
         with pytest.raises(TaxomeshItemNotFoundError):
             service.items.move(item, from_category=leaving, to_category=joining)
-        assert not service.repository.list_item_parent_links(item_ids=[item.item_id])
+        assert not service.repository.list_item_category_links(item_ids=[item.item_id])
 
     def test_items_move_into_a_deleted_category(self, service: TaxomeshService, other: TaxomeshService) -> None:
         item = service.items.create("Percanta")
         leaving = service.categories.create("Tango")
         joining = service.categories.create("Milonga")
-        service.items.place_in(item, leaving)
+        service.items.add_to_category(item, leaving)
         assert service.categories[joining] == joining
         other.categories.delete(joining)
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.items.move(item, from_category=leaving, to_category=joining)
-        links = service.repository.list_item_parent_links(item_ids=[item.item_id])
+        links = service.repository.list_item_category_links(item_ids=[item.item_id])
         assert [link.category_id for link in links] == [leaving.category_id]
 
     def test_categories_move_under_a_deleted_parent(self, service: TaxomeshService, other: TaxomeshService) -> None:
@@ -145,7 +145,7 @@ class TestALinkWriteNamingADeletedRow:
         with pytest.raises(TaxomeshCategoryNotFoundError):
             service.categories.move(category, from_parent=None, to_parent=parent)
         assert not service.repository.list_category_parent_links(parent_category_ids=[parent.category_id])
-        assert [row.name for row in other.categories.roots()] == ["Tango"]
+        assert [row.name for row in other.categories.list_roots()] == ["Tango"]
 
     def test_categories_move_a_deleted_category(self, service: TaxomeshService, other: TaxomeshService) -> None:
         category = service.categories.create("Tango")

@@ -6,9 +6,9 @@ they mean:
 ====================================  =================  ==========================
 member kind                           default            meaning
 ====================================  =================  ==========================
-``list``, ``roots``, ``search``,      ``enabled=True``   enabled rows only
-``list_related``,
-``get_many_related``, ``graph()``
+``list``, ``list_roots``,             ``enabled=True``   enabled rows only
+``search``, ``list_related_items``,
+``get_many_related_items``, ``load_graph()``
 ``get_many``, ``get_many_by_*``       ``enabled=None``   unfiltered — agrees with ``get``
 ``get``, ``get_by_*``, ``[...]``,     *no parameter*     unfiltered, always
 ``in``, ``len``
@@ -41,22 +41,24 @@ type Member = tuple[str, Callable[..., object]]
 FILTERING: list[Member] = [
     ("CategoryCollection.list", CategoryCollection.list),
     ("CategoryCollection.count", CategoryCollection.count),
-    ("CategoryCollection.roots", CategoryCollection.roots),
+    ("CategoryCollection.list_roots", CategoryCollection.list_roots),
     ("CategoryCollection.search", CategoryCollection.search),
     ("ItemCollection.list", ItemCollection.list),
     ("ItemCollection.count", ItemCollection.count),
     ("ItemCollection.search", ItemCollection.search),
-    ("ItemCollection.list_related", ItemCollection.list_related),
-    ("ItemCollection.get_many_related", ItemCollection.get_many_related),
-    ("TaxomeshService.graph", TaxomeshService.graph),
+    ("ItemCollection.list_related_items", ItemCollection.list_related_items),
+    ("ItemCollection.get_many_related_items", ItemCollection.get_many_related_items),
+    ("TaxomeshService.load_graph", TaxomeshService.load_graph),
 ]
 
 # Bulk lookups: the plural of ``get``, so they must answer as ``get`` answers — unfiltered.
 BULK_LOOKUPS: list[Member] = [
     ("CategoryCollection.get_many", CategoryCollection.get_many),
     ("CategoryCollection.get_many_by_external_id", CategoryCollection.get_many_by_external_id),
+    ("CategoryCollection.get_many_by_slug", CategoryCollection.get_many_by_slug),
     ("ItemCollection.get_many", ItemCollection.get_many),
     ("ItemCollection.get_many_by_external_id", ItemCollection.get_many_by_external_id),
+    ("ItemCollection.get_many_by_slug", ItemCollection.get_many_by_slug),
 ]
 
 # Single-row lookups and the container builtins: the container is the whole store.
@@ -98,10 +100,12 @@ STRICT: list[Member] = [
     ("CategoryCollection.count", CategoryCollection.count),
     ("CategoryCollection.get_many", CategoryCollection.get_many),
     ("CategoryCollection.get_many_by_external_id", CategoryCollection.get_many_by_external_id),
+    ("CategoryCollection.get_many_by_slug", CategoryCollection.get_many_by_slug),
     ("ItemCollection.list", ItemCollection.list),
     ("ItemCollection.count", ItemCollection.count),
     ("ItemCollection.get_many", ItemCollection.get_many),
     ("ItemCollection.get_many_by_external_id", ItemCollection.get_many_by_external_id),
+    ("ItemCollection.get_many_by_slug", ItemCollection.get_many_by_slug),
     ("TagCollection.get_many", TagCollection.get_many),
 ]
 
@@ -118,7 +122,7 @@ def _ids(members: list[Member]) -> list[str]:
 
 @pytest.mark.parametrize(("label", "member"), FILTERING, ids=_ids(FILTERING))
 def test_filtering_members_default_to_enabled_only(label: str, member: Callable[..., object]) -> None:
-    """``list``, ``roots``, ``search``, the two related reads and ``graph()`` keep enabled rows by default."""
+    """``list``, ``list_roots``, ``search``, the two related reads and ``load_graph()`` keep enabled rows alone."""
     parameter = _enabled(member)
 
     assert parameter is not None, f"{label} must accept an enabled filter"
@@ -183,4 +187,4 @@ def test_strict_is_keyword_only_and_false_by_default(label: str, member: Callabl
 
 def test_get_many_related_takes_no_strict() -> None:
     """An item is left out of its answer when it has no related item, which is not an absent key."""
-    assert "strict" not in inspect.signature(ItemCollection.get_many_related).parameters
+    assert "strict" not in inspect.signature(ItemCollection.get_many_related_items).parameters

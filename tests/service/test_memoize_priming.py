@@ -106,7 +106,7 @@ class TestPrimingFromCategoryReads:
         cats = [svc.categories.create(f"C{i}") for i in range(3)]
         item = svc.items.create(name="I")
         for cat in cats:
-            svc.items.place_in(item.item_id, cat.category_id)
+            svc.items.add_to_category(item.item_id, cat.category_id)
 
         counting_service.cold()
         listed = svc.categories.list(item=item.item_id)
@@ -166,8 +166,8 @@ class TestReadThrough:
         counting_service.reads.reset()
         svc.categories.list(parent=parent.category_id)
 
-        assert counting_service.reads.count_of("map_categories_by_id") == 0
-        assert counting_service.reads.count_of("find_category") == 0
+        assert counting_service.reads.count_of("get_many_categories_by_id") == 0
+        assert counting_service.reads.count_of("get_category_by_id") == 0
 
     def test_a_mixed_batch_fetches_only_the_uncached_rows(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -187,7 +187,7 @@ class TestReadThrough:
 
         assert {c.category_id for c in listed} == {k.category_id for k in kids}
         # One batch, not one for each row that the cache does not hold, and not one for the cached ones.
-        assert counting_service.reads.count_of("map_categories_by_id") == 1
+        assert counting_service.reads.count_of("get_many_categories_by_id") == 1
 
 
 class TestWalkReadCounts:
@@ -201,7 +201,7 @@ class TestWalkReadCounts:
         assert walk(svc, root.category_id) == 12
         assert counting_service.reads.total == 18
         assert counting_service.reads.total < PER_ROW_WALK_12N
-        assert counting_service.reads.count_of("find_category") == 1
+        assert counting_service.reads.count_of("get_category_by_id") == 1
 
     def test_walk_84_nodes_depth_3(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -211,7 +211,7 @@ class TestWalkReadCounts:
         assert walk(svc, root.category_id) == 84
         assert counting_service.reads.total == 107
         assert counting_service.reads.total < PER_ROW_WALK_84N
-        assert counting_service.reads.count_of("find_category") == 1
+        assert counting_service.reads.count_of("get_category_by_id") == 1
 
     def test_walk_consumer_shaped_tree(self, counting_service: CountedService) -> None:
         """103, not 0 and not 102.
@@ -227,7 +227,7 @@ class TestWalkReadCounts:
         assert walk(svc, root.category_id) == 74
         assert counting_service.reads.total == 103
         assert counting_service.reads.total < PER_ROW_WALK_CONSUMER
-        assert counting_service.reads.count_of("find_category") == 1
+        assert counting_service.reads.count_of("get_category_by_id") == 1
 
     def test_a_second_walk_inside_the_ttl_costs_nothing(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -286,8 +286,8 @@ class TestRemainingCategoryPatterns:
         cats = [svc.categories.create(f"City{i}") for i in range(5)]
         items = [svc.items.create(name=f"M{i}") for i in range(40)]
         for index, item in enumerate(items):
-            svc.items.place_in(item.item_id, cats[index % 5].category_id)
-            svc.items.place_in(item.item_id, cats[(index + 1) % 5].category_id)
+            svc.items.add_to_category(item.item_id, cats[index % 5].category_id)
+            svc.items.add_to_category(item.item_id, cats[(index + 1) % 5].category_id)
 
         counting_service.cold()
         for item in items:
@@ -316,7 +316,7 @@ class TestColdCallCostUnchanged:
         item = svc.items.create(name="I")
         for index in range(5):
             cat = svc.categories.create(f"C{index}")
-            svc.items.place_in(item.item_id, cat.category_id)
+            svc.items.add_to_category(item.item_id, cat.category_id)
 
         counting_service.cold()
         svc.categories.list(item=item.item_id)
@@ -327,7 +327,7 @@ class TestColdCallCostUnchanged:
         cat = svc.categories.create("C")
         for index in range(20):
             item = svc.items.create(name=f"I{index}")
-            svc.items.place_in(item.item_id, cat.category_id)
+            svc.items.add_to_category(item.item_id, cat.category_id)
 
         counting_service.cold()
         svc.items.list(category=cat.category_id)
@@ -379,7 +379,7 @@ class TestPrimedEntriesStayCorrect:
         svc.categories._listing.clear_cache()
         counting_service.reads.reset()
         svc.categories.list(parent=parent.category_id)
-        assert counting_service.reads.count_of("map_categories_by_id") == 1
+        assert counting_service.reads.count_of("get_many_categories_by_id") == 1
 
     def test_an_absent_row_is_not_primed(self, counting_service: CountedService) -> None:
         svc = counting_service.service
@@ -440,7 +440,7 @@ class TestItemPathIsNotPrimed:
         cat = svc.categories.create("C")
         items = [svc.items.create(name=f"I{i}") for i in range(5)]
         for item in items:
-            svc.items.place_in(item.item_id, cat.category_id)
+            svc.items.add_to_category(item.item_id, cat.category_id)
 
         counting_service.cold()
         listed = svc.items.list(category=cat.category_id)
@@ -453,7 +453,7 @@ class TestItemPathIsNotPrimed:
         svc = counting_service.service
         cat = svc.categories.create("C")
         item = svc.items.create(name="I")
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
 
         counting_service.cold()
         svc.items.list(category=cat.category_id)
@@ -491,8 +491,8 @@ class TestItemResidual:
         tags = [svc.categories.create(f"T{i}") for i in range(3)]
         items = [svc.items.create(name=f"I{i}") for i in range(20)]
         for index, item in enumerate(items):
-            svc.items.place_in(item.item_id, cat.category_id)
-            svc.items.place_in(item.item_id, tags[index % 3].category_id)
+            svc.items.add_to_category(item.item_id, cat.category_id)
+            svc.items.add_to_category(item.item_id, tags[index % 3].category_id)
 
         counting_service.cold()
         for item in svc.items.list(category=cat.category_id):
@@ -507,7 +507,7 @@ class TestItemResidual:
         cat = svc.categories.create("X")
         items = [svc.items.create(name=f"I{i}") for i in range(20)]
         for item in items:
-            svc.items.place_in(item.item_id, cat.category_id)
+            svc.items.add_to_category(item.item_id, cat.category_id)
 
         counting_service.cold()
         for item in svc.items.list(category=cat.category_id):
@@ -523,7 +523,7 @@ class TestItemResidual:
         cats = [svc.categories.create(f"C{i}") for i in range(10)]
         for cat in cats:
             for item in shared:
-                svc.items.place_in(item.item_id, cat.category_id)
+                svc.items.add_to_category(item.item_id, cat.category_id)
 
         counting_service.cold()
         for cat in cats:
@@ -545,7 +545,7 @@ class TestPagesPrimeAsListings:
         for n in range(4):
             kid = svc.categories.create(f"K{n}")
             svc.categories.add_parent(kid, parent)
-            svc.items.place_in(holder, kid)
+            svc.items.add_to_category(holder, kid)
 
         counting_service.cold()
         if filtered_by == "parent":
@@ -565,7 +565,7 @@ class TestPagesPrimeAsListings:
         svc = counting_service.service
         holder = svc.categories.create("H")
         for n in range(4):
-            svc.items.place_in(svc.items.create(name=f"I{n}"), holder)
+            svc.items.add_to_category(svc.items.create(name=f"I{n}"), holder)
 
         counting_service.cold()
         page = svc.items.list(category=holder, limit=2, offset=1)

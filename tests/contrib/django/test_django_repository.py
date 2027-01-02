@@ -6,7 +6,6 @@ The port's behaviour is asserted for every implementation, Django included, in
 
 import builtins
 import inspect
-import re
 import sys
 from collections.abc import Callable
 from types import ModuleType
@@ -27,8 +26,8 @@ from taxomesh.contrib.django.models import CategoryModel, ItemModel  # noqa: E40
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 from taxomesh.domain.models import Category, Item, ItemRelationLink  # noqa: E402
 from taxomesh.exceptions import (  # noqa: E402
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
-    TaxomeshExternalIdConflictError,
     TaxomeshRepositoryError,
 )
 
@@ -47,7 +46,7 @@ def test_the_migrations_create_every_table() -> None:
         "taxomesh_item",
         "taxomesh_tag",
         "taxomesh_category_parent_link",
-        "taxomesh_item_parent_link",
+        "taxomesh_item_category_link",
         "taxomesh_item_tag_link",
         "taxomesh_item_relation_link",
     }
@@ -103,22 +102,13 @@ def test_opening_without_django_names_the_extra(monkeypatch: pytest.MonkeyPatch)
         monkeypatch.undo()
 
 
-def test_the_summary_names_the_alias_and_no_credential() -> None:
-    summary = DjangoRepository().config_summary
-    assert re.match(r"^django:\w+/\w+$", summary), f"Unexpected format: {summary!r}"
-    lower = summary.lower()
-    assert "password" not in lower
-    assert "host" not in lower
-    assert "port" not in lower
-
-
 def test_a_block_starts_by_locking_the_implicit_roots_row() -> None:
     """The lock comes before any read of the block, so a second block reads after the first commits."""
     repo = DjangoRepository()
     repo.save_category(Category(name=ROOT_CATEGORY_NAME))
 
     with CaptureQueriesContext(connection) as ctx, repo.atomic():
-        repo.find_category(uuid4())
+        repo.get_category_by_id(uuid4())
 
     statements = [query["sql"] for query in ctx.captured_queries if "SAVEPOINT" not in query["sql"]]
     assert statements[0].startswith('UPDATE "taxomesh_category" SET "name"')
@@ -145,7 +135,7 @@ class TestOneQuery:
             repo.save_item(Item(name="Item", external_id=external_id))
 
         with CaptureQueriesContext(connection) as ctx:
-            result = repo.map_items_by_external_id(external_ids)
+            result = repo.get_many_items_by_external_id(external_ids)
 
         assert len(ctx.captured_queries) == 1
         assert set(result) == set(external_ids)
@@ -157,10 +147,23 @@ class TestOneQuery:
             repo.save_category(Category(name=f"Category {external_id}", external_id=external_id))
 
         with CaptureQueriesContext(connection) as ctx:
-            result = repo.map_categories_by_external_id(external_ids)
+            result = repo.get_many_categories_by_external_id(external_ids)
 
         assert len(ctx.captured_queries) == 1
         assert set(result) == set(external_ids)
+
+    def test_rows_by_slug(self) -> None:
+        repo = DjangoRepository()
+        slugs = [f"slug-{n}" for n in range(25)]
+        for slug in slugs:
+            repo.save_item(Item(name="Item", slug=slug))
+            repo.save_category(Category(name=f"Category {slug}", slug=slug))
+
+        for member in (repo.get_many_items_by_slug, repo.get_many_categories_by_slug):
+            with CaptureQueriesContext(connection) as ctx:
+                result = member(slugs)
+            assert len(ctx.captured_queries) == 1
+            assert set(result) == set(slugs)
 
     def test_the_relation_links_of_many_items(self) -> None:
         repo = DjangoRepository()
@@ -175,7 +178,7 @@ class TestOneQuery:
             )
 
         with CaptureQueriesContext(connection) as ctx:
-            links = repo.list_item_relation_links_batch([source.item_id])
+            links = repo.list_item_relation_links([source.item_id])
 
         assert len(ctx.captured_queries) == 1
         assert len(links) == 2
@@ -193,7 +196,7 @@ class TestOneQuery:
         )
 
         with CaptureQueriesContext(connection) as ctx:
-            links = repo.list_item_relation_links_batch([middle.item_id], direction="both")
+            links = repo.list_item_relation_links([middle.item_id], direction="both")
 
         assert len(ctx.captured_queries) == 1
         assert {(lnk.source_item_id, lnk.target_item_id) for lnk in links} == {
@@ -211,7 +214,7 @@ class TestDatabaseErrors:
             patch.object(repo._items, "get_queryset", side_effect=DatabaseError("db down")),
             pytest.raises(TaxomeshRepositoryError),
         ):
-            repo.map_items_by_external_id(["some-id"])
+            repo.get_many_items_by_external_id(["some-id"])
 
     def test_categories_by_external_id(self) -> None:
         repo = DjangoRepository()
@@ -219,7 +222,7 @@ class TestDatabaseErrors:
             patch.object(repo._categories, "get_queryset", side_effect=DatabaseError("db down")),
             pytest.raises(TaxomeshRepositoryError),
         ):
-            repo.map_categories_by_external_id(["some-id"])
+            repo.get_many_categories_by_external_id(["some-id"])
 
     def test_the_lock_a_block_starts_with(self) -> None:
         repo = DjangoRepository()
@@ -259,7 +262,7 @@ class TestUniqueKeys:
         repo = DjangoRepository()
         SAVES[kind](repo, "", "e")
         with pytest.raises(
-            TaxomeshExternalIdConflictError, match=f"^External id 'e' is already used by another {kind}$"
+            TaxomeshDuplicateExternalIdError, match=f"^External id 'e' is already used by another {kind}$"
         ):
             SAVES[kind](repo, "", "e")
 

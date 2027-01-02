@@ -29,7 +29,7 @@ from taxomesh.domain.constants import (
     MAX_TAG_NAME_LENGTH,
     RELATION_TYPE_MAX_LENGTH,
 )
-from taxomesh.exceptions import TaxomeshError, TaxomeshRelationError, TaxomeshValidationError
+from taxomesh.exceptions import TaxomeshError, TaxomeshInvalidRelationError, TaxomeshValidationError
 
 type Select = Callable[[TaxomeshService], EntityCollectionBase[object, UUID]]
 
@@ -69,11 +69,11 @@ class TestAGraphMissIsAKeyError:
 
     def test_subscript(self, service: TaxomeshService) -> None:
         with pytest.raises(KeyError):
-            service.graph()[uuid4()]
+            service.load_graph()[uuid4()]
 
     def test_rooted_at_an_unknown_category(self, service: TaxomeshService) -> None:
         with pytest.raises(KeyError):
-            service.graph(root=uuid4())
+            service.load_graph(root=uuid4())
 
 
 def _category(svc: TaxomeshService) -> UUID:
@@ -140,7 +140,7 @@ REFUSALS: list[RefusalCase] = [
     ),
     RefusalCase(
         "relation type too long",
-        lambda svc: svc.items.relate(_item(svc, "A"), _item(svc, "B"), "t" * (RELATION_TYPE_MAX_LENGTH + 1)),
+        lambda svc: svc.items.add_relation(_item(svc, "A"), _item(svc, "B"), "t" * (RELATION_TYPE_MAX_LENGTH + 1)),
         "relation_type",
     ),
     RefusalCase("category search limit 0", lambda svc: svc.categories.search("x", limit=0), None),
@@ -151,7 +151,7 @@ REFUSALS: list[RefusalCase] = [
         None,
     ),
     RefusalCase(
-        "item reorder with an item placed elsewhere",
+        "item reorder with an item of another category",
         lambda svc: svc.items.reorder(_category(svc), [uuid4()]),
         None,
     ),
@@ -161,23 +161,23 @@ REFUSALS: list[RefusalCase] = [
         "sort_index",
     ),
     RefusalCase(
-        "place_in with a sort index that is no number",
-        lambda svc: svc.items.place_in(_item(svc), _category(svc), sort_index=untyped("ten")),
+        "add_to_category with a sort index that is no number",
+        lambda svc: svc.items.add_to_category(_item(svc), _category(svc), sort_index=untyped("ten")),
         "sort_index",
     ),
     RefusalCase(
-        "list_relations with an unknown direction",
-        lambda svc: svc.items.list_relations(_item(svc), direction=untyped("sideways")),
+        "list_relation_links with an unknown direction",
+        lambda svc: svc.items.list_relation_links(_item(svc), direction=untyped("sideways")),
         None,
     ),
     RefusalCase(
-        "list_related with an unknown direction",
-        lambda svc: svc.items.list_related(_item(svc), direction=untyped("sideways")),
+        "list_related_items with an unknown direction",
+        lambda svc: svc.items.list_related_items(_item(svc), direction=untyped("sideways")),
         None,
     ),
     RefusalCase(
-        "get_many_related with an unknown direction, asked of no item",
-        lambda svc: svc.items.get_many_related([], direction=untyped("sideways")),
+        "get_many_related_items with an unknown direction, asked of no item",
+        lambda svc: svc.items.get_many_related_items([], direction=untyped("sideways")),
         None,
     ),
     RefusalCase(
@@ -219,13 +219,13 @@ class TestARelationKeepsItsOwnError:
 
     def test_a_self_relation(self, service: TaxomeshService) -> None:
         item_id = _item(service)
-        with pytest.raises(TaxomeshRelationError, match="An item cannot be related to itself") as caught:
-            service.items.relate(item_id, item_id, "loop")
+        with pytest.raises(TaxomeshInvalidRelationError, match="An item cannot be related to itself") as caught:
+            service.items.add_relation(item_id, item_id, "loop")
         assert isinstance(caught.value.__cause__, ValidationError)
 
     def test_a_blank_relation_type(self, service: TaxomeshService) -> None:
-        with pytest.raises(TaxomeshRelationError, match="empty") as caught:
-            service.items.relate(_item(service, "A"), _item(service, "B"), "   ")
+        with pytest.raises(TaxomeshInvalidRelationError, match="empty") as caught:
+            service.items.add_relation(_item(service, "A"), _item(service, "B"), "   ")
         assert isinstance(caught.value.__cause__, ValidationError)
 
 
@@ -233,10 +233,10 @@ def _pair(svc: TaxomeshService) -> tuple[UUID, UUID]:
     return _item(svc, "A"), _item(svc, "B")
 
 
-def _reorder_placed(svc: TaxomeshService, order: Callable[[UUID], object]) -> None:
-    """Reorder the one item placed in a category, passing the order ``order`` builds from it."""
+def _reorder_items_in_category(svc: TaxomeshService, order: Callable[[UUID], object]) -> None:
+    """Reorder the one item in a category, passing the order ``order`` builds from it."""
     category, item = _category(svc), _item(svc)
-    svc.items.place_in(item, category)
+    svc.items.add_to_category(item, category)
     svc.items.reorder(category, untyped(order(item)))
 
 
@@ -334,41 +334,46 @@ WRONG_TYPES: list[WrongTypeCase] = [
     WrongTypeCase(
         "category reorder, an iterator", lambda svc: svc.categories.reorder(None, untyped(iter([_category(svc)])))
     ),
-    WrongTypeCase("item reorder, a set", lambda svc: _reorder_placed(svc, lambda item: {item})),
-    WrongTypeCase("item reorder, a dict", lambda svc: _reorder_placed(svc, lambda item: {item: 0})),
+    WrongTypeCase("item reorder, a set", lambda svc: _reorder_items_in_category(svc, lambda item: {item})),
+    WrongTypeCase("item reorder, a dict", lambda svc: _reorder_items_in_category(svc, lambda item: {item: 0})),
     # A relation type is text, and so is each of the relation types a read filters by.
-    WrongTypeCase("relate, a relation type that is no str", lambda svc: svc.items.relate(*_pair(svc), untyped(5))),
-    WrongTypeCase("unrelate, a None relation type", lambda svc: svc.items.unrelate(*_pair(svc), untyped(None))),
     WrongTypeCase(
-        "list_relations, a relation type that is no str",
-        lambda svc: svc.items.list_relations(_item(svc), relation_types=untyped([5])),
+        "add_relation, a relation type that is no str", lambda svc: svc.items.add_relation(*_pair(svc), untyped(5))
     ),
     WrongTypeCase(
-        "list_related, relation types that are no collection",
-        lambda svc: svc.items.list_related(_item(svc), relation_types=untyped(0)),
+        "remove_relation, a None relation type", lambda svc: svc.items.remove_relation(*_pair(svc), untyped(None))
     ),
     WrongTypeCase(
-        "get_many_related, a relation type that is no str, asked of no item",
-        lambda svc: svc.items.get_many_related([], relation_types=untyped([5])),
+        "list_relation_links, a relation type that is no str",
+        lambda svc: svc.items.list_relation_links(_item(svc), relation_types=untyped([5])),
+    ),
+    WrongTypeCase(
+        "list_related_items, relation types that are no collection",
+        lambda svc: svc.items.list_related_items(_item(svc), relation_types=untyped(0)),
+    ),
+    WrongTypeCase(
+        "get_many_related_items, a relation type that is no str, asked of no item",
+        lambda svc: svc.items.get_many_related_items([], relation_types=untyped([5])),
     ),
     # A direction is a Direction or its text.
     WrongTypeCase(
-        "list_relations, a direction that is no str",
-        lambda svc: svc.items.list_relations(_item(svc), direction=untyped(5)),
+        "list_relation_links, a direction that is no str",
+        lambda svc: svc.items.list_relation_links(_item(svc), direction=untyped(5)),
     ),
     WrongTypeCase(
-        "list_related, a None direction", lambda svc: svc.items.list_related(_item(svc), direction=untyped(None))
+        "list_related_items, a None direction",
+        lambda svc: svc.items.list_related_items(_item(svc), direction=untyped(None)),
     ),
     WrongTypeCase(
-        "get_many_related, a direction that is no str, asked of no item",
-        lambda svc: svc.items.get_many_related([], direction=untyped(5)),
+        "get_many_related_items, a direction that is no str, asked of no item",
+        lambda svc: svc.items.get_many_related_items([], direction=untyped(5)),
     ),
     # The enabled filter is True, False or None, checked before any read and any shortcut.
     WrongTypeCase("category list, enabled a str", lambda svc: svc.categories.list(enabled=untyped("x"))),
-    WrongTypeCase("category roots, enabled a str", lambda svc: svc.categories.roots(enabled=untyped("x"))),
+    WrongTypeCase("category roots, enabled a str", lambda svc: svc.categories.list_roots(enabled=untyped("x"))),
     WrongTypeCase(
         "category roots, enabled 1 after enabled True is cached",
-        lambda svc: (svc.categories.roots(enabled=True), svc.categories.roots(enabled=untyped(1))),
+        lambda svc: (svc.categories.list_roots(enabled=True), svc.categories.list_roots(enabled=untyped(1))),
     ),
     WrongTypeCase("category search, enabled a str", lambda svc: svc.categories.search("A", enabled=untyped("x"))),
     WrongTypeCase(
@@ -386,13 +391,14 @@ WRONG_TYPES: list[WrongTypeCase] = [
         lambda svc: svc.items.get_many_by_external_id([], enabled=untyped("x")),
     ),
     WrongTypeCase(
-        "item list_related, enabled a str", lambda svc: svc.items.list_related(_item(svc), enabled=untyped("x"))
+        "item list_related_items, enabled a str",
+        lambda svc: svc.items.list_related_items(_item(svc), enabled=untyped("x")),
     ),
     WrongTypeCase(
-        "item get_many_related of no item, enabled a str",
-        lambda svc: svc.items.get_many_related([], enabled=untyped("x")),
+        "item get_many_related_items of no item, enabled a str",
+        lambda svc: svc.items.get_many_related_items([], enabled=untyped("x")),
     ),
-    WrongTypeCase("graph, enabled a str", lambda svc: svc.graph(enabled=untyped("x"))),
+    WrongTypeCase("graph, enabled a str", lambda svc: svc.load_graph(enabled=untyped("x"))),
     # A batch lookup takes one value or a collection of them, and anything else is named as refused.
     WrongTypeCase("category get_many, None", lambda svc: svc.categories.get_many(untyped(None)), "categories"),
     WrongTypeCase("category get_many, an int", lambda svc: svc.categories.get_many(untyped(5)), "categories"),
@@ -410,15 +416,17 @@ WRONG_TYPES: list[WrongTypeCase] = [
         lambda svc: svc.items.get_many_by_external_id(untyped(5.5)),
         "external_ids",
     ),
-    WrongTypeCase("item get_many_related, None", lambda svc: svc.items.get_many_related(untyped(None)), "items"),
     WrongTypeCase(
-        "list_related, relation types that are no collection, named",
-        lambda svc: svc.items.list_related(_item(svc), relation_types=untyped(0)),
+        "item get_many_related_items, None", lambda svc: svc.items.get_many_related_items(untyped(None)), "items"
+    ),
+    WrongTypeCase(
+        "list_related_items, relation types that are no collection, named",
+        lambda svc: svc.items.list_related_items(_item(svc), relation_types=untyped(0)),
         "relation_types",
     ),
     WrongTypeCase(
-        "list_relations, a relation type that is no str, named",
-        lambda svc: svc.items.list_relations(_item(svc), relation_types=untyped(["x", 5])),
+        "list_relation_links, a relation type that is no str, named",
+        lambda svc: svc.items.list_relation_links(_item(svc), relation_types=untyped(["x", 5])),
         "relation_types",
     ),
 ]

@@ -1,6 +1,6 @@
 """``search`` takes the three-state enabled filter on both collections.
 
-``enabled`` is ``bool | None`` on both searches, matching ``list`` and ``roots``: ``True`` enabled
+``enabled`` is ``bool | None`` on both searches, matching ``list`` and ``list_roots``: ``True`` enabled
 only, ``False`` disabled only, ``None`` everything, ranked together in one result rather than in
 two calls the caller has to merge.
 
@@ -49,8 +49,8 @@ def _build(service: TaxomeshService) -> _Taxonomy:
 
     on = service.items.create(name="Tango On")
     off = service.items.create(name="Tango Off")
-    service.items.place_in(on.item_id, child.category_id)
-    service.items.place_in(off.item_id, child.category_id)
+    service.items.add_to_category(on.item_id, child.category_id)
+    service.items.add_to_category(off.item_id, child.category_id)
     service.items.update(off.item_id, enabled=False)
 
     return _Taxonomy(
@@ -177,7 +177,7 @@ class TestItemSearchScopedRecursively:
         assert _names(results) == {"Tango On"}
 
     def test_false_returns_disabled_only(self, service: TaxomeshService) -> None:
-        """The same repair on the branch that reached the rows through ``map_items_by_id``."""
+        """The same repair on the branch that reached the rows through ``get_many_items_by_id``."""
         tree = _build(service)
 
         results = service.items.search("tango", category=tree.parent_id, recursive=True, enabled=False)

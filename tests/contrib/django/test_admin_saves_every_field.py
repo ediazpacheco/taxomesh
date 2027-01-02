@@ -5,8 +5,8 @@ the service call does not pass would be dropped without a word: the form shows t
 reports success, and the stored row does not take it. The fields at risk are an item's external id,
 a category's and an item's enabled state (on create, which the service's ``create`` does not take,
 and on change), and a tag's metadata on create and on change. The pages at risk are a category's
-change page at the top level, which must save as the browser renders it and still offer a way off
-the top level, and a tag's, which must save a tag holding no metadata and an emptied metadata box.
+change page for a root category, which must save as the browser renders it and still offer a way to
+give it a parent, and a tag's, which must save a tag holding no metadata and an emptied metadata box.
 
 A save is judged by the **stored** row, not by the service call: the routing tests beside this file
 already pin which member is called, and a call that omits a keyword passes them. A refusal is judged
@@ -30,7 +30,7 @@ from django.urls import reverse  # noqa: E402
 
 from taxomesh import TaxomeshService  # noqa: E402
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
-from taxomesh.contrib.django.admin import CategoryModelAdmin, ItemModelAdmin, TagModelAdmin  # noqa: E402
+from taxomesh.contrib.django.admin import CategoryAdmin, ItemAdmin, TagAdmin  # noqa: E402
 from taxomesh.contrib.django.models import CategoryModel, CategoryParentLinkModel, ItemModel, TagModel  # noqa: E402
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME  # noqa: E402
 
@@ -40,7 +40,7 @@ CATEGORY_ADD_URL_NAME = "admin:taxomesh_contrib_django_categorymodel_add"
 CATEGORY_CHANGE_URL_NAME = "admin:taxomesh_contrib_django_categorymodel_change"
 TAG_ADD_URL_NAME = "admin:taxomesh_contrib_django_tagmodel_add"
 TAG_CHANGE_URL_NAME = "admin:taxomesh_contrib_django_tagmodel_change"
-TOP_LEVEL_BOX = "at_top_level"  # the read-only flag; a box of that name is ignored
+TOP_LEVEL_BOX = "is_root_category"  # the read-only flag; a box of that name is ignored
 
 
 def _request() -> HttpRequest:
@@ -160,7 +160,7 @@ class TestAnEditReachesStorage:
     """A changed field is stored, for each of the three fields a save could drop."""
 
     def test_an_items_external_id(self) -> None:
-        item_admin = ItemModelAdmin(ItemModel, admin.site)
+        item_admin = ItemAdmin(ItemModel, admin.site)
         obj = ItemModel(name="Kind of Blue", external_id="old", slug="", metadata={})
         item_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -171,7 +171,7 @@ class TestAnEditReachesStorage:
         assert ItemModel.objects.get(pk=obj.item_id).external_id == "new"
 
     def test_a_categorys_enabled_state(self) -> None:
-        category_admin = CategoryModelAdmin(CategoryModel, admin.site)
+        category_admin = CategoryAdmin(CategoryModel, admin.site)
         obj = CategoryModel(name="Jazz", description="", slug="", metadata={}, external_id=None)
         category_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -183,7 +183,7 @@ class TestAnEditReachesStorage:
 
     def test_a_tags_metadata_on_create(self) -> None:
         """Stored, and under the identifier the service assigned, which ``obj`` now carries."""
-        tag_admin = TagModelAdmin(TagModel, admin.site)
+        tag_admin = TagAdmin(TagModel, admin.site)
         obj = TagModel(tag_id=uuid4(), name="classic", metadata={"k": "v"})
         tag_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -191,7 +191,7 @@ class TestAnEditReachesStorage:
 
     def test_a_tags_metadata_on_change(self) -> None:
         """Seeded through the ORM so this test depends on the change path alone."""
-        tag_admin = TagModelAdmin(TagModel, admin.site)
+        tag_admin = TagAdmin(TagModel, admin.site)
         row = TagModel.objects.create(tag_id=uuid4(), name="classic", metadata={})
 
         row.metadata = {"x": 1}
@@ -210,7 +210,7 @@ class TestACreateKeepsItsEnabledState:
 
     @pytest.mark.parametrize("enabled", [True, False])
     def test_a_category(self, enabled: bool) -> None:
-        category_admin = CategoryModelAdmin(CategoryModel, admin.site)
+        category_admin = CategoryAdmin(CategoryModel, admin.site)
         obj = CategoryModel(name="Jazz", description="", slug="", metadata={}, external_id=None, enabled=enabled)
         category_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -218,7 +218,7 @@ class TestACreateKeepsItsEnabledState:
 
     @pytest.mark.parametrize("enabled", [True, False])
     def test_an_item(self, enabled: bool) -> None:
-        item_admin = ItemModelAdmin(ItemModel, admin.site)
+        item_admin = ItemAdmin(ItemModel, admin.site)
         obj = ItemModel(name="Kind of Blue", external_id=None, slug="", metadata={}, enabled=enabled)
         item_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -235,7 +235,7 @@ class TestTheFormRefusesTheReservedName:
     """
 
     def test_on_the_add_form(self) -> None:
-        form_class = CategoryModelAdmin(CategoryModel, admin.site).get_form(_request())
+        form_class = CategoryAdmin(CategoryModel, admin.site).get_form(_request())
         form = form_class(data=_category_form_data(ROOT_CATEGORY_NAME))
 
         assert not form.is_valid()
@@ -243,14 +243,14 @@ class TestTheFormRefusesTheReservedName:
 
     def test_on_the_change_form(self) -> None:
         row = CategoryModel.objects.create(name="Renamable", description="", slug="", metadata={})
-        form_class = CategoryModelAdmin(CategoryModel, admin.site).get_form(_request(), row)
+        form_class = CategoryAdmin(CategoryModel, admin.site).get_form(_request(), row)
         form = form_class(data=_category_form_data(ROOT_CATEGORY_NAME), instance=row)
 
         assert not form.is_valid()
         assert "name" in form.errors
 
     def test_an_ordinary_name_is_accepted(self) -> None:
-        form_class = CategoryModelAdmin(CategoryModel, admin.site).get_form(_request())
+        form_class = CategoryAdmin(CategoryModel, admin.site).get_form(_request())
 
         assert form_class(data=_category_form_data("Jazz")).is_valid()
 
@@ -272,12 +272,12 @@ class TestTheReservedNameIsReported:
     """A save that bypasses the form still reports the reserved name as a message, not a 500.
 
     The form refuses the name first (``TestTheFormRefusesTheReservedName``); this is the backstop
-    behind it. ``TaxomeshRootCategoryError`` is a validation error, and the category save reports
+    behind it. ``TaxomeshReservedNameError`` is a validation error, and the category save reports
     validation errors to the user, on create and on rename alike.
     """
 
     def test_on_create(self) -> None:
-        category_admin = CategoryModelAdmin(CategoryModel, admin.site)
+        category_admin = CategoryAdmin(CategoryModel, admin.site)
         obj = CategoryModel(name=ROOT_CATEGORY_NAME, description="", slug="", metadata={}, external_id=None)
 
         with patch.object(category_admin, "message_user") as message_user:
@@ -287,7 +287,7 @@ class TestTheReservedNameIsReported:
         assert message_user.call_args.kwargs["level"] == messages.ERROR
 
     def test_on_rename(self) -> None:
-        category_admin = CategoryModelAdmin(CategoryModel, admin.site)
+        category_admin = CategoryAdmin(CategoryModel, admin.site)
         obj = CategoryModel(name="Renamable", description="", slug="", metadata={}, external_id=None)
         category_admin.save_model(_request(), obj, MagicMock(), False)
 
@@ -304,11 +304,11 @@ class TestTheReservedNameIsReported:
 class TestAChangePageSavesAsRendered:
     """A category's change page saves when it is posted as the browser renders it.
 
-    For a category at the top level — where ``create`` puts every category — the parent-link inline
+    For a root category, which every category is when ``create`` returns it, the parent-link inline
     listed its link to the implicit root, and that row's parent select, whose choices leave the root
     out, rendered no option at all. The browser sent no parent for the row, so every save failed
     with "This field is required." and no edit on the page could be stored; deleting the row, the
-    only way through, took the category off the top level.
+    only way through, left the category with no link to the implicit root.
     """
 
     def test_an_edit_is_stored(self, admin_client: Client) -> None:
@@ -349,18 +349,18 @@ class TestAChangePageSavesAsRendered:
 
 
 class TestTheTopLevel:
-    """The category page shows whether a category is at the top level, and its parents decide it.
+    """The category page shows whether a category is a root category, and its parents decide it.
 
-    A category is at the top level exactly when it has no parent, so the page offers no control of
+    A category is a root category exactly when it has no parent, so the page offers no control of
     its own for it: the flag is read-only, and adding or removing a parent through either inline
-    goes through the service, which moves the category off the top level or back onto it.
+    goes through the service, which keeps the root invariant.
     """
 
     @staticmethod
     def _top_level_flag(page: str) -> str:
         """The part of the page that renders the read-only flag."""
-        start = page.index("field-at_top_level")
-        return page[start : page.index("field-", start + len("field-at_top_level"))]
+        start = page.index("field-is_root_category")
+        return page[start : page.index("field-", start + len("field-is_root_category"))]
 
     def test_the_flag_is_shown_read_only(self, admin_client: Client) -> None:
         svc = _service()
@@ -371,7 +371,7 @@ class TestTheTopLevel:
         at_top = admin_client.get(_category_change_url(music.category_id)).content.decode()
         below = admin_client.get(_category_change_url(jazz.category_id)).content.decode()
 
-        assert "At the top level" in at_top
+        assert "Root category" in at_top
         assert "icon-yes" in self._top_level_flag(at_top)
         assert "icon-no" in self._top_level_flag(below)
         assert f'name="{TOP_LEVEL_BOX}"' not in at_top

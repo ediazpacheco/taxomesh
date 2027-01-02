@@ -98,7 +98,7 @@ def test_an_interrupt_whose_file_cannot_be_read_back_leaves_as_itself(kind: File
 
     with (
         patch(REPLACE, side_effect=KeyboardInterrupt),
-        patch.object(FileRepositoryBase, "_stat", side_effect=[status, unreadable]),
+        patch.object(FileRepositoryBase, "_stat", side_effect=[status, status, unreadable]),
         pytest.raises(KeyboardInterrupt),
     ):
         svc.tags.create("interrupted")

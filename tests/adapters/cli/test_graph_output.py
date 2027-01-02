@@ -148,9 +148,9 @@ class TestShowRelations:
         cat = svc.categories.create(name="Music")
         item_a = svc.items.create(name="Alpha")
         item_b = svc.items.create(name="Beta")
-        svc.items.place_in(item_a.item_id, cat.category_id)
-        svc.items.place_in(item_b.item_id, cat.category_id)
-        svc.items.relate(item_a.item_id, item_b.item_id, "covers")
+        svc.items.add_to_category(item_a.item_id, cat.category_id)
+        svc.items.add_to_category(item_b.item_id, cat.category_id)
+        svc.items.add_relation(item_a.item_id, item_b.item_id, "covers")
         return svc, item_a, item_b
 
     def _render_graph_cmd(self, args: list[str], svc: object) -> str:
@@ -191,7 +191,7 @@ class TestShowRelations:
         svc = TaxomeshService(repository=repo)
         cat = svc.categories.create(name="Music")
         item = svc.items.create(name="Alpha")
-        svc.items.place_in(item.item_id, cat.category_id)
+        svc.items.add_to_category(item.item_id, cat.category_id)
 
         output_without_flag = self._render_graph_cmd([], svc)
         output_with_flag = self._render_graph_cmd(["--show-relations"], svc)
@@ -229,7 +229,7 @@ class TestMaxDepth:
         svc.categories.add_parent(l4.category_id, l3.category_id)
         for lvl, cat in enumerate([l0, l1, l2, l3, l4]):
             item = svc.items.create(name=f"Item{lvl}")
-            svc.items.place_in(item.item_id, cat.category_id)
+            svc.items.add_to_category(item.item_id, cat.category_id)
         return svc
 
     def _render_graph_cmd(self, args: list[str], svc: object) -> str:
@@ -276,7 +276,7 @@ class TestMaxDepth:
         assert "Item4" in output
 
     def test_graph_max_depth_one_shows_only_root_categories(self) -> None:
-        """--max-depth 1 shows top-level categories + their direct items but no child categories."""
+        """--max-depth 1 shows root categories + their direct items but no child categories."""
         svc = self._make_deep_service()
         output = self._render_graph_cmd(["--max-depth", "1"], svc)
         assert "L0" in output
@@ -298,11 +298,11 @@ class TestMaxDepth:
         shallow_item = svc.items.create(name="ShallowItem")
         deep_item = svc.items.create(name="DeepItem")
         other_item = svc.items.create(name="OtherItem")
-        svc.items.place_in(shallow_item.item_id, l0.category_id)
-        svc.items.place_in(deep_item.item_id, l1.category_id)
-        svc.items.place_in(other_item.item_id, l0.category_id)
-        svc.items.relate(shallow_item.item_id, other_item.item_id, "covers")
-        svc.items.relate(deep_item.item_id, other_item.item_id, "linked")
+        svc.items.add_to_category(shallow_item.item_id, l0.category_id)
+        svc.items.add_to_category(deep_item.item_id, l1.category_id)
+        svc.items.add_to_category(other_item.item_id, l0.category_id)
+        svc.items.add_relation(shallow_item.item_id, other_item.item_id, "covers")
+        svc.items.add_relation(deep_item.item_id, other_item.item_id, "linked")
 
         # max-depth 1: L0 visible, items at depth 1 visible; L1 (depth 1) visible but its items at depth 2 hidden
         output = self._render_graph_cmd(["--max-depth", "1", "--show-relations"], svc)
@@ -324,7 +324,7 @@ def _graph_output(svc: TaxomeshService, args: list[str]) -> tuple[int, str]:
 
 
 def _service_with_a_stored_cycle() -> TaxomeshService:
-    """R at the top level, A under R, B under A, and A under B: a cycle only a direct port write stores."""
+    """R among the root categories, A under R, B under A, and A under B: a cycle only a direct port write stores."""
     repo = InMemoryRepository()
     svc = TaxomeshService(repository=repo)
     r = svc.categories.create(name="R")
@@ -374,7 +374,7 @@ class TestTheDrawingTerminates:
             previous = current
 
         tree = Tree("Taxonomy")
-        _draw_graph(tree, svc.graph().roots, max_depth=MAX_DEPTH_UNLIMITED)
+        _draw_graph(tree, svc.load_graph().roots, max_depth=MAX_DEPTH_UNLIMITED)
 
         depth, branch = 0, tree
         while branch.children:
@@ -395,32 +395,30 @@ class TestRelationsAreReadInOneBatch:
         svc.categories.add_parent(jazz, music)
         items = [svc.items.create(name=f"Item{index}") for index in range(5)]
         for item in items[:3]:
-            svc.items.place_in(item, music)
+            svc.items.add_to_category(item, music)
         for item in items[3:]:
-            svc.items.place_in(item, jazz)
+            svc.items.add_to_category(item, jazz)
         for source, target in zip(items, items[1:], strict=False):
-            svc.items.relate(source, target, "next")
+            svc.items.add_relation(source, target, "next")
         reads.reset()
 
         code, output = _graph_output(svc, [])
 
         assert code == 0
         assert output.count("[next] →") == 4
-        assert reads.count_of("list_item_relation_links_batch") == 1
-        assert reads.count_of("list_item_relation_links") == 0
+        assert reads.count_of("list_item_relation_links") == 1
 
     def test_no_relation_read_without_relations_shown(self) -> None:
         reads = CountingRepository(InMemoryRepository())
         svc = TaxomeshService(repository=reads)
         music = svc.categories.create(name="Music")
         item = svc.items.create(name="Alpha")
-        svc.items.place_in(item, music)
+        svc.items.add_to_category(item, music)
         reads.reset()
 
         code, _ = _graph_output(svc, ["--no-show-relations"])
 
         assert code == 0
-        assert reads.count_of("list_item_relation_links_batch") == 0
         assert reads.count_of("list_item_relation_links") == 0
 
 

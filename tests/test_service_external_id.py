@@ -170,7 +170,7 @@ def test_categories_get_by_external_id_none_does_not_call_repo(
         called.append(external_id)
         return None
 
-    monkeypatch.setattr(svc.repository, "find_category_by_external_id", _fake_get)
+    monkeypatch.setattr(svc.repository, "get_category_by_external_id", _fake_get)
     result = svc.categories.get_by_external_id(None)
     assert result is None
     assert called == [], "Repository must NOT be called when external_id is None"
@@ -186,7 +186,7 @@ def test_items_get_by_external_id_none_does_not_call_repo(
         called.append(external_id)
         return None
 
-    monkeypatch.setattr(svc.repository, "find_item_by_external_id", _fake_get)
+    monkeypatch.setattr(svc.repository, "get_item_by_external_id", _fake_get)
     result = svc.items.get_by_external_id(None)
     assert result is None
     assert called == [], "Repository must NOT be called when external_id is None"

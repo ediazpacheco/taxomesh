@@ -1,18 +1,18 @@
-"""A file store is brought to the top-level invariant as it loads, and written that way on the next save.
+"""A file store is brought to the root invariant as it loads, and written that way on the next save.
 
 The invariant: a category holds a link to the implicit root exactly when it holds no other parent
-link, and no item is placed in the root. A store written without it loads with it:
+link, and no item is in the root. A store written without it loads with it:
 
 - a category holding the root link beside another parent loses the root link;
 - a category holding no parent link gains the root link, as ``create`` makes it;
-- an item placed in the root loses that placement.
+- an item in the root loses that category link.
 
 Loading never writes: the file changes with the next save, and a store that already holds the
 invariant is not rewritten at all.
 
 A file that holds categories and no implicit root has no root to link them to as it loads. The
 repository restores the invariant in the write that stores the root, so the service that stores it
-lists the same top level as a repository that loads the file afterwards.
+lists the same root categories as a repository that loads the file afterwards.
 """
 
 import json
@@ -26,7 +26,7 @@ import yaml
 from taxomesh.adapters.repositories.json_repository import JsonRepository
 from taxomesh.adapters.repositories.yaml_repository import YamlRepository
 from taxomesh.application.service import TaxomeshService
-from taxomesh.domain.models import CategoryParentLink, ItemParentLink
+from taxomesh.domain.models import CategoryParentLink, ItemCategoryLink
 from taxomesh.exceptions import TaxomeshRepositoryError
 
 BACKENDS = ("json", "yaml")
@@ -44,18 +44,18 @@ def _parents(service: TaxomeshService, category_id: UUID) -> dict[UUID, int]:
     }
 
 
-def _placements(service: TaxomeshService, item_id: UUID) -> set[UUID]:
-    return {lnk.category_id for lnk in service.repository.list_item_parent_links(item_ids=[item_id])}
+def _item_category_links(service: TaxomeshService, item_id: UUID) -> set[UUID]:
+    return {lnk.category_id for lnk in service.repository.list_item_category_links(item_ids=[item_id])}
 
 
 def _on_disk(backend: str, path: Path) -> tuple[set[tuple[str, str, int]], set[tuple[str, str]]]:
-    """The parent links and placements the file holds, read without an adapter, which would fix them."""
+    """The parent links and category links the file holds, read without an adapter, which would fix them."""
     text = path.read_text(encoding="utf-8")
     # Any: the parsed file, indexed by the keys a store writes.
     data: dict[str, Any] = json.loads(text) if backend == "json" else yaml.safe_load(text)
     return (
         {(lnk["category_id"], lnk["parent_category_id"], lnk["sort_index"]) for lnk in data["category_parent_links"]},
-        {(lnk["item_id"], lnk["category_id"]) for lnk in data["item_parent_links"]},
+        {(lnk["item_id"], lnk["category_id"]) for lnk in data["item_category_links"]},
     )
 
 
@@ -72,7 +72,7 @@ class _Store:
         stray = service.categories.create("Stray")
         lost = service.categories.create("Lost")
         song = service.items.create("Song")
-        service.items.place_in(song.item_id, music.category_id)
+        service.items.add_to_category(song.item_id, music.category_id)
 
         # A root link beside another parent.
         repository.save_category_parent_link(
@@ -85,8 +85,8 @@ class _Store:
         repository.save_category_parent_link(
             CategoryParentLink(category_id=lost.category_id, parent_category_id=uuid4())
         )
-        # An item placed in the root.
-        repository.save_item_parent_link(ItemParentLink(item_id=song.item_id, category_id=root_id))
+        # An item in the root.
+        repository.save_item_category_link(ItemCategoryLink(item_id=song.item_id, category_id=root_id))
 
         self.root_id = root_id
         self.music = music.category_id
@@ -106,8 +106,8 @@ def test_a_store_without_the_invariant_loads_with_it(backend: str, tmp_path: Pat
     assert _parents(service, store.jazz) == {store.music: 0}
     assert _parents(service, store.stray) == {store.root_id: 0}
     assert _parents(service, store.lost) == {store.root_id: 0}
-    assert _placements(service, store.song) == {store.music}
-    assert {c.name for c in service.categories.roots(enabled=None)} == {"Music", "Stray", "Lost"}
+    assert _item_category_links(service, store.song) == {store.music}
+    assert {c.name for c in service.categories.list_roots(enabled=None)} == {"Music", "Stray", "Lost"}
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -117,14 +117,14 @@ def test_loading_writes_nothing_and_the_next_save_writes_the_fix(backend: str, t
     written = path.read_bytes()
 
     service = TaxomeshService(repository=_open(backend, path))
-    service.categories.roots(enabled=None)
-    service.graph(enabled=None)
+    service.categories.list_roots(enabled=None)
+    service.load_graph(enabled=None)
 
     assert path.read_bytes() == written
 
     service.tags.create("the next save")
 
-    links, placements = _on_disk(backend, path)
+    links, item_category_links = _on_disk(backend, path)
     root = str(store.root_id)
     assert {(child, parent) for child, parent, _ in links if child == str(store.jazz)} == {
         (str(store.jazz), str(store.music))
@@ -133,7 +133,7 @@ def test_loading_writes_nothing_and_the_next_save_writes_the_fix(backend: str, t
     assert {(child, parent, index) for child, parent, index in links if child == str(store.lost)} == {
         (str(store.lost), root, 0)
     }
-    assert placements == {(str(store.song), str(store.music))}
+    assert item_category_links == {(str(store.song), str(store.music))}
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -145,13 +145,13 @@ def test_a_store_that_holds_the_invariant_is_not_rewritten(backend: str, tmp_pat
         child = service.categories.create(name)
         service.categories.add_parent(child.category_id, music.category_id)
     song = service.items.create("Song")
-    service.items.place_in(song.item_id, music.category_id)
+    service.items.add_to_category(song.item_id, music.category_id)
     service.categories.create("Poetry")
     written = path.read_bytes()
 
     reopened = TaxomeshService(repository=_open(backend, path))
-    reopened.categories.roots(enabled=None)
-    reopened.graph(enabled=None)
+    reopened.categories.list_roots(enabled=None)
+    reopened.load_graph(enabled=None)
     reopened.items.list(category=music.category_id)
 
     assert path.read_bytes() == written
@@ -188,8 +188,8 @@ def test_a_file_without_a_root_gets_its_top_level_when_the_service_stores_the_ro
     assert _parents(first, music.category_id) == {root_id: 0}
     assert _parents(first, stray.category_id) == {root_id: 0}
     assert _parents(first, jazz.category_id) == {music.category_id: 0}
-    assert {c.name for c in first.categories.roots()} == {"Music", "Stray"}
-    assert [n.category.name for n in first.graph().roots] == [c.name for c in first.categories.roots()]
+    assert {c.name for c in first.categories.list_roots()} == {"Music", "Stray"}
+    assert [n.category.name for n in first.load_graph().roots] == [c.name for c in first.categories.list_roots()]
 
     links, _ = _on_disk(backend, path)
     assert {(child, parent) for child, parent, _ in links} == {
@@ -200,7 +200,7 @@ def test_a_file_without_a_root_gets_its_top_level_when_the_service_stores_the_ro
 
     second = TaxomeshService(repository=_open(backend, path))
     assert second._root_id == root_id
-    assert [c.name for c in second.categories.roots()] == [c.name for c in first.categories.roots()]
+    assert [c.name for c in second.categories.list_roots()] == [c.name for c in first.categories.list_roots()]
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

@@ -7,7 +7,7 @@ import pytest
 
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
-from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshCyclicDependencyError, TaxomeshRootCategoryError
+from taxomesh.exceptions import TaxomeshCategoryNotFoundError, TaxomeshCycleError, TaxomeshReservedNameError
 
 
 def test_categories_create_returns_category_with_id(service: TaxomeshService) -> None:
@@ -38,14 +38,14 @@ def test_get_missing_category_raises(service: TaxomeshService) -> None:
 def test_categories_list_returns_all_created(service: TaxomeshService) -> None:
     service.categories.create(name="A")
     service.categories.create(name="B")
-    categories = service.categories.roots()
+    categories = service.categories.list_roots()
     assert len(categories) == 2
     names = {c.name for c in categories}
     assert names == {"A", "B"}
 
 
 def test_categories_list_empty(service: TaxomeshService) -> None:
-    assert service.categories.roots() == ()
+    assert service.categories.list_roots() == ()
 
 
 def test_categories_delete_removes_it(service: TaxomeshService) -> None:
@@ -74,7 +74,7 @@ def test_categories_add_parent_returns_link(service: TaxomeshService) -> None:
 
 
 def test_categories_add_parent_cyclic_raises(service: TaxomeshService) -> None:
-    """A → B → A must raise TaxomeshCyclicDependencyError."""
+    """A → B → A must raise TaxomeshCycleError."""
     cat_a = service.categories.create(name="A")
     cat_b = service.categories.create(name="B")
     service.categories.add_parent(cat_a.category_id, cat_b.category_id)  # A → B (valid)
@@ -82,7 +82,7 @@ def test_categories_add_parent_cyclic_raises(service: TaxomeshService) -> None:
         f"Category 'B' ({cat_b.category_id}) cannot have the parent 'A' ({cat_a.category_id}): "
         "the parent link makes a cycle"
     )
-    with pytest.raises(TaxomeshCyclicDependencyError, match=re.escape(message)):
+    with pytest.raises(TaxomeshCycleError, match=re.escape(message)):
         service.categories.add_parent(cat_b.category_id, cat_a.category_id)  # B → A → cycle!
 
 
@@ -94,14 +94,14 @@ def test_a_move_that_makes_a_cycle_names_both_categories(service: TaxomeshServic
         f"Category 'Music' ({music.category_id}) cannot have the parent 'Jazz' ({jazz.category_id}): "
         "the parent link makes a cycle"
     )
-    with pytest.raises(TaxomeshCyclicDependencyError, match=re.escape(message)):
+    with pytest.raises(TaxomeshCycleError, match=re.escape(message)):
         service.categories.move(music, from_parent=None, to_parent=jazz)
 
 
 def test_categories_add_parent_self_loop_raises(service: TaxomeshService) -> None:
     """A → A is an immediate cycle."""
     cat_a = service.categories.create(name="A")
-    with pytest.raises(TaxomeshCyclicDependencyError):
+    with pytest.raises(TaxomeshCycleError):
         service.categories.add_parent(cat_a.category_id, cat_a.category_id)
 
 
@@ -112,7 +112,7 @@ def test_categories_add_parent_longer_cycle_raises(service: TaxomeshService) -> 
     cat_c = service.categories.create(name="C")
     service.categories.add_parent(cat_a.category_id, cat_b.category_id)  # A → B
     service.categories.add_parent(cat_b.category_id, cat_c.category_id)  # B → C
-    with pytest.raises(TaxomeshCyclicDependencyError):
+    with pytest.raises(TaxomeshCycleError):
         service.categories.add_parent(cat_c.category_id, cat_a.category_id)  # C → A → cycle!
 
 
@@ -191,20 +191,20 @@ def test_root_category_is_stored_after_init(service: TaxomeshService) -> None:
     The root is invisible to ``service.categories`` but stored, so ``_ensure_root`` creating the
     row is asserted below the service boundary the visibility rule applies at.
     """
-    root = service.repository.find_category(service._root_id)
+    root = service.repository.get_category_by_id(service._root_id)
     assert root is not None
     assert root.name == ROOT_CATEGORY_NAME
 
 
 def test_categories_list_excludes_root(service: TaxomeshService) -> None:
-    categories = service.categories.roots()
+    categories = service.categories.list_roots()
     names = {c.name for c in categories}
     assert ROOT_CATEGORY_NAME not in names
 
 
 def test_categories_create_reserved_name_raises(service: TaxomeshService) -> None:
     message = f"Category name '{ROOT_CATEGORY_NAME}' is reserved for the implicit root"
-    with pytest.raises(TaxomeshRootCategoryError, match=re.escape(message)):
+    with pytest.raises(TaxomeshReservedNameError, match=re.escape(message)):
         service.categories.create(name=ROOT_CATEGORY_NAME)
 
 
@@ -221,7 +221,7 @@ def test_categories_create_auto_links_to_root(service: TaxomeshService) -> None:
 
 def test_categories_list_returns_direct_children_of_root(service: TaxomeshService) -> None:
     cat = service.categories.create(name="Animals")
-    result = service.categories.roots()
+    result = service.categories.list_roots()
     assert len(result) == 1
     assert result[0].category_id == cat.category_id
 
@@ -274,10 +274,10 @@ def test_categories_list_filtered_by_external_id(service: TaxomeshService) -> No
 
 
 def test_categories_list_external_id_none_returns_all(service: TaxomeshService) -> None:
-    """``categories.roots()`` returns every top-level category."""
+    """``categories.list_roots()`` returns every root category."""
     service.categories.create(name="P")
     service.categories.create(name="Q")
-    result = service.categories.roots()
+    result = service.categories.list_roots()
     assert len(result) >= 2
 
 

@@ -3,8 +3,9 @@
 ``migrate --database other`` runs each migration on ``other``: its data steps read and write
 through that connection, not through ``default``. The external-id migration also takes rows that
 hold no external id: its column accepts NULL before their empty ids become NULL, and turns unique
-after. Each case runs ``_two_databases.py`` in a process of its own, with two SQLite files, so the
-second database stays out of the other Django tests.
+after. The migration that renames the model of a category link renames its permissions there too.
+Each case runs ``_two_databases.py`` in a process of its own, with two databases of its own, so the second
+database stays out of the other Django tests.
 """
 
 from pathlib import Path
@@ -55,6 +56,26 @@ def test_the_external_id_migration_reversed_changes_only_the_database_it_migrate
     assert _run(tmp_path, "null-external-ids") == {
         "default": {"ItemModel": [None, None], "CategoryModel": [None, None]},
         "other": {"ItemModel": ["", ""], "CategoryModel": ["", ""]},
+    }
+
+
+OLD_LINK_PERMISSIONS = [f"{action}_itemparentlinkmodel" for action in ("add", "change", "delete", "view")]
+NEW_LINK_PERMISSIONS = [f"{action}_itemcategorylinkmodel" for action in ("add", "change", "delete", "view")]
+
+
+def test_the_category_link_migration_renames_the_permissions_only_in_the_database_it_migrates(tmp_path: Path) -> None:
+    assert _run(tmp_path, "link-permissions") == {
+        "default": {"stored": OLD_LINK_PERMISSIONS, "editors": ["change_itemparentlinkmodel"]},
+        "other": {"stored": NEW_LINK_PERMISSIONS, "editors": ["change_itemcategorylinkmodel"]},
+    }
+
+
+def test_the_category_link_migration_reversed_restores_the_permissions_only_in_the_database_it_migrates(
+    tmp_path: Path,
+) -> None:
+    assert _run(tmp_path, "link-permissions-back") == {
+        "default": {"stored": NEW_LINK_PERMISSIONS, "editors": ["change_itemcategorylinkmodel"]},
+        "other": {"stored": OLD_LINK_PERMISSIONS, "editors": ["change_itemparentlinkmodel"]},
     }
 
 

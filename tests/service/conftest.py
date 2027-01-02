@@ -1,12 +1,13 @@
 """Shared pytest fixtures for the service test suite."""
 
-import contextlib
+import copy
+import threading
 from collections import Counter
-from collections.abc import Collection, Mapping, Sized
-from contextlib import AbstractContextManager
+from collections.abc import Collection, Iterator, Mapping, Sized
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, get_protocol_members
 from uuid import UUID
 
 import pytest
@@ -27,19 +28,12 @@ from taxomesh.domain.models import (
     Category,
     CategoryParentLink,
     Item,
-    ItemParentLink,
+    ItemCategoryLink,
     ItemRelationLink,
     ItemTagLink,
     Tag,
 )
-from taxomesh.ports.repository import (
-    TaxomeshCategoryNameRepositoryBase,
-    TaxomeshCountRepositoryBase,
-    TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshPagedRepositoryBase,
-    TaxomeshRepositoryBase,
-)
+from taxomesh.ports.repository import TaxomeshOptionalRepositoryBase, TaxomeshRepositoryBase
 
 
 class InMemoryRepository:
@@ -56,19 +50,34 @@ class InMemoryRepository:
         self._tags: dict[UUID, Tag] = {}
         self._links: list[ItemTagLink] = []
         self._category_parent_links: list[CategoryParentLink] = []
-        self._item_parent_links: list[ItemParentLink] = []
+        self._item_category_links: list[ItemCategoryLink] = []
         self._item_relation_links: list[ItemRelationLink] = []
+        self._lock = threading.RLock()
+        self._block_thread: int | None = None
 
     # --- Atomicity boundary ---
 
-    def atomic(self) -> AbstractContextManager[None]:
-        """Return a best-effort no-op boundary (in-memory has no transaction)."""
-        return contextlib.nullcontext()
+    @contextmanager
+    def atomic(self) -> Iterator[None]:
+        """Keep every other block out, and put back what the store held before the block when it raises.
+
+        A read outside a block does not wait, so another thread reads the writes of an open block.
+        """
+        with self._lock:
+            before = {name: copy.copy(held) for name, held in vars(self).items() if isinstance(held, (dict, list))}
+            outer, self._block_thread = self._block_thread, threading.get_ident()
+            try:
+                yield
+            except BaseException:
+                vars(self).update(before)
+                raise
+            finally:
+                self._block_thread = outer
 
     @property
     def in_transaction(self) -> bool:
-        """``False``: memory has no transaction."""
-        return False
+        """Whether a block is open on the calling thread."""
+        return self._block_thread == threading.get_ident()
 
     # --- Category ---
 
@@ -85,7 +94,7 @@ class InMemoryRepository:
         self._categories[category.category_id] = stored
         return stored
 
-    def find_category(self, category_id: UUID) -> Category | None:
+    def get_category_by_id(self, category_id: UUID) -> Category | None:
         """Return category by id, or None."""
         return self._categories.get(category_id)
 
@@ -119,7 +128,7 @@ class InMemoryRepository:
         self._items[item.item_id] = stored
         return stored
 
-    def find_item(self, item_id: UUID) -> Item | None:
+    def get_item_by_id(self, item_id: UUID) -> Item | None:
         """Return item by id, or None."""
         return self._items.get(item_id)
 
@@ -144,7 +153,7 @@ class InMemoryRepository:
         """Insert or update a tag."""
         self._tags[tag.tag_id] = tag
 
-    def find_tag(self, tag_id: UUID) -> Tag | None:
+    def get_tag_by_id(self, tag_id: UUID) -> Tag | None:
         """Return tag by id, or None."""
         return self._tags.get(tag_id)
 
@@ -152,17 +161,17 @@ class InMemoryRepository:
         """Return all tags."""
         return list(self._tags.values())
 
-    def map_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
+    def get_many_tags_by_id(self, tag_ids: Collection[UUID]) -> Mapping[UUID, Tag]:
         """Return the found tags keyed by id."""
         return {tag_id: self._tags[tag_id] for tag_id in tag_ids if tag_id in self._tags}
 
     # --- Tag ↔ Item association ---
 
-    def add_item_tag_link(self, item_id: UUID, tag_id: UUID) -> None:
+    def save_item_tag_link(self, link: ItemTagLink) -> None:
         """Associate tag with item; idempotent."""
-        already_linked = any(lnk.tag_id == tag_id and lnk.item_id == item_id for lnk in self._links)
+        already_linked = any(lnk.tag_id == link.tag_id and lnk.item_id == link.item_id for lnk in self._links)
         if not already_linked:
-            self._links.append(ItemTagLink(tag_id=tag_id, item_id=item_id))
+            self._links.append(link)
 
     def delete_item_tag_link(self, item_id: UUID, tag_id: UUID) -> bool:
         """Remove tag-item association; return True if it existed."""
@@ -233,9 +242,9 @@ class InMemoryRepository:
             for lnk in self._category_parent_links
             if lnk.category_id in self._categories and lnk.parent_category_id in self._categories
         ]
-        self._item_parent_links = [
+        self._item_category_links = [
             lnk
-            for lnk in self._item_parent_links
+            for lnk in self._item_category_links
             if lnk.item_id in self._items and lnk.category_id in self._categories
         ]
         self._item_relation_links = [
@@ -244,29 +253,29 @@ class InMemoryRepository:
             if lnk.source_item_id in self._items and lnk.target_item_id in self._items
         ]
 
-    # --- Item → Category placement ---
+    # --- Item → category link ---
 
-    def save_item_parent_link(self, link: ItemParentLink) -> None:
-        """Upsert item→category placement."""
-        for i, existing in enumerate(self._item_parent_links):
+    def save_item_category_link(self, link: ItemCategoryLink) -> None:
+        """Upsert category link."""
+        for i, existing in enumerate(self._item_category_links):
             if existing.item_id == link.item_id and existing.category_id == link.category_id:
-                self._item_parent_links[i] = link
+                self._item_category_links[i] = link
                 return
-        self._item_parent_links.append(link)
+        self._item_category_links.append(link)
 
-    def list_item_parent_links(
+    def list_item_category_links(
         self,
         *,
         item_ids: Collection[UUID] | None = None,
         category_ids: Collection[UUID] | None = None,
-    ) -> list[ItemParentLink]:
-        """Return item→category placements in contract order, optionally filtered.
+    ) -> list[ItemCategoryLink]:
+        """Return category links in contract order, optionally filtered.
 
         The order is the port contract's: ``(category_id ASC, sort_index ASC,
         item_id ASC)``. An empty collection in either filter returns ``[]``;
         both filters together apply AND semantics.
         """
-        links: list[ItemParentLink] = self._item_parent_links
+        links: list[ItemCategoryLink] = self._item_category_links
         if item_ids is not None:
             wanted_items = set(item_ids)
             links = [lnk for lnk in links if lnk.item_id in wanted_items]
@@ -288,25 +297,25 @@ class InMemoryRepository:
         ]
         return len(self._category_parent_links) < before
 
-    def delete_item_parent_link(self, item_id: UUID, category_id: UUID) -> bool:
-        """Delete an item→category placement; return True if found."""
-        before = len(self._item_parent_links)
-        self._item_parent_links = [
-            lnk for lnk in self._item_parent_links if not (lnk.item_id == item_id and lnk.category_id == category_id)
+    def delete_item_category_link(self, item_id: UUID, category_id: UUID) -> bool:
+        """Delete an category link; return True if found."""
+        before = len(self._item_category_links)
+        self._item_category_links = [
+            lnk for lnk in self._item_category_links if not (lnk.item_id == item_id and lnk.category_id == category_id)
         ]
-        return len(self._item_parent_links) < before
+        return len(self._item_category_links) < before
 
     # --- External-ID lookup ---
 
-    def find_item_by_external_id(self, external_id: str) -> Item | None:
+    def get_item_by_external_id(self, external_id: str) -> Item | None:
         """Return the item with the given external_id, or None."""
         return next((item for item in self._items.values() if item.external_id == external_id), None)
 
-    def find_category_by_external_id(self, external_id: str) -> Category | None:
+    def get_category_by_external_id(self, external_id: str) -> Category | None:
         """Return the category with the given external_id, or None."""
         return next((cat for cat in self._categories.values() if cat.external_id == external_id), None)
 
-    def map_items_by_id(
+    def get_many_items_by_id(
         self,
         item_ids: Collection[UUID],
         *,
@@ -320,7 +329,7 @@ class InMemoryRepository:
                 result[item_id] = item
         return result
 
-    def map_categories_by_id(
+    def get_many_categories_by_id(
         self,
         category_ids: Collection[UUID],
         *,
@@ -334,7 +343,7 @@ class InMemoryRepository:
                 result[category_id] = category
         return result
 
-    def map_items_by_external_id(
+    def get_many_items_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -343,7 +352,7 @@ class InMemoryRepository:
         """Return items whose external_id is in external_ids."""
         return bulk_lookup_by_external_id(self._items, external_ids, enabled)
 
-    def map_categories_by_external_id(
+    def get_many_categories_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -352,7 +361,17 @@ class InMemoryRepository:
         """Return categories whose external_id is in external_ids."""
         return bulk_lookup_by_external_id(self._categories, external_ids, enabled)
 
-    def map_item_ids_by_external_id(
+    def get_many_items_by_slug(self, slugs: Collection[str], *, enabled: bool | None = None) -> Mapping[str, Item]:
+        """Return items whose slug is in slugs."""
+        return {r.slug: r for r in self._items.values() if r.slug in slugs and enabled in (None, r.enabled)}
+
+    def get_many_categories_by_slug(
+        self, slugs: Collection[str], *, enabled: bool | None = None
+    ) -> Mapping[str, Category]:
+        """Return categories whose slug is in slugs."""
+        return {r.slug: r for r in self._categories.values() if r.slug in slugs and enabled in (None, r.enabled)}
+
+    def get_many_item_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -361,7 +380,7 @@ class InMemoryRepository:
         """Return the identifier of each item whose external_id is in external_ids, in one pass."""
         return bulk_ids_by_external_id(self._items, external_ids, enabled)
 
-    def map_category_ids_by_external_id(
+    def get_many_category_ids_by_external_id(
         self,
         external_ids: Collection[str],
         *,
@@ -370,11 +389,11 @@ class InMemoryRepository:
         """Return the identifier of each category whose external_id is in external_ids, in one pass."""
         return bulk_ids_by_external_id(self._categories, external_ids, enabled)
 
-    def find_item_by_slug(self, slug: str) -> Item | None:
+    def get_item_by_slug(self, slug: str) -> Item | None:
         """Return the item with the given slug, or None."""
         return next((i for i in self._items.values() if i.slug == slug), None)
 
-    def find_category_by_slug(self, slug: str) -> Category | None:
+    def get_category_by_slug(self, slug: str) -> Category | None:
         """Return the category with the given slug, or None."""
         return next((c for c in self._categories.values() if c.slug == slug), None)
 
@@ -391,28 +410,6 @@ class InMemoryRepository:
                 self._item_relation_links[i] = link
                 return
         self._item_relation_links.append(link)
-
-    def list_item_relation_links(
-        self,
-        item_id: UUID,
-        *,
-        relation_types: Collection[str] | None = None,
-        direction: Literal["outgoing", "incoming", "both"] = "outgoing",
-    ) -> list[ItemRelationLink]:
-        """Return item relation links for the given item."""
-        require_relation_types(relation_types)
-        if direction == "outgoing":
-            result = [lnk for lnk in self._item_relation_links if lnk.source_item_id == item_id]
-        elif direction == "incoming":
-            result = [lnk for lnk in self._item_relation_links if lnk.target_item_id == item_id]
-        else:  # "both"
-            result = [lnk for lnk in self._item_relation_links if item_id in (lnk.source_item_id, lnk.target_item_id)]
-        if relation_types:
-            type_set = set(relation_types)
-            result = [lnk for lnk in result if lnk.relation_type in type_set]
-        # The port orders every direction by `(sort_index ASC, source_item_id ASC, target_item_id ASC)`,
-        # which tests/adapters/repositories/test_repository_contract.py asserts.
-        return sorted(result, key=lambda lnk: (lnk.sort_index, str(lnk.source_item_id), str(lnk.target_item_id)))
 
     def delete_item_relation_link(
         self,
@@ -433,7 +430,7 @@ class InMemoryRepository:
         ]
         return len(self._item_relation_links) < before
 
-    def list_item_relation_links_batch(
+    def list_item_relation_links(
         self,
         item_ids: Collection[UUID],
         *,
@@ -476,11 +473,6 @@ class InMemoryRepository:
         """Return a fixed description identifying this as an in-memory test repository."""
         return RepositoryInfo(backend=type(self).__name__, path=None, diagnostics={})
 
-    @property
-    def config_summary(self) -> str:
-        """A fixed description identifying this as an in-memory test repository."""
-        return "InMemoryRepository (test)"
-
 
 # The Django parameter carries the ``django_db`` mark, so pytest-django creates the test
 # database for any selection of tests, including one file run alone. It is a transactional test,
@@ -488,6 +480,9 @@ class InMemoryRepository:
 # in a view: inside one, the service caches nothing, and every read-count assertion would measure
 # that instead.
 DJANGO_PARAM: Final = pytest.param("django", marks=pytest.mark.django_db(transaction=True))
+
+# The names of the optional members of the port.
+OPTIONAL_MEMBERS: Final = frozenset(get_protocol_members(TaxomeshOptionalRepositoryBase))
 
 # The four backends a parametrized fixture runs over.
 BACKEND_PARAMS: Final = ("in_memory", "json", "yaml", DJANGO_PARAM)
@@ -524,7 +519,6 @@ def service(request: pytest.FixtureRequest, tmp_path: Path) -> TaxomeshService:
     return TaxomeshService(repository=_build_repository(request, tmp_path))
 
 
-@TaxomeshRepositoryBase.register
 class CountingRepository:
     """Wrap any backend and count the repository reads a service call issues.
 
@@ -535,20 +529,20 @@ class CountingRepository:
     and overrides a fixed list of eight methods, so it counts nothing on the file or Django
     backends.
 
-    A read is any callable whose name starts with ``get_``, ``list_``, ``find_``, ``map_`` or
-    ``count_``. The port's single-row lookups are ``find_*`` and its keyed batch reads ``map_*``: without
-    those prefixes the proxy would count none of them, and every read-count assertion would
-    pass while measuring nothing. Configuration introspection needs no exclusion: the
-    ``config_summary`` property and ``describe()`` carry no read prefix.
+    A read is any callable whose name starts with ``get_``, ``list_`` or ``count_``. Configuration
+    introspection needs no exclusion: ``describe()`` carries no read prefix.
 
-    The service checks a repository with ``isinstance``, which does not see the members that
-    ``__getattr__`` gives, so the class is registered with the port.
+    The service finds each member of the port by its name, so the counter has the members of the
+    backend that it wraps, the optional ones too. A test that needs a backend with fewer optional
+    members names the ones to hide.
     """
 
-    _READ_PREFIXES = ("get_", "list_", "find_", "map_", "count_")
+    _READ_PREFIXES = ("get_", "list_", "count_")
 
-    def __init__(self, wrapped: TaxomeshRepositoryBase) -> None:
+    def __init__(self, wrapped: TaxomeshRepositoryBase, *, hidden: Collection[str] = ()) -> None:
+        assert set(hidden) <= OPTIONAL_MEMBERS
         self._wrapped = wrapped
+        self._hidden = frozenset(hidden)
         self.calls: list[str] = []
         self.rows: Counter[str] = Counter()
 
@@ -575,7 +569,9 @@ class CountingRepository:
         # Only reached for names not found on the instance or class, so `_wrapped` and
         # `calls` (set in __init__) cannot recurse. Writes and `atomic()` fall through
         # untouched — they are not reads. `getattr` evaluates a property here, so
-        # `config_summary` arrives as a plain str and the non-callable guard returns it.
+        # `in_transaction` arrives as a plain bool and the non-callable guard returns it.
+        if name in self._hidden:
+            raise AttributeError(name)
         attr = getattr(self._wrapped, name)
         if not callable(attr) or not name.startswith(self._READ_PREFIXES):
             return attr
@@ -589,35 +585,6 @@ class CountingRepository:
             return result
 
         return proxy
-
-
-@TaxomeshCountRepositoryBase.register
-class RowCountingRepository(CountingRepository):
-    """Count the reads of a backend that implements the counts, as the file backends do."""
-
-
-# The optional extensions of the port that only Django implements. A counter claims all of them or none.
-READ_EXTENSIONS: Final = (
-    TaxomeshPagedRepositoryBase,
-    TaxomeshItemIdsRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshCategoryNameRepositoryBase,
-)
-
-
-@TaxomeshCategoryNameRepositoryBase.register
-@TaxomeshLastLinkRepositoryBase.register
-@TaxomeshItemIdsRepositoryBase.register
-@TaxomeshPagedRepositoryBase.register
-class ExtendedCountingRepository(RowCountingRepository):
-    """Count the reads of a backend that implements the extensions of the port for reads, as Django does.
-
-    ``isinstance`` does not see the members that ``__getattr__`` gives. Without this class, a
-    counter that wraps such a backend would not be one, and the service would read every page, the
-    last link of a parent and the implicit root through its fallbacks. Only a counter that wraps a backend
-    with the extensions may claim them, since the service calls their members on any repository
-    that is one.
-    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -642,14 +609,5 @@ def counting_service(request: pytest.FixtureRequest, tmp_path: Path) -> CountedS
     Parametrized exactly like :func:`service`, so a read-count assertion written once is
     asserted on all four backends.
     """
-    repository = _build_repository(request, tmp_path)
-    implemented = {isinstance(repository, extension) for extension in READ_EXTENSIONS}
-    assert len(implemented) == 1  # the counter claims all the extensions or none
-    counter: CountingRepository
-    if implemented == {True}:
-        counter = ExtendedCountingRepository(repository)
-    elif isinstance(repository, TaxomeshCountRepositoryBase):
-        counter = RowCountingRepository(repository)
-    else:
-        counter = CountingRepository(repository)
+    counter = CountingRepository(_build_repository(request, tmp_path))
     return CountedService(service=TaxomeshService(repository=counter), reads=counter)

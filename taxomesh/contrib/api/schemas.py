@@ -1,13 +1,22 @@
-"""The pydantic request schemas of the HTTP handlers.
+"""The pydantic request schemas of an HTTP endpoint.
 
 The schemas define the HTTP requests once, so an application does not define its own input
 models. Every ``str`` field declares a ``max_length``, from the constants of the domain.
+
+The fields of a schema are the arguments of the member of the service that it serves, in the
+member's order. A field that names an entity ends in ``_id``, since HTTP names an entity by its
+identifier: ``category_id`` is the member's ``category``. So an endpoint passes a create schema
+with ``service.items.create(**body.model_dump())``, and an update schema with
+``service.items.update(key, **body.model_dump(exclude_unset=True))``, which gives only the fields
+that the request set.
+
+A schema refuses a field that it does not have, so a misspelled field is an error and not ignored.
 """
 
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.config import JsonDict
 
 from taxomesh.application.search import DEFAULT_SEARCH_LIMIT
@@ -25,8 +34,9 @@ from taxomesh.domain.constants import (
 def _inert(schema: JsonDict) -> None:
     """Publish no default for an update field: an omitted field keeps the stored value.
 
-    The Python default of the field only lets a request omit it. A handler passes on only the
-    fields that the caller set, so the default never reaches storage. A schema that published the
+    The Python default of the field only lets a request omit it. An endpoint passes on only the
+    fields that the caller set (``model_dump(exclude_unset=True)``), so the default never reaches
+    storage. A schema that published the
     default would show it as a value that an empty body sets.
     """
     schema.pop("default", None)
@@ -39,7 +49,13 @@ _Description = Annotated[str, Field(max_length=MAX_DESCRIPTION_LENGTH)]
 _JsonObject = dict[str, Any]
 
 
-class CreateCategoryRequest(BaseModel):
+class _Request(BaseModel):
+    """What every request schema shares: it refuses a field that it does not have."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class CreateCategoryRequest(_Request):
     """Request body for creating a new category."""
 
     name: Annotated[str, Field(max_length=MAX_CATEGORY_NAME_LENGTH)]
@@ -49,7 +65,7 @@ class CreateCategoryRequest(BaseModel):
     metadata: _JsonObject = Field(default_factory=dict)
 
 
-class UpdateCategoryRequest(BaseModel):
+class UpdateCategoryRequest(_Request):
     """Request body for partially updating an existing category.
 
     One rule applies. An omitted field carries no instruction, and the stored value stays as it
@@ -75,7 +91,7 @@ class UpdateCategoryRequest(BaseModel):
     expected_version: int | None = None
 
 
-class CreateItemRequest(BaseModel):
+class CreateItemRequest(_Request):
     """Request body for creating a new item."""
 
     name: Annotated[str, Field(max_length=MAX_ITEM_NAME_LENGTH)]
@@ -84,7 +100,7 @@ class CreateItemRequest(BaseModel):
     metadata: _JsonObject = Field(default_factory=dict)
 
 
-class UpdateItemRequest(BaseModel):
+class UpdateItemRequest(_Request):
     """Request body for partially updating an existing item.
 
     One rule applies. An omitted field carries no instruction, and the stored value stays as it
@@ -109,14 +125,14 @@ class UpdateItemRequest(BaseModel):
     expected_version: int | None = None
 
 
-class CreateTagRequest(BaseModel):
+class CreateTagRequest(_Request):
     """Request body for creating a new tag."""
 
     name: Annotated[str, Field(max_length=MAX_TAG_NAME_LENGTH)]
     metadata: _JsonObject = Field(default_factory=dict)
 
 
-class UpdateTagRequest(BaseModel):
+class UpdateTagRequest(_Request):
     """Request body for partially updating an existing tag.
 
     One rule applies. An omitted field carries no instruction. The update assigns the value of a
@@ -130,21 +146,21 @@ class UpdateTagRequest(BaseModel):
     metadata: _JsonObject = Field(default_factory=dict, json_schema_extra=_inert)
 
 
-class AddCategoryParentRequest(BaseModel):
+class AddCategoryParentRequest(_Request):
     """Request body for adding a parent to a category. With no ``sort_index``, the child goes last."""
 
-    parent_id: UUID
+    parent_category_id: UUID
     sort_index: int | None = None
 
 
-class PlaceItemRequest(BaseModel):
-    """Request body for placing an item in a category. With no ``sort_index``, the item goes last."""
+class AddItemToCategoryRequest(_Request):
+    """Request body for adding an item to a category. With no ``sort_index``, the item goes last."""
 
     category_id: UUID
     sort_index: int | None = None
 
 
-class SearchItemsRequest(BaseModel):
+class SearchItemsRequest(_Request):
     """Request parameters for searching items through the HTTP API.
 
     ``query`` has the name that ``svc.items.search`` gives it, so the schema and the member spell
@@ -159,7 +175,7 @@ class SearchItemsRequest(BaseModel):
     fuzzy: bool = True
 
 
-class SearchCategoriesRequest(BaseModel):
+class SearchCategoriesRequest(_Request):
     """Request parameters for searching categories through the HTTP API.
 
     ``query`` has the name that ``svc.categories.search`` gives it, so the schema and the member
@@ -168,6 +184,6 @@ class SearchCategoriesRequest(BaseModel):
 
     query: Annotated[str, Field(max_length=MAX_SEARCH_QUERY_LENGTH)]
     limit: int = DEFAULT_SEARCH_LIMIT
-    parent_id: UUID | None = None
+    parent_category_id: UUID | None = None
     enabled: bool | None = True
     fuzzy: bool = True

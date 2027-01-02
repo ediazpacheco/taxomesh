@@ -1,12 +1,12 @@
 """Query-count gates for the admin's two reading graph views.
 
 The point is not that the views are *fast* but that their cost is **constant**: the same
-number of queries for 3 top-level categories as for 12, and for 3 items as for 9. A query per
-top-level category, or a relation query per item plus one lookup per relation, would make the
+number of queries for 3 root categories as for 12, and for 3 items as for 9. A query per
+root category, or a relation query per item plus one lookup per relation, would make the
 cost grow with the page, and no other test would notice: every other test asserts what renders,
 never what it cost.
 
-Nothing else gates the admin's query count. ``test_django_placement_queries.py`` gates three
+Nothing else gates the admin's query count. ``test_django_item_category_link_queries.py`` gates three
 *service* methods against its own corpus and cannot see this file's subject.
 
 The views are called through ``RequestFactory`` rather than ``admin_client`` deliberately:
@@ -35,7 +35,7 @@ from django.test.utils import CaptureQueriesContext  # noqa: E402
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
 from taxomesh.application.service import TaxomeshService  # noqa: E402
-from taxomesh.contrib.django.admin import CategoryModelAdmin  # noqa: E402
+from taxomesh.contrib.django.admin import CategoryAdmin  # noqa: E402
 from taxomesh.contrib.django.models import CategoryModel  # noqa: E402
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -48,9 +48,10 @@ CORPUS_SIZES = (3, 12)
 EXPECTED_GRAPH_QUERIES = 6
 
 # _ensure_root; the scoped child-category and item listings (two reads apiece); the two
-# scoped link reads behind the sort maps and the has-descendants flags; and the batched
-# relation read (one link query, one bulk item lookup).
-EXPECTED_CHILDREN_QUERIES = 10
+# scoped link reads behind the sort maps and the has-descendants flags; the parent links of
+# the child categories, which give each its number of parents; and the batched relation read
+# (one link query, one bulk item lookup).
+EXPECTED_CHILDREN_QUERIES = 11
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,7 @@ class Corpus:
     """A populated store plus what the two views are expected to render from it."""
 
     holder_id: UUID
-    """A top-level category holding ``size`` items, each carrying two outgoing relations."""
+    """A root category holding ``size`` items, each carrying two outgoing relations."""
     root_names: tuple[str, ...]
     item_names: tuple[str, ...]
     size: int
@@ -85,12 +86,12 @@ def corpus(request: pytest.FixtureRequest) -> Corpus:
     for i in range(size):
         item = service.items.create(name=f"item-{size}-{i}")
         item_names.append(item.name)
-        service.items.place_in(item.item_id, holder_id, sort_index=i)
+        service.items.add_to_category(item.item_id, holder_id, sort_index=i)
         # Distinct targets per item: shared ones would be served from the per-item cache and
         # would hide a per-relation resolution behind it.
         for t in range(2):
             target = service.items.create(name=f"target-{size}-{i}-{t}")
-            service.items.relate(item.item_id, target.item_id, "covers")
+            service.items.add_relation(item.item_id, target.item_id, "covers")
 
     return Corpus(
         holder_id=holder_id,
@@ -106,10 +107,10 @@ def admin_user() -> User:
     return User.objects.create_superuser("graph-queries", "graph-queries@example.com", "x")
 
 
-def _model_admin() -> CategoryModelAdmin:
+def _model_admin() -> CategoryAdmin:
     """Return the registered admin carrying the graph views."""
     model_admin = dj_admin.site.get_model_admin(CategoryModel)
-    assert isinstance(model_admin, CategoryModelAdmin)
+    assert isinstance(model_admin, CategoryAdmin)
     return model_admin
 
 
@@ -124,7 +125,7 @@ def render_graph(admin_user: User) -> str:
 
 def render_children(admin_user: User, parent_id: UUID) -> str:
     """Call ``graph_children_view`` for one parent and return its HTML fragment."""
-    request = RequestFactory().get("/graph/children/", {"parent_uuid": str(parent_id), "depth": "1"})
+    request = RequestFactory().get("/graph/children/", {"parent_id": str(parent_id), "depth": "1"})
     request.user = admin_user
     response: HttpResponse = _model_admin().graph_children_view(request)
     return response.content.decode()
@@ -146,12 +147,12 @@ def count_queries(call: Callable[[], object]) -> int:
 
 
 def test_graph_view_costs_a_constant_number_of_queries(corpus: Corpus, admin_user: User) -> None:
-    """The initial graph page must not cost a query for each top-level category."""
+    """The initial graph page must not cost a query for each root category."""
     render_graph(admin_user)  # warm Django's own permission cache, outside the measurement
     count = count_queries(lambda: render_graph(admin_user))
     assert count == EXPECTED_GRAPH_QUERIES, (
-        f"graph_view issued {count} queries for {corpus.size} top-level categories; expected a constant "
-        f"{EXPECTED_GRAPH_QUERIES}. A count near {corpus.size + 4} means one subscript per top-level category."
+        f"graph_view issued {count} queries for {corpus.size} root categories; expected a constant "
+        f"{EXPECTED_GRAPH_QUERIES}. A count near {corpus.size + 4} means one subscript per root category."
     )
 
 
@@ -159,11 +160,11 @@ def test_graph_view_renders_every_display_root(corpus: Corpus, admin_user: User)
     """Guard against a query count that is constant only because rows went missing."""
     html = render_graph(admin_user)
     missing = [name for name in corpus.root_names if name not in html]
-    assert not missing, f"top-level categories absent from the graph page: {missing}"
+    assert not missing, f"root categories absent from the graph page: {missing}"
 
 
 def test_graph_view_hides_subcategories(corpus: Corpus, admin_user: User) -> None:
-    """Only top-level categories are rendered; children arrive through the lazy-load endpoint."""
+    """Only root categories are rendered; children arrive through the lazy-load endpoint."""
     html = render_graph(admin_user)
     assert f"child-{corpus.size}-0" not in html, "a subcategory leaked into the initial graph page"
 

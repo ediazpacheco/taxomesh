@@ -29,7 +29,7 @@ def test_subscript_is_served_by_the_memoized_accessor(counting_service: CountedS
     """A primed row read through ``svc.categories[...]`` costs no repository read.
 
     The assertion is about the **cost** of the read rather than its route. It fails if the
-    collection reaches past its own ``_lookup`` for the port's ``find_category``, which would be
+    collection reaches past its own ``_lookup`` for the port's ``get_category_by_id``, which would be
     correct and would silently pay for every row again.
 
     Asserting the hit rather than the value is the whole point — a total miss returns the same

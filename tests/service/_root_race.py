@@ -35,8 +35,8 @@ class StartOutcome(TypedDict):
 
     Attributes:
         roots: The number of rows named ``__root__`` that a repository opened afterwards reads.
-        first: The names that the first service's ``categories.roots()`` lists, sorted.
-        second: The names that the second service's ``categories.roots()`` lists, sorted.
+        first: The names that the first service's ``categories.list_roots()`` lists, sorted.
+        second: The names that the second service's ``categories.list_roots()`` lists, sorted.
         listed: The names that a service built afterwards lists with ``categories.list(enabled=None)``,
             sorted.
         errors: The class name of each error that a build raised.
@@ -63,7 +63,7 @@ def start_together[R: TaxomeshRepositoryBase](
     """Build two services at the same moment, each over ``open_repository()``, in the forced order.
 
     Args:
-        kind: The repository class: the read that finds the root, ``list_categories_named`` or
+        kind: The repository class: the read that finds the root, ``list_categories_by_name`` or
             ``list_categories``, and ``save_category`` are wrapped while the services are built, for
             every instance.
         open_repository: Returns the repository of one service: the same one each time for a store
@@ -74,7 +74,7 @@ def start_together[R: TaxomeshRepositoryBase](
     Returns:
         The outcome, read after both builds ended.
     """
-    read = "list_categories_named" if hasattr(kind, "list_categories_named") else "list_categories"
+    read = "list_categories_by_name" if hasattr(kind, "list_categories_by_name") else "list_categories"
     real_read: Callable[..., Sequence[Category]] = getattr(kind, read)
     real_save = kind.save_category
     both_read = threading.Barrier(2, timeout=JOIN_TIMEOUT)
@@ -119,8 +119,8 @@ def start_together[R: TaxomeshRepositoryBase](
     later = TaxomeshService(reopen(), cache_ttl=0)
     return {
         "roots": stored_roots(reopen()),
-        "first": sorted(category.name for category in services[FIRST].categories.roots()),
-        "second": sorted(category.name for category in services[SECOND].categories.roots()),
+        "first": sorted(category.name for category in services[FIRST].categories.list_roots()),
+        "second": sorted(category.name for category in services[SECOND].categories.list_roots()),
         "listed": sorted(category.name for category in later.categories.list(enabled=None)),
         "errors": [],
     }

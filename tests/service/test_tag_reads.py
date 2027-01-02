@@ -41,9 +41,9 @@ def _tagged(service: TaxomeshService) -> Tagged:
     lunfardo = service.tags.create("lunfardo")
     milonga = service.tags.create("milonga")
     for tag in (tango, milonga, lunfardo):
-        service.items.tag(percanta.item_id, tag.tag_id)
-    service.items.tag(mina.item_id, tango.tag_id)
-    service.items.tag(garufa.item_id, tango.tag_id)
+        service.items.add_tag(percanta.item_id, tag.tag_id)
+    service.items.add_tag(mina.item_id, tango.tag_id)
+    service.items.add_tag(garufa.item_id, tango.tag_id)
     return Tagged(percanta, mina, garufa, tango, lunfardo, milonga)
 
 
@@ -106,7 +106,7 @@ class TestTagsListByItem:
         item = service.items.create("Percanta")
         twins = [service.tags.create("tango") for _ in range(3)]
         for tag in twins:
-            service.items.tag(item.item_id, tag.tag_id)
+            service.items.add_tag(item.item_id, tag.tag_id)
 
         assert service.tags.list(item=item.item_id) == tuple(sorted(twins, key=lambda tag: str(tag.tag_id)))
 
@@ -125,10 +125,10 @@ class TestTagsListByItem:
         t = _tagged(service)
         assert service.tags.list(item=t.mina.item_id) == (t.tango,)
 
-        service.items.tag(t.mina.item_id, t.lunfardo.tag_id)
+        service.items.add_tag(t.mina.item_id, t.lunfardo.tag_id)
         assert service.tags.list(item=t.mina.item_id) == (t.lunfardo, t.tango)
 
-        service.items.untag(t.mina.item_id, t.tango.tag_id)
+        service.items.remove_tag(t.mina.item_id, t.tango.tag_id)
         assert service.tags.list(item=t.mina.item_id) == (t.lunfardo,)
 
     def test_an_unknown_item_raises(self, service: TaxomeshService) -> None:
@@ -163,7 +163,7 @@ class TestItemsListByTag:
         t = _tagged(service)
         assert service.items.list(tag=t.lunfardo.tag_id) == (t.percanta,)
 
-        service.items.untag(t.percanta.item_id, t.lunfardo.tag_id)
+        service.items.remove_tag(t.percanta.item_id, t.lunfardo.tag_id)
         assert service.items.list(tag=t.lunfardo.tag_id) == ()
 
     def test_an_unknown_tag_raises(self, service: TaxomeshService) -> None:
@@ -184,7 +184,7 @@ class TestTheTagFilterComposesWithACategory:
         t = _tagged(service)
         records = service.categories.create("Records")
         for index, item in enumerate((t.percanta, t.mina, t.garufa)):
-            service.items.place_in(item.item_id, records.category_id, sort_index=index)
+            service.items.add_to_category(item.item_id, records.category_id, sort_index=index)
 
         tagged = service.items.list(category=records.category_id, tag=t.tango.tag_id)
         lunfardo = service.items.list(category=records.category_id, tag=t.lunfardo.tag_id)
@@ -197,11 +197,11 @@ class TestTheTagFilterComposesWithACategory:
         records = service.categories.create("Records")
         singles = service.categories.create("Singles")
         service.categories.add_parent(singles.category_id, records.category_id)
-        service.items.place_in(t.garufa.item_id, records.category_id, sort_index=0)
-        service.items.place_in(t.percanta.item_id, singles.category_id, sort_index=0)
-        service.items.place_in(t.mina.item_id, singles.category_id, sort_index=1)
+        service.items.add_to_category(t.garufa.item_id, records.category_id, sort_index=0)
+        service.items.add_to_category(t.percanta.item_id, singles.category_id, sort_index=0)
+        service.items.add_to_category(t.mina.item_id, singles.category_id, sort_index=1)
         untagged = service.items.create("Untagged")
-        service.items.place_in(untagged.item_id, singles.category_id, sort_index=2)
+        service.items.add_to_category(untagged.item_id, singles.category_id, sort_index=2)
 
         found = service.items.list(category=records.category_id, recursive=True, tag=t.tango.tag_id)
 
@@ -210,15 +210,15 @@ class TestTheTagFilterComposesWithACategory:
     def test_a_tag_on_nothing_in_the_category_lists_nothing(self, service: TaxomeshService) -> None:
         t = _tagged(service)
         records = service.categories.create("Records")
-        service.items.place_in(t.mina.item_id, records.category_id)
+        service.items.add_to_category(t.mina.item_id, records.category_id)
 
         assert service.items.list(category=records.category_id, tag=t.lunfardo.tag_id) == ()
 
     def test_the_enabled_filter_applies_to_the_composition(self, service: TaxomeshService) -> None:
         t = _tagged(service)
         records = service.categories.create("Records")
-        service.items.place_in(t.percanta.item_id, records.category_id, sort_index=0)
-        service.items.place_in(t.mina.item_id, records.category_id, sort_index=1)
+        service.items.add_to_category(t.percanta.item_id, records.category_id, sort_index=0)
+        service.items.add_to_category(t.mina.item_id, records.category_id, sort_index=1)
         mina = service.items.update(t.mina.item_id, enabled=False)
 
         assert service.items.list(category=records.category_id, tag=t.tango.tag_id) == (t.percanta,)
@@ -249,12 +249,12 @@ def unchecked_service(request: pytest.FixtureRequest, tmp_path: Path) -> Taxomes
 
 
 class TestALinkToAMissingRowRaises:
-    """A link naming a row that is not stored raises that row's error, as a dangling placement does."""
+    """A link naming a row that is not stored raises that row's error, as a dangling category link does."""
 
     def test_an_items_link_to_a_missing_tag(self, unchecked_service: TaxomeshService) -> None:
         item = unchecked_service.items.create("Percanta")
         missing = uuid4()
-        unchecked_service.repository.add_item_tag_link(item.item_id, missing)
+        unchecked_service.repository.save_item_tag_link(ItemTagLink(item_id=item.item_id, tag_id=missing))
 
         with pytest.raises(TaxomeshTagNotFoundError, match=str(missing)):
             unchecked_service.tags.list(item=item.item_id)
@@ -262,7 +262,18 @@ class TestALinkToAMissingRowRaises:
     def test_a_tags_link_to_a_missing_item(self, unchecked_service: TaxomeshService) -> None:
         tag = unchecked_service.tags.create("tango")
         missing = uuid4()
-        unchecked_service.repository.add_item_tag_link(missing, tag.tag_id)
+        unchecked_service.repository.save_item_tag_link(ItemTagLink(item_id=missing, tag_id=tag.tag_id))
 
         with pytest.raises(TaxomeshItemNotFoundError, match=str(missing)):
             unchecked_service.items.list(tag=tag.tag_id)
+
+
+def test_every_tag_is_listed_by_name_then_identifier(service: TaxomeshService) -> None:
+    """``tags.list()`` has the order of ``tags.list(item=…)``, whatever the order of creation."""
+    created = [service.tags.create(name) for name in ("zeta", "alpha", "mid", "alpha")]
+
+    listed = service.tags.list()
+
+    assert [tag.name for tag in listed] == ["alpha", "alpha", "mid", "zeta"]
+    assert listed == tuple(sorted(created, key=lambda tag: (tag.name, str(tag.tag_id))))
+    assert len(service.tags) == 4

@@ -11,7 +11,7 @@ import pytest
 import typer.main
 import typer.testing
 
-from taxomesh import Category, TaxomeshService
+from taxomesh import Category, RepositoryInfo, TaxomeshRepositoryBase, TaxomeshService
 from taxomesh.adapters.cli.config import BuildResult, build
 from taxomesh.adapters.cli.main import app
 from taxomesh.application.collections.categories import CategoryCollection
@@ -111,14 +111,14 @@ def test_category_create_with_description() -> None:
 
 
 def test_category_add_parent() -> None:
-    """The parent link is stored, and the child leaves the top level."""
+    """The parent link is stored, and the child leaves the root categories."""
     repo = InMemoryRepository()
     svc = _svc_with_repo(repo)
     parent = svc.categories.create(name="Parent")
     child = svc.categories.create(name="Child")
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(
-            app, ["category", "add-parent", str(child.category_id), "--parent-id", str(parent.category_id)]
+            app, ["category", "add-parent", str(child.category_id), "--parent-category-id", str(parent.category_id)]
         )
     assert result.exit_code == 0
     assert result.output.splitlines() == [
@@ -132,7 +132,9 @@ def test_category_add_parent_not_found() -> None:
     svc = _svc_with_repo(repo)
     child = svc.categories.create(name="Child")
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "add-parent", str(child.category_id), "--parent-id", str(uuid4())])
+        result = runner.invoke(
+            app, ["category", "add-parent", str(child.category_id), "--parent-category-id", str(uuid4())]
+        )
     assert result.exit_code == 1
 
 
@@ -219,7 +221,7 @@ def test_category_remove_parent() -> None:
     svc.categories.add_parent(child.category_id, parent.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(
-            app, ["category", "remove-parent", str(child.category_id), "--parent-id", str(parent.category_id)]
+            app, ["category", "remove-parent", str(child.category_id), "--parent-category-id", str(parent.category_id)]
         )
     assert result.exit_code == 0
     links = repo.list_category_parent_links(category_ids=[child.category_id])
@@ -229,7 +231,7 @@ def test_category_remove_parent() -> None:
 def test_category_remove_parent_not_found() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "remove-parent", str(uuid4()), "--parent-id", str(uuid4())])
+        result = runner.invoke(app, ["category", "remove-parent", str(uuid4()), "--parent-category-id", str(uuid4())])
     assert result.exit_code == 1
 
 
@@ -239,7 +241,7 @@ def test_category_cycle_detection() -> None:
     cat = svc.categories.create(name="Self")
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(
-            app, ["category", "add-parent", str(cat.category_id), "--parent-id", str(cat.category_id)]
+            app, ["category", "add-parent", str(cat.category_id), "--parent-category-id", str(cat.category_id)]
         )
     assert result.exit_code == 1
 
@@ -251,7 +253,7 @@ def test_category_list_with_parent_id() -> None:
     child = svc.categories.create(name="Child")
     svc.categories.add_parent(child.category_id, parent.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "list", "--parent-id", str(parent.category_id)])
+        result = runner.invoke(app, ["category", "list", "--parent-category-id", str(parent.category_id)])
     assert result.exit_code == 0
     # Category.__str__ ends in "(uuid)"; check the child's UUID is in the output
     assert str(child.category_id) in result.output
@@ -260,7 +262,7 @@ def test_category_list_with_parent_id() -> None:
 def test_category_list_parent_not_found() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "list", "--parent-id", str(uuid4())])
+        result = runner.invoke(app, ["category", "list", "--parent-category-id", str(uuid4())])
     assert result.exit_code == 1
 
 
@@ -372,33 +374,37 @@ def test_item_update_no_options() -> None:
     assert result.output.splitlines() == ["At least one of --name, --slug or --enable/--disable is required"]
 
 
-def test_item_place_in() -> None:
+def test_item_add_to_category() -> None:
     repo = InMemoryRepository()
     svc = _svc_with_repo(repo)
     item = svc.items.create(name="x", external_id="x")
     cat = svc.categories.create(name="C")
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["item", "place-in", str(item.item_id), "--category-id", str(cat.category_id)])
+        result = runner.invoke(
+            app, ["item", "add-to-category", str(item.item_id), "--category-id", str(cat.category_id)]
+        )
     assert result.exit_code == 0
-    assert result.output.splitlines() == [f"Placed item {item.item_id} in category {cat.category_id} at sort index 0"]
+    assert result.output.splitlines() == [f"Added item {item.item_id} to category {cat.category_id} at sort index 0"]
 
 
-def test_item_place_in_with_no_sort_index_places_the_item_last() -> None:
+def test_item_add_to_category_with_no_sort_index_adds_the_item_last() -> None:
     repo = InMemoryRepository()
     svc = _svc_with_repo(repo)
     cat = svc.categories.create(name="C")
-    svc.items.place_in(svc.items.create(name="first"), cat)
+    svc.items.add_to_category(svc.items.create(name="first"), cat)
     item = svc.items.create(name="second")
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["item", "place-in", str(item.item_id), "--category-id", str(cat.category_id)])
+        result = runner.invoke(
+            app, ["item", "add-to-category", str(item.item_id), "--category-id", str(cat.category_id)]
+        )
     assert result.exit_code == 0
-    assert result.output.splitlines() == [f"Placed item {item.item_id} in category {cat.category_id} at sort index 1"]
+    assert result.output.splitlines() == [f"Added item {item.item_id} to category {cat.category_id} at sort index 1"]
 
 
-def test_item_place_in_not_found() -> None:
+def test_item_add_to_category_not_found() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["item", "place-in", str(uuid4()), "--category-id", str(uuid4())])
+        result = runner.invoke(app, ["item", "add-to-category", str(uuid4()), "--category-id", str(uuid4())])
     assert result.exit_code == 1
 
 
@@ -408,7 +414,7 @@ def test_item_tag() -> None:
     item = svc.items.create(name="x", external_id="x")
     tag = svc.tags.create(name="live")
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["item", "tag", str(item.item_id), "--tag-id", str(tag.tag_id)])
+        result = runner.invoke(app, ["item", "add-tag", str(item.item_id), "--tag-id", str(tag.tag_id)])
     assert result.exit_code == 0
     assert result.output.splitlines() == [f"Added tag {tag.tag_id} to item {item.item_id}"]
 
@@ -416,11 +422,11 @@ def test_item_tag() -> None:
 def test_item_tag_not_found() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["item", "tag", str(uuid4()), "--tag-id", str(uuid4())])
+        result = runner.invoke(app, ["item", "add-tag", str(uuid4()), "--tag-id", str(uuid4())])
     assert result.exit_code == 1
 
 
-def test_item_untag() -> None:
+def test_item_remove_tag() -> None:
     """The link must actually be gone.
 
     Asserting the exit code alone would pass on a command that tagged instead of untagging,
@@ -430,9 +436,9 @@ def test_item_untag() -> None:
     svc = _svc_with_repo(repo)
     item = svc.items.create(name="x", external_id="x")
     tag = svc.tags.create(name="live")
-    svc.items.tag(item.item_id, tag.tag_id)
+    svc.items.add_tag(item.item_id, tag.tag_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["item", "untag", str(item.item_id), "--tag-id", str(tag.tag_id)])
+        result = runner.invoke(app, ["item", "remove-tag", str(item.item_id), "--tag-id", str(tag.tag_id)])
     assert result.exit_code == 0
     assert _svc_with_repo(repo).tags.list(item=item) == ()
 
@@ -440,31 +446,33 @@ def test_item_untag() -> None:
 def test_item_untag_not_found() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["item", "untag", str(uuid4()), "--tag-id", str(uuid4())])
+        result = runner.invoke(app, ["item", "remove-tag", str(uuid4()), "--tag-id", str(uuid4())])
     assert result.exit_code == 1
 
 
-def test_item_remove_from() -> None:
-    """The placement must actually be gone.
+def test_item_remove_from_category() -> None:
+    """The category link must actually be gone.
 
-    ``remove_from`` is a no-op when the item is not in the category, so exit 0 on its own is
-    also what a command that placed the item would return.
+    ``remove_from_category`` is a no-op when the item is not in the category, so exit 0 on its own is
+    also what a command that added the item would return.
     """
     repo = InMemoryRepository()
     svc = _svc_with_repo(repo)
     item = svc.items.create(name="x", external_id="x")
     cat = svc.categories.create(name="C")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["item", "remove-from", str(item.item_id), "--category-id", str(cat.category_id)])
+        result = runner.invoke(
+            app, ["item", "remove-from-category", str(item.item_id), "--category-id", str(cat.category_id)]
+        )
     assert result.exit_code == 0
-    assert [lnk for lnk in repo.list_item_parent_links() if lnk.item_id == item.item_id] == []
+    assert [lnk for lnk in repo.list_item_category_links() if lnk.item_id == item.item_id] == []
 
 
 def test_item_remove_from_not_found() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["item", "remove-from", str(uuid4()), "--category-id", str(uuid4())])
+        result = runner.invoke(app, ["item", "remove-from-category", str(uuid4()), "--category-id", str(uuid4())])
     assert result.exit_code == 1
 
 
@@ -488,10 +496,10 @@ def test_the_tag_name_help_gives_the_limit() -> None:
     ("command", "summary"),
     [
         (["category", "remove-parent"], "Remove one parent from a category"),
-        (["item", "untag"], "Remove a tag from an item"),
-        (["item", "remove-from"], "Remove an item from one category"),
+        (["item", "remove-tag"], "Remove a tag from an item"),
+        (["item", "remove-from-category"], "Remove an item from one category"),
     ],
-    ids=["category-remove-parent", "item-untag", "item-remove-from"],
+    ids=["category-remove-parent", "item-remove-tag", "item-remove-from-category"],
 )
 def test_help_ends_at_the_summary(command: list[str], summary: str) -> None:
     """``--help`` shows a command's summary and not the ``Args:`` block its docstring carries.
@@ -513,7 +521,7 @@ def test_item_list_with_category_id() -> None:
     svc = _svc_with_repo(repo)
     cat = svc.categories.create(name="C")
     item = svc.items.create(name="x", external_id="x")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["item", "list", "--category-id", str(cat.category_id)])
     assert result.exit_code == 0
@@ -588,7 +596,7 @@ def test_tag_update_no_options() -> None:
         result = runner.invoke(app, ["tag", "update", str(tag.tag_id)])
     assert result.exit_code == 1
     assert result.output.splitlines() == ["--name is required"]
-    assert repo.find_tag(tag.tag_id) == tag
+    assert repo.get_tag_by_id(tag.tag_id) == tag
 
 
 # ---------------------------------------------------------------------------
@@ -621,6 +629,45 @@ def test_verbose_flag_prints_block_before_output() -> None:
     assert file_line is not None, "verbose block: Config file line missing"
     # verbose block must appear before any list content
     assert repo_line < config_line < file_line
+
+
+def _config_line(repository: TaxomeshRepositoryBase) -> str:
+    """The ``Config`` line of the verbose block over this repository."""
+    br = BuildResult(
+        service=TaxomeshService(repository=repository),
+        config_file_path=Path("/test/taxomesh.toml"),
+        config_file_exists=True,
+    )
+    with patch("taxomesh.adapters.cli.main.build", return_value=br):
+        result = runner.invoke(app, ["--verbose", "category", "list"])
+    assert result.exit_code == 0
+    return next(line for line in result.output.splitlines() if line.startswith("Config      :"))
+
+
+def test_verbose_shows_the_path_of_a_file_repository(tmp_path: Path) -> None:
+    from taxomesh.adapters.repositories.json_repository import JsonRepository  # noqa: PLC0415
+
+    path = tmp_path / "data.json"
+    assert _config_line(JsonRepository(path)) == f"Config      : {path}"
+
+
+def test_verbose_shows_the_diagnostics_of_a_repository_without_a_path() -> None:
+    class Aliased(InMemoryRepository):
+        def describe(self) -> RepositoryInfo:
+            return RepositoryInfo(backend="Aliased", path=None, diagnostics={"database_alias": "default", "shards": 2})
+
+    assert _config_line(Aliased()) == "Config      : database_alias=default, shards=2"
+
+
+def test_verbose_shows_a_dash_for_a_repository_with_neither() -> None:
+    assert _config_line(InMemoryRepository()) == "Config      : -"
+
+
+def test_verbose_names_the_class_of_the_repository() -> None:
+    br = _verbose_build_result(InMemoryRepository())
+    with patch("taxomesh.adapters.cli.main.build", return_value=br):
+        result = runner.invoke(app, ["--verbose", "category", "list"])
+    assert "Repository  : InMemoryRepository" in result.output.splitlines()
 
 
 def test_no_verbose_flag_suppresses_block() -> None:
@@ -674,7 +721,9 @@ def test_verbose_block_appears_even_on_command_error() -> None:
     repo = InMemoryRepository()
     br = _verbose_build_result(repo)
     with patch("taxomesh.adapters.cli.main.build", return_value=br):
-        result = runner.invoke(app, ["--verbose", "category", "list", "--parent-id", str(__import__("uuid").uuid4())])
+        result = runner.invoke(
+            app, ["--verbose", "category", "list", "--parent-category-id", str(__import__("uuid").uuid4())]
+        )
     # command fails (parent not found), but verbose block still printed
     assert result.exit_code == 1
     assert "Repository  :" in result.output
@@ -753,7 +802,7 @@ def test_category_list_filtered_footer_reflects_filter_count() -> None:
     svc.categories.add_parent(child1.category_id, parent.category_id)
     svc.categories.add_parent(child2.category_id, parent.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "list", "--parent-id", str(parent.category_id)])
+        result = runner.invoke(app, ["category", "list", "--parent-category-id", str(parent.category_id)])
     assert result.exit_code == 0
     # 3 categories total, but only 2 are children of parent
     assert "--- Total: 2 ---" in result.output
@@ -763,7 +812,7 @@ def test_category_list_filtered_footer_reflects_filter_count() -> None:
 def test_category_list_no_footer_on_error() -> None:
     repo = InMemoryRepository()
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "list", "--parent-id", str(__import__("uuid").uuid4())])
+        result = runner.invoke(app, ["category", "list", "--parent-category-id", str(__import__("uuid").uuid4())])
     assert result.exit_code == 1
     assert "--- Total:" not in result.output
 
@@ -803,7 +852,7 @@ def test_item_list_filtered_footer_reflects_filter_count() -> None:
     cat = svc.categories.create(name="C")
     item_in = svc.items.create(name="in", external_id="in")
     svc.items.create(name="out", external_id="out")
-    svc.items.place_in(item_in.item_id, cat.category_id)
+    svc.items.add_to_category(item_in.item_id, cat.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["item", "list", "--category-id", str(cat.category_id)])
     assert result.exit_code == 0
@@ -842,31 +891,6 @@ def test_tag_list_empty_footer_is_zero() -> None:
         result = runner.invoke(app, ["tag", "list"])
     assert result.exit_code == 0
     assert "--- Total: 0 ---" in result.output
-
-
-# ---------------------------------------------------------------------------
-# config_summary
-# ---------------------------------------------------------------------------
-
-
-def test_json_repo_config_summary_contains_path(tmp_path: Path) -> None:
-    from taxomesh.adapters.repositories.json_repository import JsonRepository  # noqa: PLC0415
-
-    repo = JsonRepository(tmp_path / "data.json")
-    summary = repo.config_summary
-    assert isinstance(summary, str)
-    assert len(summary) > 0
-    assert "data.json" in summary
-
-
-def test_json_repo_config_summary_does_not_raise(tmp_path: Path) -> None:
-    from taxomesh.adapters.repositories.json_repository import JsonRepository  # noqa: PLC0415
-
-    repo = JsonRepository(tmp_path / "any.json")
-    try:
-        _ = repo.config_summary
-    except Exception as exc:
-        pytest.fail(f"config_summary raised unexpectedly: {exc}")
 
 
 # ---------------------------------------------------------------------------
@@ -981,7 +1005,7 @@ def test_graph_shows_item_external_id() -> None:
     svc = _svc_with_repo(repo)
     cat = svc.categories.create("Animals")
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["graph"])
     assert result.exit_code == 0
@@ -993,7 +1017,7 @@ def test_graph_shows_item_item_id() -> None:
     svc = _svc_with_repo(repo)
     cat = svc.categories.create("Animals")
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["graph"])
     assert result.exit_code == 0
@@ -1005,7 +1029,7 @@ def test_graph_shows_item_enabled_true() -> None:
     svc = _svc_with_repo(repo)
     cat = svc.categories.create("Animals")
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["graph"])
     assert result.exit_code == 0
@@ -1019,7 +1043,7 @@ def test_graph_shows_item_enabled_false() -> None:
     cat = svc.categories.create("Animals")
     item = svc.items.create(name="lion", external_id="lion")
     svc.items.update(item.item_id, enabled=False)
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["graph", "--state", "all"])
     assert result.exit_code == 0
@@ -1056,9 +1080,9 @@ def test_graph_no_tag_data_in_output() -> None:
     svc = _svc_with_repo(repo)
     cat = svc.categories.create("Animals")
     item = svc.items.create(name="lion", external_id="lion")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     tag = svc.tags.create(name="unique-tag-xyzzy")
-    svc.items.tag(item.item_id, tag.tag_id)
+    svc.items.add_tag(item.item_id, tag.tag_id)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["graph"])
     assert result.exit_code == 0
@@ -1082,7 +1106,7 @@ def test_graph_of_fifty_categories_and_two_hundred_items_draws_within_three_seco
     repo = InMemoryRepository()
     svc = _svc_with_repo(repo)
 
-    # Build a taxonomy: 10 top-level categories, each with 4 children = 50 categories
+    # Build a taxonomy: 10 root categories, each with 4 children = 50 categories
     top_cats = [svc.categories.create(f"Top{i}") for i in range(10)]
     all_cats = list(top_cats)
     for parent in top_cats:
@@ -1095,7 +1119,7 @@ def test_graph_of_fifty_categories_and_two_hundred_items_draws_within_three_seco
     for k in range(200):
         item = svc.items.create(name=f"item-{k}", external_id=f"item-{k}")
         target_cat = all_cats[k % len(all_cats)]
-        svc.items.place_in(item.item_id, target_cat.category_id, sort_index=k)
+        svc.items.add_to_category(item.item_id, target_cat.category_id, sort_index=k)
 
     br = _build_result(repo)
     start = time.monotonic()
@@ -1167,7 +1191,7 @@ def test_cli_leaves_json_untouched_when_yaml_is_default(tmp_path: Path, monkeypa
     monkeypatch.chdir(tmp_path)
     json_file = tmp_path / "taxomesh.json"
     json_file.write_text(
-        '{"categories":{},"items":{},"tags":{},"item_tag_links":[],"category_parent_links":[],"item_parent_links":[]}',
+        '{"categories":{},"items":{},"tags":{},"item_tag_links":[],"category_parent_links":[],"item_category_links":[]}',
         encoding="utf-8",
     )
     original_content = json_file.read_text(encoding="utf-8")
@@ -1186,20 +1210,20 @@ def test_cli_leaves_json_untouched_when_yaml_is_default(tmp_path: Path, monkeypa
 # ---------------------------------------------------------------------------
 
 EXPECTED_TREE: dict[str, set[str]] = {
-    "category": {"list", "roots", "create", "add-parent", "remove-parent", "update", "delete"},
+    "category": {"list", "list-roots", "create", "add-parent", "remove-parent", "update", "delete"},
     "item": {
         "list",
         "create",
         "update",
         "delete",
-        "place-in",
-        "remove-from",
-        "tag",
-        "untag",
-        "relate",
-        "unrelate",
-        "list-relations",
-        "list-related",
+        "add-to-category",
+        "remove-from-category",
+        "add-tag",
+        "remove-tag",
+        "add-relation",
+        "remove-relation",
+        "list-relation-links",
+        "list-related-items",
     },
     "tag": {"list", "create", "update", "delete"},
 }
@@ -1234,7 +1258,7 @@ def test_the_command_tree() -> None:
     [(group, command) for group, commands in sorted(EXPECTED_TREE.items()) for command in sorted(commands)],
 )
 def test_each_command_names_a_member_of_its_collection(group: str, command: str) -> None:
-    """``item place-in`` calls ``svc.items.place_in``: the name, with ``-`` read as ``_``."""
+    """``item add-to-category`` calls ``svc.items.add_to_category``: the name, with ``-`` read as ``_``."""
     collection = GROUP_COLLECTIONS[group]
     assert callable(getattr(collection, command.replace("-", "_"), None))
 
@@ -1270,12 +1294,12 @@ def test_each_command_help_ends_at_its_summary(group: str, command: str) -> None
 @pytest.mark.parametrize(
     "command",
     [
-        ["category", "create", "--name", "X", "--parent-id", "00000000-0000-0000-0000-000000000001"],
+        ["category", "create", "--name", "X", "--parent-category-id", "00000000-0000-0000-0000-000000000001"],
         [
             "category",
             "update",
             "00000000-0000-0000-0000-000000000001",
-            "--parent-id",
+            "--parent-category-id",
             "00000000-0000-0000-0000-000000000002",
         ],
         ["item", "create", "--name", "X", "--category-id", "00000000-0000-0000-0000-000000000001"],
@@ -1328,20 +1352,20 @@ def test_category_roots_lists_the_top_level() -> None:
     child = svc.categories.create(name="Child")
     svc.categories.add_parent(child, parent)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
-        result = runner.invoke(app, ["category", "roots"])
+        result = runner.invoke(app, ["category", "list-roots"])
     assert result.exit_code == 0
     assert str(parent.category_id) in result.output
     assert str(child.category_id) not in result.output
 
 
 def test_category_list_by_item() -> None:
-    """``--item-id`` lists the categories the item is placed in."""
+    """``--item-id`` lists the categories the item is in."""
     repo = InMemoryRepository()
     svc = _svc_with_repo(repo)
     holding = svc.categories.create(name="Holding")
     other = svc.categories.create(name="Other")
     item = svc.items.create(name="Thing")
-    svc.items.place_in(item, holding)
+    svc.items.add_to_category(item, holding)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["category", "list", "--item-id", str(item.item_id)])
     assert result.exit_code == 0
@@ -1392,9 +1416,9 @@ def test_item_list_by_tag() -> None:
     inside = svc.items.create(name="Inside")
     outside = svc.items.create(name="Outside")
     live = svc.tags.create(name="live")
-    svc.items.place_in(inside, shelf)
-    svc.items.tag(inside, live)
-    svc.items.tag(outside, live)
+    svc.items.add_to_category(inside, shelf)
+    svc.items.add_tag(inside, live)
+    svc.items.add_tag(outside, live)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         tagged = runner.invoke(app, ["item", "list", "--tag-id", str(live.tag_id)])
         both = runner.invoke(
@@ -1416,7 +1440,7 @@ def test_item_list_recursive() -> None:
     child = svc.categories.create(name="Child")
     svc.categories.add_parent(child, parent)
     deep = svc.items.create(name="Deep")
-    svc.items.place_in(deep, child)
+    svc.items.add_to_category(deep, child)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         direct = runner.invoke(app, ["item", "list", "--category-id", str(parent.category_id)])
         recursive = runner.invoke(app, ["item", "list", "--category-id", str(parent.category_id), "--recursive"])
@@ -1433,7 +1457,7 @@ def test_tag_list_by_item() -> None:
     item = svc.items.create(name="Thing")
     live = svc.tags.create(name="live")
     studio = svc.tags.create(name="studio")
-    svc.items.tag(item, live)
+    svc.items.add_tag(item, live)
     with patch("taxomesh.adapters.cli.main.build", return_value=_build_result(repo)):
         result = runner.invoke(app, ["tag", "list", "--item-id", str(item.item_id)])
     assert result.exit_code == 0
@@ -1482,13 +1506,13 @@ def test_update_reports_an_unknown_row(group: str) -> None:
 
 
 def _paged_store() -> tuple[InMemoryRepository, TaxomeshService, Category]:
-    """A store with five categories under one parent, the shelf, and five items placed in the shelf."""
+    """A store with five categories under one parent, the shelf, and five items in the shelf."""
     repo = InMemoryRepository()
     svc = _svc_with_repo(repo)
     shelf = svc.categories.create(name="Shelf")
     for n in range(5):
         svc.categories.add_parent(svc.categories.create(name=f"Child {n}"), shelf)
-        svc.items.place_in(svc.items.create(name=f"Item {n}"), shelf, sort_index=n)
+        svc.items.add_to_category(svc.items.create(name=f"Item {n}"), shelf, sort_index=n)
     return repo, svc, shelf
 
 

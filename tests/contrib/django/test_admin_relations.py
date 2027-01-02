@@ -13,10 +13,10 @@ from django.test import Client  # noqa: E402
 
 from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: E402
 from taxomesh.application.service import TaxomeshService  # noqa: E402
-from taxomesh.contrib.django.admin import ItemModelAdmin  # noqa: E402
+from taxomesh.contrib.django.admin import ItemAdmin  # noqa: E402
 from taxomesh.contrib.django.models import ItemModel, ItemRelationLinkModel  # noqa: E402
 from taxomesh.domain.models import ItemRelationLink  # noqa: E402
-from taxomesh.exceptions import TaxomeshRelationError  # noqa: E402
+from taxomesh.exceptions import TaxomeshInvalidRelationError  # noqa: E402
 
 pytestmark = pytest.mark.django_db
 
@@ -30,7 +30,7 @@ def _make_mock_request() -> MagicMock:
 def _relate_as_stored(
     source: UUID, target: UUID, relation_type: str, *, sort_index: int = 0, metadata: dict[str, object] | None = None
 ) -> ItemRelationLink:
-    """Stand in for ``items.relate`` in a mocked service: return the link it would store."""
+    """Stand in for ``items.add_relation`` in a mocked service: return the link it would store."""
     return ItemRelationLink(
         source_item_id=source,
         target_item_id=target,
@@ -40,22 +40,22 @@ def _relate_as_stored(
     )
 
 
-class TestOutgoingRelationInline:
+class TestItemOutgoingRelationsInline:
     def test_outgoing_inline_registered_on_item_admin(self) -> None:
-        from taxomesh.contrib.django.admin import OutgoingRelationInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemOutgoingRelationsInline  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         inline_classes = [type(inline) for inline in admin_obj.get_inline_instances(MagicMock())]
-        assert OutgoingRelationInline in inline_classes
+        assert ItemOutgoingRelationsInline in inline_classes
 
     def test_incoming_inline_registered_on_item_admin(self) -> None:
-        from taxomesh.contrib.django.admin import IncomingRelationInline  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import ItemIncomingRelationsInline  # noqa: PLC0415
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         inline_classes = [type(inline) for inline in admin_obj.get_inline_instances(MagicMock())]
-        assert IncomingRelationInline in inline_classes
+        assert ItemIncomingRelationsInline in inline_classes
 
 
 class TestSaveFormsetRelationEdit:
@@ -85,17 +85,17 @@ class TestSaveFormsetRelationEdit:
         modified.pk = existing.pk
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([modified], [], "source_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
             mock_svc = MagicMock()
-            mock_svc.items.relate.side_effect = _relate_as_stored
+            mock_svc.items.add_relation.side_effect = _relate_as_stored
             MockSvc.return_value = mock_svc
             admin_obj.save_formset(MagicMock(), MagicMock(), formset, True)
 
-        mock_svc.items.unrelate.assert_called_once_with(item_a.item_id, item_b.item_id, "covers")
-        mock_svc.items.relate.assert_called_once_with(
+        mock_svc.items.remove_relation.assert_called_once_with(item_a.item_id, item_b.item_id, "covers")
+        mock_svc.items.add_relation.assert_called_once_with(
             item_a.item_id, item_c.item_id, "covers", sort_index=0, metadata={}
         )
 
@@ -112,22 +112,22 @@ class TestSaveFormsetRelationEdit:
         modified.pk = existing.pk
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([modified], [], "source_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
             mock_svc = MagicMock()
-            mock_svc.items.relate.side_effect = _relate_as_stored
+            mock_svc.items.add_relation.side_effect = _relate_as_stored
             MockSvc.return_value = mock_svc
             admin_obj.save_formset(MagicMock(), MagicMock(), formset, True)
 
-        mock_svc.items.unrelate.assert_called_once_with(item_a.item_id, item_b.item_id, "covers")
-        mock_svc.items.relate.assert_called_once_with(
+        mock_svc.items.remove_relation.assert_called_once_with(item_a.item_id, item_b.item_id, "covers")
+        mock_svc.items.add_relation.assert_called_once_with(
             item_a.item_id, item_b.item_id, "replaces", sort_index=0, metadata={}
         )
 
     def test_edit_non_key_fields_does_not_remove_old_relation(self) -> None:
-        """Changing only sort_index/metadata must NOT call items.unrelate."""
+        """Changing only sort_index/metadata must NOT call items.remove_relation."""
         item_a = ItemModel.objects.create(name="A")
         item_b = ItemModel.objects.create(name="B")
 
@@ -141,22 +141,22 @@ class TestSaveFormsetRelationEdit:
         modified.pk = existing.pk
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([modified], [], "source_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
             mock_svc = MagicMock()
-            mock_svc.items.relate.side_effect = _relate_as_stored
+            mock_svc.items.add_relation.side_effect = _relate_as_stored
             MockSvc.return_value = mock_svc
             admin_obj.save_formset(MagicMock(), MagicMock(), formset, True)
 
-        mock_svc.items.unrelate.assert_not_called()
-        mock_svc.items.relate.assert_called_once_with(
+        mock_svc.items.remove_relation.assert_not_called()
+        mock_svc.items.add_relation.assert_called_once_with(
             item_a.item_id, item_b.item_id, "covers", sort_index=5, metadata={}
         )
 
     def test_new_relation_does_not_call_remove(self) -> None:
-        """Adding a new relation (pk=None) must not call items.unrelate."""
+        """Adding a new relation (pk=None) must not call items.remove_relation."""
         item_a = ItemModel.objects.create(name="A")
         item_b = ItemModel.objects.create(name="B")
 
@@ -166,17 +166,17 @@ class TestSaveFormsetRelationEdit:
         # pk is None for a new (unsaved) instance
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([new_obj], [], "source_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
             mock_svc = MagicMock()
-            mock_svc.items.relate.side_effect = _relate_as_stored
+            mock_svc.items.add_relation.side_effect = _relate_as_stored
             MockSvc.return_value = mock_svc
             admin_obj.save_formset(MagicMock(), MagicMock(), formset, True)
 
-        mock_svc.items.unrelate.assert_not_called()
-        mock_svc.items.relate.assert_called_once()
+        mock_svc.items.remove_relation.assert_not_called()
+        mock_svc.items.add_relation.assert_called_once()
 
     def test_incoming_inline_edit_removes_old_relation(self) -> None:
         """Same bug applies to the incoming (target) inline: editing source must remove old relation."""
@@ -193,17 +193,17 @@ class TestSaveFormsetRelationEdit:
         modified.pk = existing.pk
 
         site = AdminSite()
-        admin_obj = ItemModelAdmin(ItemModel, site)
+        admin_obj = ItemAdmin(ItemModel, site)
         formset = self._make_formset([modified], [], "target_item")
 
         with patch(_PATCH_TARGET) as MockSvc:
             mock_svc = MagicMock()
-            mock_svc.items.relate.side_effect = _relate_as_stored
+            mock_svc.items.add_relation.side_effect = _relate_as_stored
             MockSvc.return_value = mock_svc
             admin_obj.save_formset(MagicMock(), MagicMock(), formset, True)
 
-        mock_svc.items.unrelate.assert_called_once_with(item_a.item_id, item_b.item_id, "covers")
-        mock_svc.items.relate.assert_called_once_with(
+        mock_svc.items.remove_relation.assert_called_once_with(item_a.item_id, item_b.item_id, "covers")
+        mock_svc.items.add_relation.assert_called_once_with(
             item_c.item_id, item_b.item_id, "covers", sort_index=0, metadata={}
         )
 
@@ -211,7 +211,7 @@ class TestSaveFormsetRelationEdit:
 class TestSaveFormsetRelationOrder:
     """Each row stores its new relation before it removes the old one, after the deleted rows go.
 
-    A refused ``relate`` then leaves the row's stored relation as it was, and a row edited onto the
+    A refused ``add_relation`` then leaves the row's stored relation as it was, and a row edited onto the
     key of a row deleted in the same submission keeps its relation.
     """
 
@@ -222,7 +222,7 @@ class TestSaveFormsetRelationOrder:
         *,
         refusal: Exception | None = None,
     ) -> MagicMock:
-        """Save the outgoing inline through a mocked service, whose ``relate`` raises ``refusal``."""
+        """Save the outgoing inline through a mocked service, whose ``add_relation`` raises ``refusal``."""
         formset = MagicMock()
         formset.model = ItemRelationLinkModel
         formset.fk.name = "source_item"
@@ -230,9 +230,9 @@ class TestSaveFormsetRelationOrder:
         formset.deleted_objects = deleted
         with patch(_PATCH_TARGET) as MockSvc:
             mock_svc = MagicMock()
-            mock_svc.items.relate.side_effect = _relate_as_stored if refusal is None else refusal
+            mock_svc.items.add_relation.side_effect = _relate_as_stored if refusal is None else refusal
             MockSvc.return_value = mock_svc
-            ItemModelAdmin(ItemModel, AdminSite()).save_formset(MagicMock(), MagicMock(), formset, True)
+            ItemAdmin(ItemModel, AdminSite()).save_formset(MagicMock(), MagicMock(), formset, True)
         return mock_svc
 
     @staticmethod
@@ -249,16 +249,18 @@ class TestSaveFormsetRelationOrder:
         mock_svc = self._save([self._retargeted(item_a, item_b, item_c)], [])
 
         assert mock_svc.items.mock_calls == [
-            call.relate(item_a.item_id, item_c.item_id, "covers", sort_index=0, metadata={}),
-            call.unrelate(item_a.item_id, item_b.item_id, "covers"),
+            call.add_relation(item_a.item_id, item_c.item_id, "covers", sort_index=0, metadata={}),
+            call.remove_relation(item_a.item_id, item_b.item_id, "covers"),
         ]
 
     def test_a_refused_edit_keeps_the_old_relation(self) -> None:
         item_a, item_b, item_c = (ItemModel.objects.create(name=name) for name in "ABC")
 
-        mock_svc = self._save([self._retargeted(item_a, item_b, item_c)], [], refusal=TaxomeshRelationError("Refused"))
+        mock_svc = self._save(
+            [self._retargeted(item_a, item_b, item_c)], [], refusal=TaxomeshInvalidRelationError("Refused")
+        )
 
-        mock_svc.items.unrelate.assert_not_called()
+        mock_svc.items.remove_relation.assert_not_called()
 
     def test_a_deleted_row_goes_before_a_row_edited_onto_its_key(self) -> None:
         item_a, item_b, item_c = (ItemModel.objects.create(name=name) for name in "ABC")
@@ -267,16 +269,16 @@ class TestSaveFormsetRelationOrder:
         mock_svc = self._save([self._retargeted(item_a, item_c, item_b)], [deleted])
 
         assert mock_svc.items.mock_calls == [
-            call.unrelate(item_a.item_id, item_b.item_id, "covers"),
-            call.relate(item_a.item_id, item_b.item_id, "covers", sort_index=0, metadata={}),
-            call.unrelate(item_a.item_id, item_c.item_id, "covers"),
+            call.remove_relation(item_a.item_id, item_b.item_id, "covers"),
+            call.add_relation(item_a.item_id, item_b.item_id, "covers", sort_index=0, metadata={}),
+            call.remove_relation(item_a.item_id, item_c.item_id, "covers"),
         ]
 
 
 class TestSaveFormsetRelationKeepsItsKey:
     """An edit the service stores under the relation's own key keeps that relation, with its edits.
 
-    ``relate`` stores a relation type stripped and lowercased, so a row edited to ``COVERS`` is the
+    ``add_relation`` stores a relation type stripped and lowercased, so a row edited to ``COVERS`` is the
     stored ``covers`` relation edited, not a new one. The real service and ORM run; only the formset
     is a stand-in.
     """
@@ -289,7 +291,7 @@ class TestSaveFormsetRelationKeepsItsKey:
         formset.fk.name = fk_name
         formset.save.return_value = [edited]
         formset.deleted_objects = []
-        ItemModelAdmin(ItemModel, AdminSite()).save_formset(MagicMock(), MagicMock(), formset, True)
+        ItemAdmin(ItemModel, AdminSite()).save_formset(MagicMock(), MagicMock(), formset, True)
 
     @staticmethod
     def _edited(stored: ItemRelationLinkModel, *, target: UUID, relation_type: str) -> ItemRelationLinkModel:
@@ -309,12 +311,12 @@ class TestSaveFormsetRelationKeepsItsKey:
     def test_an_edit_onto_the_same_key_keeps_the_relation(self, fk_name: str, typed: str) -> None:
         svc = TaxomeshService(repository=DjangoRepository())
         item_a, item_b = svc.items.create("A"), svc.items.create("B")
-        svc.items.relate(item_a, item_b, "covers")
+        svc.items.add_relation(item_a, item_b, "covers")
         stored = ItemRelationLinkModel.objects.get()
 
         self._save(self._edited(stored, target=item_b.item_id, relation_type=typed), fk_name)
 
-        kept = svc.items.list_relations(item_a)
+        kept = svc.items.list_relation_links(item_a)
         assert [(link.target_item_id, link.relation_type, link.sort_index) for link in kept] == [
             (item_b.item_id, "covers", 7)
         ]
@@ -323,12 +325,12 @@ class TestSaveFormsetRelationKeepsItsKey:
     def test_a_retarget_still_removes_the_old_relation(self) -> None:
         svc = TaxomeshService(repository=DjangoRepository())
         item_a, item_b, item_c = (svc.items.create(name) for name in "ABC")
-        svc.items.relate(item_a, item_b, "covers")
+        svc.items.add_relation(item_a, item_b, "covers")
         stored = ItemRelationLinkModel.objects.get()
 
         self._save(self._edited(stored, target=item_c.item_id, relation_type="covers"), "source_item")
 
-        kept = svc.items.list_relations(item_a)
+        kept = svc.items.list_relation_links(item_a)
         assert [(link.target_item_id, link.relation_type) for link in kept] == [(item_c.item_id, "covers")]
 
 
@@ -365,9 +367,9 @@ def test_each_relation_inline_lists_only_the_relations_of_the_page_item(admin_cl
     """The outgoing inline lists the item's relations as a source, the incoming one as a target, the add page none."""
     svc = TaxomeshService(DjangoRepository())
     first, second, third = (svc.items.create(name) for name in ("First", "Second", "Third"))
-    svc.items.relate(first, second, "covers")
-    svc.items.relate(third, first, "samples")
-    svc.items.relate(second, third, "remixes")
+    svc.items.add_relation(first, second, "covers")
+    svc.items.add_relation(third, first, "samples")
+    svc.items.add_relation(second, third, "remixes")
 
     def listed(path: str) -> dict[str, set[tuple[UUID, UUID]]]:
         formsets = [inline.formset for inline in admin_client.get(path).context["inline_admin_formsets"]]

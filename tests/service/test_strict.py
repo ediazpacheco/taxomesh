@@ -54,11 +54,11 @@ def _store(svc: TaxomeshService) -> Store:
     category_a = svc.categories.create("Category a", external_id="a")
     category_c = svc.categories.update(svc.categories.create("Category c", external_id="c"), enabled=False)
     jazz = svc.categories.create("Jazz")
-    svc.items.place_in(item_a, jazz)
+    svc.items.add_to_category(item_a, jazz)
     live = svc.tags.create("live")
     gone = svc.tags.create("gone")
     del svc.tags[gone]
-    root = svc.repository.find_category(svc._root_id)
+    root = svc.repository.get_category_by_id(svc._root_id)
     assert root is not None
     svc.repository.save_category(root.model_copy(update={"external_id": ROOT_KEY}))
     svc._cache.clear()
@@ -71,7 +71,7 @@ def _raises[E: Exception](error: type[E], text: str) -> AbstractContextManager[p
 
 
 class TestTheDefaultChangesNothing:
-    """``strict=False`` answers as a call without the flag, on each of the nine members."""
+    """``strict=False`` answers as a call without the flag, on each of the eleven members."""
 
     def test_each_member(self, service: TaxomeshService) -> None:
         s = _store(service)
@@ -83,6 +83,8 @@ class TestTheDefaultChangesNothing:
             lambda **flag: service.categories.count(external_ids=["c", ROOT_KEY, "a"], **flag),
             lambda **flag: service.items.get_many([s.item_a, absent], **flag),
             lambda **flag: service.items.get_many_by_external_id(["a", "zz"], **flag),
+            lambda **flag: service.items.get_many_by_slug(["zz"], **flag),
+            lambda **flag: service.categories.get_many_by_slug(["zz"], **flag),
             lambda **flag: service.categories.get_many([s.category_a, absent, service._root_id], **flag),
             lambda **flag: service.categories.get_many_by_external_id(["a", ROOT_KEY], **flag),
             lambda **flag: service.tags.get_many([s.live, s.deleted], **flag),
@@ -236,7 +238,7 @@ class TestReads:
         with pytest.raises(TaxomeshItemNotFoundError):
             svc.items.list(external_ids=["a", "c"], strict=True, limit=1)
 
-        assert reads.calls == ["map_item_ids_by_external_id"]
+        assert reads.calls == ["get_many_item_ids_by_external_id"]
 
     def test_get_many_reads_as_without_the_flag(self, counting_service: CountedService) -> None:
         svc, reads = counting_service.service, counting_service.reads

@@ -23,7 +23,6 @@ from tests.service.conftest import (
     BACKEND_PARAMS,
     CountedService,
     CountingRepository,
-    ExtendedCountingRepository,
     InMemoryRepository,
     _build_repository,
 )
@@ -50,14 +49,13 @@ def _mock_repo() -> MagicMock:
     cat = Category(category_id=cat_id, name="TestCat")
     item = Item(name="Item", external_id="test-item", item_id=item_id)
     tag = Tag(tag_id=tag_id, name="testtag")
-    repo.find_category.return_value = cat
+    repo.get_category_by_id.return_value = cat
     repo.list_categories.return_value = [cat]
-    repo.find_item.return_value = item
+    repo.get_item_by_id.return_value = item
     repo.list_items.return_value = [item]
     repo.list_tags.return_value = [tag]
     repo.list_category_parent_links.return_value = []
-    repo.list_item_parent_links.return_value = []
-    repo.config_summary = "mock"
+    repo.list_item_category_links.return_value = []
     return repo
 
 
@@ -65,10 +63,10 @@ class TestServiceCategoriesSubscriptCaching:
     def test_categories_subscript_called_once_when_cached(self) -> None:
         repo = _mock_repo()
         svc = _make_service(repo)
-        cat_id = repo.find_category.return_value.category_id
+        cat_id = repo.get_category_by_id.return_value.category_id
         svc.categories[cat_id]
         svc.categories[cat_id]
-        repo.find_category.assert_called_once()
+        repo.get_category_by_id.assert_called_once()
 
 
 class TestServiceCacheInvalidationOnWrite:
@@ -76,16 +74,16 @@ class TestServiceCacheInvalidationOnWrite:
         repo = _mock_repo()
         new_cat = Category(category_id=uuid4(), name="NewCat")
         repo.save_category.return_value = None
-        repo.find_category.return_value = new_cat
+        repo.get_category_by_id.return_value = new_cat
         svc = _make_service(repo)
 
         cat_id = new_cat.category_id
-        repo.find_category.return_value = new_cat
+        repo.get_category_by_id.return_value = new_cat
         svc.categories[cat_id]
 
         svc.categories.create(name="Another")
         svc.categories[cat_id]
-        assert repo.find_category.call_count == 2
+        assert repo.get_category_by_id.call_count == 2
 
 
 class TestServiceReadMethodsCaching:
@@ -96,17 +94,17 @@ class TestServiceReadMethodsCaching:
         svc.categories.list()
         svc.categories.list()
         # The construction's reads are left out: one from the first list(), and the second adds
-        # none. Asserted through list() rather than roots(), which reaches
+        # none. Asserted through list() rather than list_roots(), which reaches
         # list_category_parent_links and so could never move this count either way.
         assert repo.list_categories.call_count == 1
 
     def test_items_subscript_cached(self) -> None:
         repo = _mock_repo()
         svc = _make_service(repo)
-        item_id = repo.find_item.return_value.item_id
+        item_id = repo.get_item_by_id.return_value.item_id
         svc.items[item_id]
         svc.items[item_id]
-        repo.find_item.assert_called_once()
+        repo.get_item_by_id.assert_called_once()
 
     def test_items_list_cached(self) -> None:
         repo = _mock_repo()
@@ -124,13 +122,13 @@ class TestServiceReadMethodsCaching:
 
 
 # ---------------------------------------------------------------------------
-# Write-invalidation bug fixes: items.relate, items.unrelate
+# Write-invalidation bug fixes: items.add_relation, items.remove_relation
 # ---------------------------------------------------------------------------
 
 
 class TestRelationWriteInvalidation:
-    def test_relate_invalidates_cache(self) -> None:
-        """items.relate clears the service's cache, so the next read is fresh."""
+    def test_add_relation_invalidates_cache(self) -> None:
+        """items.add_relation clears the service's cache, so the next read is fresh."""
         from taxomesh.domain.models import ItemRelationLink  # noqa: PLC0415
 
         repo = _mock_repo()
@@ -139,25 +137,25 @@ class TestRelationWriteInvalidation:
         link = ItemRelationLink(source_item_id=src_id, target_item_id=tgt_id, relation_type="covers")
         repo.list_item_relation_links.return_value = []
         repo.save_item_relation_link.return_value = None
-        repo.find_item.return_value = Item(name="Item", external_id="x", item_id=src_id)
+        repo.get_item_by_id.return_value = Item(name="Item", external_id="x", item_id=src_id)
         svc = _make_service(repo)
 
         # Warm cache with empty result
-        svc.items.list_relations(src_id)
+        svc.items.list_relation_links(src_id)
         assert repo.list_item_relation_links.call_count == 1
 
         # Write — must invalidate. It reads the source's relations itself, to find its position.
         repo.list_item_relation_links.return_value = [link]
-        svc.items.relate(src_id, tgt_id, "covers")
+        svc.items.add_relation(src_id, tgt_id, "covers")
         written = repo.list_item_relation_links.call_count
 
         # Next read must hit repo again (cache was cleared)
-        result = svc.items.list_relations(src_id)
+        result = svc.items.list_relation_links(src_id)
         assert repo.list_item_relation_links.call_count == written + 1
         assert len(result) == 1
 
-    def test_unrelate_invalidates_cache(self) -> None:
-        """items.unrelate clears the service's cache, so the next read is fresh."""
+    def test_remove_relation_invalidates_cache(self) -> None:
+        """items.remove_relation clears the service's cache, so the next read is fresh."""
         from taxomesh.domain.models import ItemRelationLink  # noqa: PLC0415
 
         repo = _mock_repo()
@@ -169,15 +167,15 @@ class TestRelationWriteInvalidation:
         svc = _make_service(repo)
 
         # Warm cache with one relation
-        svc.items.list_relations(src_id)
+        svc.items.list_relation_links(src_id)
         assert repo.list_item_relation_links.call_count == 1
 
         # Write — must invalidate
         repo.list_item_relation_links.return_value = []
-        svc.items.unrelate(src_id, tgt_id, "covers")
+        svc.items.remove_relation(src_id, tgt_id, "covers")
 
         # Next read must hit repo again
-        result = svc.items.list_relations(src_id)
+        result = svc.items.list_relation_links(src_id)
         assert repo.list_item_relation_links.call_count == 2
         assert len(result) == 0
 
@@ -192,66 +190,66 @@ class TestExternalIdLookupCaching:
         """Second call with same external_id must not hit repo."""
         repo = _mock_repo()
         item = Item(name="Item", external_id="ext-001", item_id=uuid4())
-        repo.find_item_by_external_id.return_value = item
+        repo.get_item_by_external_id.return_value = item
         svc = _make_service(repo)
 
         svc.items.get_by_external_id("ext-001")
         svc.items.get_by_external_id("ext-001")
-        repo.find_item_by_external_id.assert_called_once()
+        repo.get_item_by_external_id.assert_called_once()
 
     def test_categories_get_by_external_id_cached(self) -> None:
         """Second call with same external_id must not hit repo."""
         repo = _mock_repo()
         cat = Category(category_id=uuid4(), name="Cat", external_id="ext-cat-1")
-        repo.find_category_by_external_id.return_value = cat
-        repo.find_category.return_value = None  # root not involved
+        repo.get_category_by_external_id.return_value = cat
+        repo.get_category_by_id.return_value = None  # root not involved
         svc = _make_service(repo)
 
         svc.categories.get_by_external_id("ext-cat-1")
         svc.categories.get_by_external_id("ext-cat-1")
-        repo.find_category_by_external_id.assert_called_once()
+        repo.get_category_by_external_id.assert_called_once()
 
     def test_items_get_by_external_id_none_result_cached(self) -> None:
         """None result must also be cached (not re-queried)."""
         repo = _mock_repo()
-        repo.find_item_by_external_id.return_value = None
+        repo.get_item_by_external_id.return_value = None
         svc = _make_service(repo)
 
         result1 = svc.items.get_by_external_id("unknown")
         result2 = svc.items.get_by_external_id("unknown")
         assert result1 is None
         assert result2 is None
-        repo.find_item_by_external_id.assert_called_once()
+        repo.get_item_by_external_id.assert_called_once()
 
     def test_items_get_by_external_id_cache_expires_after_ttl(self) -> None:
         """Cached result must be re-fetched once the TTL window has elapsed."""
         repo = _mock_repo()
         item = Item(name="Item", external_id="ext-ttl", item_id=uuid4())
-        repo.find_item_by_external_id.return_value = item
+        repo.get_item_by_external_id.return_value = item
         svc = _make_service(repo)
 
         with patch("taxomesh.utils.memoize.time") as mock_time:
             mock_time.monotonic.return_value = 0.0
             svc.items.get_by_external_id("ext-ttl")
-            assert repo.find_item_by_external_id.call_count == 1
+            assert repo.get_item_by_external_id.call_count == 1
 
             mock_time.monotonic.return_value = 6.0  # past DEFAULT_CACHE_TTL (5 s)
             svc.items.get_by_external_id("ext-ttl")
-            assert repo.find_item_by_external_id.call_count == 2
+            assert repo.get_item_by_external_id.call_count == 2
 
     def test_different_external_ids_are_independent_cache_entries(self) -> None:
         """Distinct external IDs must each hit the repo once."""
         repo = _mock_repo()
-        repo.find_item_by_external_id.return_value = None
+        repo.get_item_by_external_id.return_value = None
         svc = _make_service(repo)
 
         svc.items.get_by_external_id("id-A")
         svc.items.get_by_external_id("id-B")
-        assert repo.find_item_by_external_id.call_count == 2
+        assert repo.get_item_by_external_id.call_count == 2
 
 
 # ---------------------------------------------------------------------------
-# items.list_relations, items.list_related
+# items.list_relation_links, items.list_related_items
 # ---------------------------------------------------------------------------
 
 
@@ -266,8 +264,8 @@ class TestItemRelationCaching:
         repo.list_item_relation_links.return_value = [link]
         svc = _make_service(repo)
 
-        svc.items.list_relations(src_id)
-        svc.items.list_relations(src_id)
+        svc.items.list_relation_links(src_id)
+        svc.items.list_relation_links(src_id)
         repo.list_item_relation_links.assert_called_once()
 
     def test_list_relations_direction_independent_cache(self) -> None:
@@ -277,8 +275,8 @@ class TestItemRelationCaching:
         repo.list_item_relation_links.return_value = []
         svc = _make_service(repo)
 
-        svc.items.list_relations(src_id, direction="outgoing")
-        svc.items.list_relations(src_id, direction="incoming")
+        svc.items.list_relation_links(src_id, direction="outgoing")
+        svc.items.list_relation_links(src_id, direction="incoming")
         assert repo.list_item_relation_links.call_count == 2
 
     def test_list_related_cached(self) -> None:
@@ -287,16 +285,16 @@ class TestItemRelationCaching:
         src_id = uuid4()
         tgt_id = uuid4()
         repo.list_item_relation_links.return_value = []
-        repo.find_item.return_value = Item(name="Item", external_id="t", item_id=tgt_id)
+        repo.get_item_by_id.return_value = Item(name="Item", external_id="t", item_id=tgt_id)
         svc = _make_service(repo)
 
-        svc.items.list_related(src_id)
-        svc.items.list_related(src_id)
+        svc.items.list_related_items(src_id)
+        svc.items.list_related_items(src_id)
         repo.list_item_relation_links.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
-# items.get_many_related caching
+# items.get_many_related_items caching
 # ---------------------------------------------------------------------------
 
 
@@ -306,8 +304,8 @@ def _repo_with_batch_relation(src_id: UUID, tgt_id: UUID) -> MagicMock:
 
     repo = _mock_repo()
     link = ItemRelationLink(source_item_id=src_id, target_item_id=tgt_id, relation_type="covers")
-    repo.list_item_relation_links_batch.return_value = [link]
-    repo.map_items_by_id.return_value = {
+    repo.list_item_relation_links.return_value = [link]
+    repo.get_many_items_by_id.return_value = {
         src_id: Item(name="Item", external_id="src", item_id=src_id),
         tgt_id: Item(name="Item", external_id="tgt", item_id=tgt_id),
     }
@@ -321,9 +319,9 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(src_id, tgt_id)
         svc = _make_service(repo)
 
-        first = svc.items.get_many_related([src_id])
-        second = svc.items.get_many_related([src_id])
-        repo.list_item_relation_links_batch.assert_called_once()
+        first = svc.items.get_many_related_items([src_id])
+        second = svc.items.get_many_related_items([src_id])
+        repo.list_item_relation_links.assert_called_once()
         assert second == first
 
     def test_cache_expires_after_ttl(self) -> None:
@@ -334,12 +332,12 @@ class TestBatchRelatedItemsCaching:
 
         with patch("taxomesh.utils.memoize.time") as mock_time:
             mock_time.monotonic.return_value = 0.0
-            svc.items.get_many_related([src_id])
-            assert repo.list_item_relation_links_batch.call_count == 1
+            svc.items.get_many_related_items([src_id])
+            assert repo.list_item_relation_links.call_count == 1
 
             mock_time.monotonic.return_value = 6.0  # past DEFAULT_CACHE_TTL (5 s)
-            svc.items.get_many_related([src_id])
-            assert repo.list_item_relation_links_batch.call_count == 2
+            svc.items.get_many_related_items([src_id])
+            assert repo.list_item_relation_links.call_count == 2
 
     def test_different_source_ids_are_independent_entries(self) -> None:
         """A different source set queries the repository again."""
@@ -347,9 +345,9 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(src_id, tgt_id)
         svc = _make_service(repo)
 
-        svc.items.get_many_related([src_id])
-        svc.items.get_many_related([uuid4()])
-        assert repo.list_item_relation_links_batch.call_count == 2
+        svc.items.get_many_related_items([src_id])
+        svc.items.get_many_related_items([uuid4()])
+        assert repo.list_item_relation_links.call_count == 2
 
     def test_different_relation_type_filters_are_independent_entries(self) -> None:
         """A different relation-type filter queries the repository again."""
@@ -357,17 +355,17 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(src_id, tgt_id)
         svc = _make_service(repo)
 
-        svc.items.get_many_related([src_id], relation_types=["covers"])
-        svc.items.get_many_related([src_id], relation_types=["performs"])
-        assert repo.list_item_relation_links_batch.call_count == 2
+        svc.items.get_many_related_items([src_id], relation_types=["covers"])
+        svc.items.get_many_related_items([src_id], relation_types=["performs"])
+        assert repo.list_item_relation_links.call_count == 2
 
     def test_empty_source_ids_returns_empty_without_repo_call(self) -> None:
         """Empty input short-circuits before the cache and the repository."""
         repo = _mock_repo()
         svc = _make_service(repo)
 
-        assert svc.items.get_many_related([]) == {}
-        repo.list_item_relation_links_batch.assert_not_called()
+        assert svc.items.get_many_related_items([]) == {}
+        repo.list_item_relation_links.assert_not_called()
 
     def test_relation_type_variants_share_cache_entry(self) -> None:
         """Reordering, duplicates, casing and whitespace share one entry."""
@@ -375,10 +373,10 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(src_id, tgt_id)
         svc = _make_service(repo)
 
-        svc.items.get_many_related([src_id], relation_types=["a", "b"])
-        svc.items.get_many_related([src_id], relation_types=["b", "a"])
-        svc.items.get_many_related([src_id], relation_types=["B", " a ", "b"])
-        repo.list_item_relation_links_batch.assert_called_once()
+        svc.items.get_many_related_items([src_id], relation_types=["a", "b"])
+        svc.items.get_many_related_items([src_id], relation_types=["b", "a"])
+        svc.items.get_many_related_items([src_id], relation_types=["B", " a ", "b"])
+        repo.list_item_relation_links.assert_called_once()
 
     def test_source_id_variants_share_cache_entry(self) -> None:
         """Reordered and duplicated source IDs share one entry."""
@@ -386,9 +384,9 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(src_a, tgt_id)
         svc = _make_service(repo)
 
-        svc.items.get_many_related([src_a, src_b])
-        svc.items.get_many_related([src_b, src_a, src_a])
-        repo.list_item_relation_links_batch.assert_called_once()
+        svc.items.get_many_related_items([src_a, src_b])
+        svc.items.get_many_related_items([src_b, src_a, src_a])
+        repo.list_item_relation_links.assert_called_once()
 
     def test_none_and_empty_relation_types_share_cache_entry(self) -> None:
         """ "no filter" as None and as an empty collection share one entry."""
@@ -396,9 +394,9 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(src_id, tgt_id)
         svc = _make_service(repo)
 
-        svc.items.get_many_related([src_id], relation_types=None)
-        svc.items.get_many_related([src_id], relation_types=[])
-        repo.list_item_relation_links_batch.assert_called_once()
+        svc.items.get_many_related_items([src_id], relation_types=None)
+        svc.items.get_many_related_items([src_id], relation_types=[])
+        repo.list_item_relation_links.assert_called_once()
 
     def test_enabled_values_are_distinct_entries(self) -> None:
         """``enabled`` changes which rows come back, so it splits the key."""
@@ -406,9 +404,9 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(src_id, tgt_id)
         svc = _make_service(repo)
 
-        svc.items.get_many_related([src_id], enabled=True)
-        svc.items.get_many_related([src_id], enabled=None)
-        assert repo.list_item_relation_links_batch.call_count == 2
+        svc.items.get_many_related_items([src_id], enabled=True)
+        svc.items.get_many_related_items([src_id], enabled=None)
+        assert repo.list_item_relation_links.call_count == 2
 
     def test_clearing_the_cache_forces_a_refetch(self) -> None:
         """Clearing the service's cache re-queries the repository."""
@@ -416,10 +414,10 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(src_id, tgt_id)
         svc = _make_service(repo)
 
-        svc.items.get_many_related([src_id])
+        svc.items.get_many_related_items([src_id])
         svc._cache.clear()
-        svc.items.get_many_related([src_id])
-        assert repo.list_item_relation_links_batch.call_count == 2
+        svc.items.get_many_related_items([src_id])
+        assert repo.list_item_relation_links.call_count == 2
 
     def test_direction_variants_are_independent_entries(self) -> None:
         """Outgoing, incoming and both are distinct cache keys, and each is read in one query."""
@@ -427,11 +425,11 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(a, b)
         svc = _make_service(repo)
 
-        svc.items.get_many_related([a], direction="outgoing")
-        svc.items.get_many_related([a], direction="incoming")
-        svc.items.get_many_related([a], direction="both")
+        svc.items.get_many_related_items([a], direction="outgoing")
+        svc.items.get_many_related_items([a], direction="incoming")
+        svc.items.get_many_related_items([a], direction="both")
         # Three distinct directions → three distinct cache entries → three queries.
-        assert repo.list_item_relation_links_batch.call_count == 3
+        assert repo.list_item_relation_links.call_count == 3
 
     def test_incoming_identical_calls_hit_repo_once(self) -> None:
         """Two identical incoming calls query the repository once."""
@@ -439,9 +437,9 @@ class TestBatchRelatedItemsCaching:
         repo = _repo_with_batch_relation(a, b)
         svc = _make_service(repo)
 
-        svc.items.get_many_related([b], direction="incoming")
-        svc.items.get_many_related([b], direction="incoming")
-        repo.list_item_relation_links_batch.assert_called_once()
+        svc.items.get_many_related_items([b], direction="incoming")
+        svc.items.get_many_related_items([b], direction="incoming")
+        repo.list_item_relation_links.assert_called_once()
 
     def test_write_invalidates_batch_cache(self) -> None:
         """A write between identical calls invalidates the cached entry."""
@@ -449,26 +447,27 @@ class TestBatchRelatedItemsCaching:
 
         src_id, tgt_id = uuid4(), uuid4()
         repo = _repo_with_batch_relation(src_id, tgt_id)
-        repo.find_item.return_value = Item(name="Item", external_id="src", item_id=src_id)
+        repo.get_item_by_id.return_value = Item(name="Item", external_id="src", item_id=src_id)
         svc = _make_service(repo)
 
-        first = svc.items.get_many_related([src_id])
+        first = svc.items.get_many_related_items([src_id])
         assert set(first[src_id].relation_types) == {"covers"}
 
         new_tgt = uuid4()
-        repo.list_item_relation_links_batch.return_value = [
+        repo.list_item_relation_links.return_value = [
             ItemRelationLink(source_item_id=src_id, target_item_id=tgt_id, relation_type="covers"),
             ItemRelationLink(source_item_id=src_id, target_item_id=new_tgt, relation_type="performs"),
         ]
-        repo.map_items_by_id.return_value = {
+        repo.get_many_items_by_id.return_value = {
             src_id: Item(name="Item", external_id="src", item_id=src_id),
             tgt_id: Item(name="Item", external_id="tgt", item_id=tgt_id),
             new_tgt: Item(name="Item", external_id="new-tgt", item_id=new_tgt),
         }
-        svc.items.relate(src_id, new_tgt, "performs")
+        svc.items.add_relation(src_id, new_tgt, "performs")
 
-        second = svc.items.get_many_related([src_id])
-        assert repo.list_item_relation_links_batch.call_count == 2
+        second = svc.items.get_many_related_items([src_id])
+        # The two batched reads, and the read that `add_relation` makes of the source's relations.
+        assert repo.list_item_relation_links.call_count == 3
         assert set(second[src_id].relation_types) == {"covers", "performs"}
 
     def test_raised_error_is_not_cached(self) -> None:
@@ -476,20 +475,20 @@ class TestBatchRelatedItemsCaching:
         from taxomesh.exceptions import TaxomeshRepositoryError  # noqa: PLC0415
 
         repo = _mock_repo()
-        repo.list_item_relation_links_batch.side_effect = TaxomeshRepositoryError("storage down")
+        repo.list_item_relation_links.side_effect = TaxomeshRepositoryError("storage down")
         svc = _make_service(repo)
         src_id = uuid4()
 
         with pytest.raises(TaxomeshRepositoryError):
-            svc.items.get_many_related([src_id])
+            svc.items.get_many_related_items([src_id])
         with pytest.raises(TaxomeshRepositoryError):
-            svc.items.get_many_related([src_id])
-        assert repo.list_item_relation_links_batch.call_count == 2
+            svc.items.get_many_related_items([src_id])
+        assert repo.list_item_relation_links.call_count == 2
 
 
 # ---------------------------------------------------------------------------
 # Bulk target resolution in
-# items.list_related: one map_items_by_id call instead of N items[...] calls
+# items.list_related_items: one get_many_items_by_id call instead of N items[...] calls
 # ---------------------------------------------------------------------------
 
 
@@ -499,23 +498,24 @@ class TestListRelatedBulkResolution:
 
         repo = _mock_repo()
         repo.list_item_relation_links.return_value = [
-            ItemRelationLink(source_item_id=src_id, target_item_id=tgt, relation_type="covers") for tgt in tgt_ids
+            ItemRelationLink(source_item_id=src_id, target_item_id=tgt, relation_type="covers", sort_index=position)
+            for position, tgt in enumerate(tgt_ids)
         ]
-        repo.map_items_by_id.return_value = {
+        repo.get_many_items_by_id.return_value = {
             tgt: Item(name="Item", external_id=f"t{i}", item_id=tgt) for i, tgt in enumerate(tgt_ids)
         }
         return repo
 
     def test_cold_cache_uses_single_bulk_lookup(self) -> None:
-        """Targets resolve via one map_items_by_id call, never items[...]."""
+        """Targets resolve via one get_many_items_by_id call, never items[...]."""
         src_id = uuid4()
         tgt_ids = [uuid4(), uuid4(), uuid4()]
         repo = self._repo_with_links(src_id, tgt_ids)
         svc = _make_service(repo)
 
-        svc.items.list_related(src_id)
-        repo.map_items_by_id.assert_called_once_with({*tgt_ids, src_id}, enabled=None)
-        repo.find_item.assert_not_called()
+        svc.items.list_related_items(src_id)
+        repo.get_many_items_by_id.assert_called_once_with({*tgt_ids, src_id}, enabled=None)
+        repo.get_item_by_id.assert_not_called()
 
     def test_link_order_is_preserved(self) -> None:
         """The result is in link order, not in the order of the batch dict."""
@@ -524,7 +524,7 @@ class TestListRelatedBulkResolution:
         repo = self._repo_with_links(src_id, tgt_ids)
         svc = _make_service(repo)
 
-        result = svc.items.list_related(src_id)
+        result = svc.items.list_related_items(src_id)
         assert [item.item_id for item in result] == tgt_ids
 
     def test_missing_target_is_skipped(self) -> None:
@@ -532,29 +532,30 @@ class TestListRelatedBulkResolution:
         src_id = uuid4()
         tgt_ids = [uuid4(), uuid4()]
         repo = self._repo_with_links(src_id, tgt_ids)
-        del repo.map_items_by_id.return_value[tgt_ids[1]]
+        del repo.get_many_items_by_id.return_value[tgt_ids[1]]
         svc = _make_service(repo)
 
-        assert [item.item_id for item in svc.items.list_related(src_id)] == [tgt_ids[0]]
+        assert [item.item_id for item in svc.items.list_related_items(src_id)] == [tgt_ids[0]]
 
     def test_incoming_direction_resolves_sources_in_bulk(self) -> None:
         """Direction="incoming" bulk-resolves source items the same way."""
         from taxomesh.domain.models import ItemRelationLink  # noqa: PLC0415
 
         tgt_id = uuid4()
-        src_ids = [uuid4(), uuid4()]
+        # In the order of the port for links of one sort index: by the source.
+        src_ids = sorted([uuid4(), uuid4()])
         repo = _mock_repo()
         repo.list_item_relation_links.return_value = [
             ItemRelationLink(source_item_id=src, target_item_id=tgt_id, relation_type="covers") for src in src_ids
         ]
-        repo.map_items_by_id.return_value = {
+        repo.get_many_items_by_id.return_value = {
             src: Item(name="Item", external_id=f"s{i}", item_id=src) for i, src in enumerate(src_ids)
         }
         svc = _make_service(repo)
 
-        result = svc.items.list_related(tgt_id, direction="incoming")
-        repo.map_items_by_id.assert_called_once_with({*src_ids, tgt_id}, enabled=None)
-        repo.find_item.assert_not_called()
+        result = svc.items.list_related_items(tgt_id, direction="incoming")
+        repo.get_many_items_by_id.assert_called_once_with({*src_ids, tgt_id}, enabled=None)
+        repo.get_item_by_id.assert_not_called()
         assert [item.item_id for item in result] == src_ids
 
     def test_no_links_returns_empty_without_bulk_lookup(self) -> None:
@@ -563,12 +564,12 @@ class TestListRelatedBulkResolution:
         repo.list_item_relation_links.return_value = []
         svc = _make_service(repo)
 
-        assert svc.items.list_related(uuid4()) == ()
-        repo.map_items_by_id.assert_not_called()
+        assert svc.items.list_related_items(uuid4()) == ()
+        repo.get_many_items_by_id.assert_not_called()
 
 
-class TestPlacementReadCaching:
-    """Batching the placement reads must not change their cache behaviour.
+class TestItemCategoryLinkReadCaching:
+    """Batching the category link reads must not change their cache behaviour.
 
     Results stay cached for the TTL and stay invalidated on write. These
     run against a real in-memory backend rather than a mock, because what is being
@@ -576,38 +577,38 @@ class TestPlacementReadCaching:
     """
 
     @staticmethod
-    def _service_with_one_placement() -> tuple[TaxomeshService, UUID, UUID]:
+    def _service_with_one_item_category_link() -> tuple[TaxomeshService, UUID, UUID]:
         service = TaxomeshService(repository=InMemoryRepository())
         category = service.categories.create("Cached")
         item = service.items.create(name="Cached Item")
-        service.items.place_in(item.item_id, category.category_id)
+        service.items.add_to_category(item.item_id, category.category_id)
         service._cache.clear()
         return service, category.category_id, item.item_id
 
     def test_items_list_by_category_is_served_from_cache_on_repeat(self) -> None:
-        service, category_id, _ = self._service_with_one_placement()
+        service, category_id, _ = self._service_with_one_item_category_link()
 
         first = service.items.list(category=category_id)
-        with patch.object(service.repository, "list_item_parent_links") as spy:
+        with patch.object(service.repository, "list_item_category_links") as spy:
             second = service.items.list(category=category_id)
 
         assert spy.call_count == 0, "the second call reached storage — memoization was lost"
         assert [item.item_id for item in first] == [item.item_id for item in second]
 
     def test_items_list_by_category_is_invalidated_by_a_write(self) -> None:
-        service, category_id, _ = self._service_with_one_placement()
+        service, category_id, _ = self._service_with_one_item_category_link()
         assert len(service.items.list(category=category_id)) == 1
 
         added = service.items.create(name="Added Later")
-        service.items.place_in(added.item_id, category_id, sort_index=1)
+        service.items.add_to_category(added.item_id, category_id, sort_index=1)
 
         assert len(service.items.list(category=category_id)) == 2, "a write did not invalidate the cache"
 
     def test_items_list_by_category_reflects_a_removal(self) -> None:
-        service, category_id, item_id = self._service_with_one_placement()
+        service, category_id, item_id = self._service_with_one_item_category_link()
         assert len(service.items.list(category=category_id)) == 1
 
-        service.items.remove_from(item_id, category_id)
+        service.items.remove_from_category(item_id, category_id)
 
         assert service.items.list(category=category_id) == ()
 
@@ -661,9 +662,9 @@ def _store(service: TaxomeshService) -> _Stored:
     item = service.items.create("Tango", slug="tango", external_id="item-ext")
     related = service.items.create("Milonga")
     tag = service.tags.create("classic")
-    service.items.place_in(item, category)
-    service.items.tag(item, tag)
-    service.items.relate(item, related, "cover")
+    service.items.add_to_category(item, category)
+    service.items.add_tag(item, tag)
+    service.items.add_relation(item, related, "cover")
     return _Stored(category=category, item=item, related=related, tag=tag)
 
 
@@ -675,8 +676,9 @@ _READ_FORMS: Final[Mapping[str, _Read]] = {
     "categories[key]": lambda svc, stored: svc.categories[stored.category],
     "categories.get_many": lambda svc, stored: svc.categories.get_many(stored.category),
     "categories.list": lambda svc, stored: svc.categories.list(),
-    "categories.roots": lambda svc, stored: svc.categories.roots(),
+    "categories.list_roots": lambda svc, stored: svc.categories.list_roots(),
     "categories.get_by_slug": lambda svc, stored: svc.categories.get_by_slug("music"),
+    "categories.get_many_by_slug": lambda svc, stored: svc.categories.get_many_by_slug(["music"]),
     "categories.get_by_external_id": lambda svc, stored: svc.categories.get_by_external_id("cat-ext"),
     "categories.get_many_by_external_id": lambda svc, stored: svc.categories.get_many_by_external_id(["cat-ext"]),
     "categories.search": lambda svc, stored: svc.categories.search("music"),
@@ -684,21 +686,22 @@ _READ_FORMS: Final[Mapping[str, _Read]] = {
     "items.get_many": lambda svc, stored: svc.items.get_many(stored.item),
     "items.list": lambda svc, stored: svc.items.list(),
     "items.get_by_slug": lambda svc, stored: svc.items.get_by_slug("tango"),
+    "items.get_many_by_slug": lambda svc, stored: svc.items.get_many_by_slug(["tango"]),
     "items.get_by_external_id": lambda svc, stored: svc.items.get_by_external_id("item-ext"),
     "items.get_many_by_external_id": lambda svc, stored: svc.items.get_many_by_external_id(["item-ext"]),
-    "items.list_relations": lambda svc, stored: svc.items.list_relations(stored.item),
-    "items.list_related": lambda svc, stored: svc.items.list_related(stored.item),
-    "items.get_many_related": lambda svc, stored: svc.items.get_many_related([stored.item]),
+    "items.list_relation_links": lambda svc, stored: svc.items.list_relation_links(stored.item),
+    "items.list_related_items": lambda svc, stored: svc.items.list_related_items(stored.item),
+    "items.get_many_related_items": lambda svc, stored: svc.items.get_many_related_items([stored.item]),
     "items.search": lambda svc, stored: svc.items.search("tango"),
     "tags.get_many": lambda svc, stored: svc.tags.get_many(stored.tag),
     "tags.list": lambda svc, stored: svc.tags.list(),
-    "graph": lambda svc, stored: svc.graph(),
+    "graph": lambda svc, stored: svc.load_graph(),
 }
 
 # Each entity's search, and the size its corpus reports through ``info``.
 _CORPORA: Final[Mapping[str, tuple[_Read, Callable[[TaxomeshInfo], int | None]]]] = {
-    "items": (_READ_FORMS["items.search"], lambda info: info.item_corpus_size),
-    "categories": (_READ_FORMS["categories.search"], lambda info: info.category_corpus_size),
+    "items": (_READ_FORMS["items.search"], lambda info: info.item_search_corpus_size),
+    "categories": (_READ_FORMS["categories.search"], lambda info: info.category_search_corpus_size),
 }
 
 # The batch lookups, each answering a new dict.
@@ -736,8 +739,8 @@ class TestNoLifetime:
         uncached.items.search("tango")
         uncached.categories.search("music")
 
-        assert uncached.info.item_corpus_size is None
-        assert uncached.info.category_corpus_size is None
+        assert uncached.info.item_search_corpus_size is None
+        assert uncached.info.category_search_corpus_size is None
 
 
 class TestDefaultLifetime:
@@ -821,24 +824,24 @@ class TestDefaultLifetime:
 class TestConstruction:
     """Building a service makes one read, to find the root.
 
-    The root is found by its reserved name. A backend that implements
-    ``TaxomeshCategoryNameRepositoryBase`` finds it in storage. The port has no lookup by name, so on
+    The root is found by its reserved name. A backend that has the optional member
+    ``list_categories_by_name`` finds it in storage. The port has no lookup by name, so on
     any other backend the build reads every category. The read is made once per service. On a store
     that holds no root, the build reads once more, inside the block in which it stores the root, so
     that two builds at the same moment store one root.
     """
 
     @pytest.mark.parametrize(
-        ("counter_type", "read"),
-        [(CountingRepository, "list_categories"), (ExtendedCountingRepository, "list_categories_named")],
+        ("hidden", "read"),
+        [(("list_categories_by_name",), "list_categories"), ((), "list_categories_by_name")],
         ids=["port alone", "by name"],
     )
     def test_building_a_service_reads_once(
-        self, repository: TaxomeshRepositoryBase, counter_type: type[CountingRepository], read: str
+        self, repository: TaxomeshRepositoryBase, hidden: tuple[str, ...], read: str
     ) -> None:
         if not hasattr(repository, read):
-            pytest.skip("the backend does not implement the extension")
-        counter = counter_type(repository)
+            pytest.skip("the backend does not have the optional member")
+        counter = CountingRepository(repository, hidden=hidden)
 
         first = TaxomeshService(repository=counter)
 
@@ -933,7 +936,7 @@ class TestOneServicesCache:
         del members["list_tags"]
         partial = type("PartialRepository", (), members)
 
-        with pytest.raises(TypeError, match="not PartialRepository$"):
+        with pytest.raises(TypeError, match=": PartialRepository lacks list_tags$"):
             TaxomeshService(untyped(partial()))
 
     def test_a_lifetime_of_true_is_one_second(self, repository: TaxomeshRepositoryBase) -> None:
@@ -946,7 +949,7 @@ class TestExternalIdsListingCaching:
 
     @staticmethod
     def _identifier_reads(counting_service: CountedService) -> int:
-        return counting_service.reads.count_of("map_item_ids_by_external_id")
+        return counting_service.reads.count_of("get_many_item_ids_by_external_id")
 
     def test_the_forms_of_one_sequence_share_one_entry(self, counting_service: CountedService) -> None:
         svc = counting_service.service

@@ -7,7 +7,7 @@ every field.
 
 from uuid import UUID
 
-from taxomesh.domain.models import CategoryParentLink, ItemParentLink, ItemRelationLink, ItemTagLink
+from taxomesh.domain.models import CategoryParentLink, ItemCategoryLink, ItemRelationLink, ItemTagLink
 
 A = UUID("00000000-0000-4000-8000-00000000000a")
 B = UUID("00000000-0000-4000-8000-00000000000b")
@@ -19,8 +19,8 @@ def test_a_parent_link_names_the_child_under_its_parent() -> None:
     assert str(link) == f"{A} under {B} (sort_index: 2)"
 
 
-def test_a_placement_names_the_item_in_its_category() -> None:
-    assert str(ItemParentLink(item_id=A, category_id=B)) == f"{A} in {B} (sort_index: 0)"
+def test_an_item_category_link_names_the_item_in_its_category() -> None:
+    assert str(ItemCategoryLink(item_id=A, category_id=B)) == f"{A} in {B} (sort_index: 0)"
 
 
 def test_a_tag_link_names_the_tag_on_its_item() -> None:

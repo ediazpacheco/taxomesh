@@ -1,16 +1,16 @@
-"""ItemParentLink domain model."""
+"""ItemCategoryLink domain model."""
 
 from uuid import UUID
 
 from taxomesh.domain.models.base import ModelBase
 
 
-class ItemParentLink(ModelBase):
-    """A placement: one item in one category. ``place_in`` stores one.
+class ItemCategoryLink(ModelBase):
+    """A category link: one item in one category. ``add_to_category`` stores one.
 
     Attributes:
-        item_id: The placed item.
-        category_id: The category it is placed in.
+        item_id: The item.
+        category_id: The category it is in.
         sort_index: The item's position among the category's items, lower first, as ``reorder``
             and ``move`` set it.
     """

@@ -3,7 +3,7 @@
 Covers:
 - Corpus reuse: repeated searches do not rebuild candidates or hit the repo again.
 - Corpus invalidation: item/category writes reset the corpus.
-- Placement/link operations do not invalidate the corpus.
+- Category link/link operations do not invalidate the corpus.
 - Correctness after invalidation: writes are reflected immediately in search.
 - Ranking over a held corpus: exact before partial, fuzzy matches only when asked for.
 - Filtered/recursive search paths are unaffected by the corpus cache.
@@ -223,28 +223,28 @@ def test_new_category_appears_in_search_after_create(svc: TaxomeshService) -> No
 
 
 # ---------------------------------------------------------------------------
-# Placement/link operations must NOT invalidate the corpus
+# Category link/link operations must NOT invalidate the corpus
 # ---------------------------------------------------------------------------
 
 
-def test_place_in_does_not_invalidate_corpus(svc: TaxomeshService) -> None:
-    """items.place_in must NOT reset _item_corpus."""
+def test_add_to_category_does_not_invalidate_corpus(svc: TaxomeshService) -> None:
+    """items.add_to_category must NOT reset _item_corpus."""
     item = svc.items.create(name="Alpha")
     cat = svc.categories.create(name="Music")
     svc.items.search("alpha")  # warm corpus
     assert svc._item_corpus.candidates is not None
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     assert svc._item_corpus.candidates is not None
 
 
 def test_remove_from_does_not_invalidate_corpus(svc: TaxomeshService) -> None:
-    """items.remove_from must NOT reset _item_corpus."""
+    """items.remove_from_category must NOT reset _item_corpus."""
     item = svc.items.create(name="Alpha")
     cat = svc.categories.create(name="Music")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     svc.items.search("alpha")  # warm corpus
     assert svc._item_corpus.candidates is not None
-    svc.items.remove_from(item.item_id, cat.category_id)
+    svc.items.remove_from_category(item.item_id, cat.category_id)
     assert svc._item_corpus.candidates is not None
 
 
@@ -330,8 +330,8 @@ def test_filtered_search_with_category_id_restricts_results(svc: TaxomeshService
     item_b = svc.items.create(name="ItemB Music")
     cat1 = svc.categories.create(name="Category1")
     cat2 = svc.categories.create(name="Category2")
-    svc.items.place_in(item_a.item_id, cat1.category_id)
-    svc.items.place_in(item_b.item_id, cat2.category_id)
+    svc.items.add_to_category(item_a.item_id, cat1.category_id)
+    svc.items.add_to_category(item_b.item_id, cat2.category_id)
     results = svc.items.search("music", category=cat1.category_id)
     item_ids = {i.item_id for i in results}
     assert item_a.item_id in item_ids
@@ -344,7 +344,7 @@ def test_recursive_search_returns_subtree_items(svc: TaxomeshService) -> None:
     child_cat = svc.categories.create(name="ChildCat")
     svc.categories.add_parent(child_cat.category_id, root_cat.category_id)
     item = svc.items.create(name="DeepItem")
-    svc.items.place_in(item.item_id, child_cat.category_id)
+    svc.items.add_to_category(item.item_id, child_cat.category_id)
     results = svc.items.search("deepitem", category=root_cat.category_id, recursive=True)
     item_ids = {i.item_id for i in results}
     assert item.item_id in item_ids
@@ -354,7 +354,7 @@ def test_filtered_search_uses_live_data_not_corpus(svc: TaxomeshService) -> None
     """Filtered search (category_id set) must not be affected by the global item corpus."""
     item = svc.items.create(name="CorpusItem")
     cat = svc.categories.create(name="SomeCat")
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
     # Warm the global corpus
     svc.items.search("corpusitem")
     # Filtered search must still correctly restrict to the category
@@ -369,50 +369,50 @@ def test_filtered_search_uses_live_data_not_corpus(svc: TaxomeshService) -> None
 
 
 def test_info_item_corpus_size_is_none_before_search(svc: TaxomeshService) -> None:
-    """svc.info must report item_corpus_size=None before any search."""
+    """svc.info must report item_search_corpus_size=None before any search."""
     svc.items.create(name="Alpha")
     info = svc.info
-    assert info.item_corpus_size is None
+    assert info.item_search_corpus_size is None
 
 
 def test_info_item_corpus_size_after_search(svc: TaxomeshService) -> None:
-    """svc.info must report item_corpus_size as a non-negative int after a search."""
+    """svc.info must report item_search_corpus_size as a non-negative int after a search."""
     svc.items.create(name="Alpha")
     svc.items.create(name="Beta")
     svc.items.search("alpha")
     info = svc.info
-    assert info.item_corpus_size == 2
+    assert info.item_search_corpus_size == 2
 
 
 def test_info_item_corpus_size_resets_after_write(svc: TaxomeshService) -> None:
-    """svc.info must report item_corpus_size=None after an item write invalidates the corpus."""
+    """svc.info must report item_search_corpus_size=None after an item write invalidates the corpus."""
     item = svc.items.create(name="Alpha")
     svc.items.search("alpha")
-    assert svc.info.item_corpus_size == 1
+    assert svc.info.item_search_corpus_size == 1
     svc.items.delete(item.item_id)
-    assert svc.info.item_corpus_size is None
+    assert svc.info.item_search_corpus_size is None
 
 
 def test_info_category_corpus_size_is_none_before_search(svc: TaxomeshService) -> None:
-    """svc.info must report category_corpus_size=None before any category search."""
+    """svc.info must report category_search_corpus_size=None before any category search."""
     svc.categories.create(name="Jazz")
     info = svc.info
-    assert info.category_corpus_size is None
+    assert info.category_search_corpus_size is None
 
 
 def test_info_category_corpus_size_after_search(svc: TaxomeshService) -> None:
-    """svc.info must report category_corpus_size as a non-negative int after a search."""
+    """svc.info must report category_search_corpus_size as a non-negative int after a search."""
     svc.categories.create(name="Jazz")
     svc.categories.create(name="Blues")
     svc.categories.search("jazz")
     info = svc.info
-    assert info.category_corpus_size == 2
+    assert info.category_search_corpus_size == 2
 
 
 def test_info_category_corpus_size_resets_after_write(svc: TaxomeshService) -> None:
-    """svc.info must report category_corpus_size=None after a category write."""
+    """svc.info must report category_search_corpus_size=None after a category write."""
     cat = svc.categories.create(name="Jazz")
     svc.categories.search("jazz")
-    assert svc.info.category_corpus_size == 1
+    assert svc.info.category_search_corpus_size == 1
     svc.categories.delete(cat.category_id)
-    assert svc.info.category_corpus_size is None
+    assert svc.info.category_search_corpus_size is None

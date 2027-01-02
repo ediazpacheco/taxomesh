@@ -13,79 +13,161 @@ tagged or published.
 
 ## [Unreleased]
 
+2.0.0 gives each concept one name, groups writes in one block on every backend, and reads less from
+storage. It changes names of the Python API, the commands, the port and the Django admin, so read
+"Renamed", "Removed" and the entries marked **Breaking** before you upgrade. On Django, run `migrate`.
+
 ### Added
 
-- `TaxomeshItemIdsRepositoryBase`, a second optional extension of the port, exported from `taxomesh`.
-  Its one member, `list_placed_item_ids`, returns the ordered identifiers of the items placed in a
-  list of categories. `DjangoRepository` implements it. A backend of another party needs no change:
-  without the member, its recursive pages are read as before.
-- `TaxomeshBatchRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
-  backend that implements it stores many placements or parent links in one write, through
-  `save_item_parent_links` and `save_category_parent_links`. The three shipped repositories implement
-  it. A backend that does not needs no change: the service stores its links one at a time, as before.
-- `TaxomeshLastLinkRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
-  backend that implements it finds the last item and the last child of a category in storage, through
-  `find_last_item_parent_link` and `find_last_category_parent_link`. `DjangoRepository` implements it.
-  The port does not change, so a backend written for 1.2.0 keeps working.
-- `TaxomeshCountRepositoryBase`, exported from `taxomesh`, is an optional extension of the port. A
-  backend that implements it counts items, categories and tags without listing them, through
-  `count_items`, `count_categories` and `count_tags`. The three shipped repositories implement it. A
-  backend that does not needs no change: the service lists the rows and counts them, as before.
-- `TaxomeshCategoryNameRepositoryBase`, exported from `taxomesh`, is an optional extension of the
-  port with one member, `list_categories_named`. A service finds the implicit root through it.
-  `DjangoRepository` implements it. On any other backend, a service lists every category, as before.
+- `svc.atomic()`: the writes of a `with svc.atomic():` block are stored together, or none of them when
+  the block raises, on every backend. Blocks nest. A read inside the block comes from storage. So a block
+  that reads a row and updates it loses no change of another writer, such as another key of its `metadata`.
+- `get_many_by_slug`, on `svc.items` and `svc.categories`, returns the rows of many slugs in one read.
+- The exported protocol `TaxomeshOptionalRepositoryBase` declares 11 members that a backend may have,
+  such as `count_items` and `save_item_category_links`. The service calls each one that the backend has,
+  in place of a slower read or of many writes ([Repositories](docs/repositories.md)).
+- The documents say how your code may read the Django models, and name the supported databases: SQLite
+  and PostgreSQL. CI runs the Django tests on both.
+
+### Renamed
+
+**Breaking.** Each name below is replaced, with no alias. A renamed member keeps its parameters, its
+result and its errors. A renamed error keeps its base classes, its message and its HTTP status.
+
+| Where | Before | Now |
+|---|---|---|
+| `svc.items` | `place_in`, `remove_from` | `add_to_category`, `remove_from_category` |
+| | `tag`, `untag`, `relate`, `unrelate` | `add_tag`, `remove_tag`, `add_relation`, `remove_relation` |
+| | `list_relations`, `list_related`, `get_many_related` | `list_relation_links`, `list_related_items`, `get_many_related_items` |
+| `svc.categories` | `roots` | `list_roots` |
+| `svc` | `graph()`, `info.item_corpus_size`, `info.category_corpus_size` | `load_graph()`, `info.item_search_corpus_size`, `info.category_search_corpus_size` |
+| Errors | `TaxomeshCyclicDependencyError`, `TaxomeshRelationError` | `TaxomeshCycleError`, `TaxomeshInvalidRelationError` |
+| | `TaxomeshExternalIdConflictError` | `TaxomeshDuplicateExternalIdError` |
+| | `TaxomeshRootCategoryError` | `TaxomeshReservedNameError` |
+| Models | `ItemParentLink`, `RelatedItems.of_type()`, the methods `CategoryNode.ancestors()` and `descendants()` | `ItemCategoryLink`, `RelatedItems.list_items_by_relation_type()`, the properties `CategoryNode.ancestors` and `descendants` |
+| Commands | `item place-in`, `remove-from`, `tag`, `untag`, `relate`, `unrelate`, `list-relations`, `list-related`, the output `Stored relation: …` | `item add-to-category`, `remove-from-category`, `add-tag`, `remove-tag`, `add-relation`, `remove-relation`, `list-relation-links`, `list-related-items`, `Added relation: …` |
+| | `category roots`, the option `--parent-id` | `category list-roots`, `--parent-category-id` |
+| HTTP | `schemas.PlaceItemRequest`, `errors.to_tuple`, the field `parent_id` of two schemas | `schemas.AddItemToCategoryRequest`, `errors.to_status_and_body`, `parent_category_id` |
+| Port | `find_category`, `find_item`, `find_tag` | `get_category_by_id`, `get_item_by_id`, `get_tag_by_id` |
+| | the other lookups, `find_…_by_slug` and `find_…_by_external_id` | `get_…_by_slug`, `get_…_by_external_id` |
+| | every batch lookup `map_…`, such as `map_items_by_id` and `map_item_ids_by_external_id` | `get_many_…`, such as `get_many_items_by_id` and `get_many_item_ids_by_external_id` |
+| | `save_item_parent_link`, `delete_item_parent_link`, `list_item_parent_links` | `save_item_category_link`, `delete_item_category_link`, `list_item_category_links` |
+| Django | `ItemParentLinkModel`, table `taxomesh_item_parent_link`, `DjangoRepository.assignable_categories_qs()` | `ItemCategoryLinkModel`, table `taxomesh_item_category_link`, `DjangoRepository.get_enabled_categories_queryset()` |
+| Django admin | `CategoryModelAdmin`, `ItemModelAdmin`, `TagModelAdmin`, `CategoryModelForm`, `TagModelForm`, `CategoryChildLinkForm`, `JsonEditorFormField`<br>`TaxomeshAdminMixin`, `TaxomeshLinkedFKMixin`, `TaxomeshLinkedFKWidget`, `ItemCategoryAssignmentMixin`<br>`CategoryParentLinkInline`, `CategoryChildLinkInline`, `CategoryItemLinkInline`, `ItemParentLinkInline`, `ItemTagLinkInline`, `OutgoingRelationInline`, `IncomingRelationInline`<br>`HasSlugFilter`, `HasLinkedObjectListFilter`, `?has_linked_object=`, `linked_object_url`, `external_id_with_link`, `at_top_level`, `sort_modes`, `taxomesh_external_id_attr`<br>`reorder_view`, `reparent_view`, `GRAPH_REPARENT_URL_NAME`, `GRAPH_REPARENT_PATH`, the URL `graph/reparent/`, named `taxomesh_contrib_django_graph_reparent`<br>`TOP_LEVEL_PARENT`, `TOP_LEVEL_FIELD`, `DRAG_KIND_ITEM`, `DRAG_KIND_CATEGORY`<br>In `graph_sort`: `sort_index_asc`, `sort_index_desc`, `SortModeFn`, `DEFAULT_SORT_MODE`<br>Keys of `GraphEntry`: `uuid`, `parent_uuid`, `linked_url`, `has_descendants`; of `RelationEntry`: `target_uuid`, `target_name`<br>Fields of a graph request: `node_uuid`, `old_parent_uuid`, `new_parent_uuid`, `insert_before_uuid`, `ordered_uuids`, `parent_uuid`<br>Template tags: `get_item`, `taxomesh_version_info` | `CategoryAdmin`, `ItemAdmin`, `TagAdmin`, `CategoryForm`, `TagForm`, `CategoryParentLinkForm` (the form of both inlines), `JsonObjectFormField`<br>`TaxomeshLinkedRecordMixin`, `TaxomeshForeignKeyMixin`, `TaxomeshForeignKeyWidget`, `TaxomeshItemCategoriesMixin`<br>`CategoryParentsInline`, `CategoryChildrenInline`, `CategoryItemsInline`, `ItemCategoriesInline`, `ItemTagsInline`, `ItemOutgoingRelationsInline`, `ItemIncomingRelationsInline`<br>`HasSlugListFilter`, `HasLinkedRecordListFilter`, `?has_linked_record=`, `linked_record_url`, `external_id_with_linked_record_url`, `is_root_category`, `graph_sort_modes`, `taxomesh_external_id_field`<br>`graph_reorder_view`, `graph_move_view`, `GRAPH_MOVE_URL_NAME`, `GRAPH_MOVE_PATH`, `graph/move/`, `taxomesh_contrib_django_graph_move`<br>`NO_PARENT`, a private name, `GRAPH_ENTRY_KIND_ITEM`, `GRAPH_ENTRY_KIND_CATEGORY`<br>`sort_by_sort_index`, `sort_by_sort_index_descending`, `SortModeFunction`, `DEFAULT_SORT_MODE_KEY`<br>`id`, `parent_id`, `linked_record_url`, `has_children`; `target_item_id`, `target_item_name`<br>`id`, `from_parent_id`, `to_parent_id`, `before_id`, `ordered_ids`, `parent_id`<br>`get_value`, `get_taxomesh_version_info` |
+| YAML and JSON files | the key `item_parent_links` | `item_category_links` |
+
+- **Why.** One concept has one name: an item in a category is an `ItemCategoryLink`, and the
+  identifier of a parent is `parent_category_id`. Every link is added and removed with `add_` and
+  `remove_`. A method starts with a verb that tells what it returns, and the storage port has the
+  verbs of the collections: `get` and `get_many`. What a noun names is a property. "Conflict" names `TaxomeshVersionConflictError` alone.
+- **Django.** Migration `0014_item_category_link` renames the model, the table and the four
+  permissions of the model. It keeps every row, and every permission that a user or a group holds: run
+  `migrate` when you upgrade. SQL that names the table changes, and so does a check of
+  `taxomesh_contrib_django.add_itemparentlinkmodel` or its three siblings. Before you go back to 1.x,
+  migrate back to `0013_indexes_end_in_identifier`: 1.x does not find the renamed table.
+- **Files.** A store written by an earlier version is read as before. A write stores the new key, and
+  under the earlier one a marker that 1.x refuses: without it, 1.x drops every category link.
+- **A backend of your own.** A backend that keeps an old name of the port, or lacks
+  `get_many_items_by_slug` or `get_many_categories_by_slug`, is refused when the service is built. The
+  `TypeError` names the members that it lacks. From 2.0 on, a minor release adds only optional members.
+
+### Removed
+
+- **Breaking.** `taxomesh.contrib.api.handlers` is removed. Each of its 29 functions called one member
+  of the service, so an endpoint now calls the member: `handlers.items_get(service, key)` is
+  `service.items.get(key)`. A create request passes as `create(**body.model_dump())`, and an update
+  request as `update(key, **body.model_dump(exclude_unset=True))`, which gives only the fields that
+  the request set, as the update handlers did. Pass a field that names an entity by its name:
+  `category=body.category_id`. `schemas`, `serializers` and `errors` stay
+  ([HTTP guide](docs/http-api-integration.md)).
+- **Breaking, for a backend of your own and for code that calls the port.** `TaxomeshRepositoryBase`
+  loses two members. Nothing changes for a caller of the service.
+  - `config_summary` is removed. `describe()` says where the data is: its `path`, or its `diagnostics`
+    for a repository with no file. The `--verbose` block of the command line shows them on its
+    `Config` line: over Django, `database_alias=default` where it showed `django:sqlite3/default`.
+  - `list_item_relation_links(item_id, …)`, for one item, is removed, and
+    `list_item_relation_links_batch(item_ids, …)` takes its name. So the member takes a collection
+    of identifiers, and one identifier raises `TypeError`. `"outgoing"` and `"incoming"` group the
+    links by the queried item and then by relation type, where the listing for one item ordered
+    them by sort index. `svc.items.list_relation_links` still returns them by sort index.
+  - `add_item_tag_link(item_id, tag_id)` becomes `save_item_tag_link(link)`, which takes an
+    `ItemTagLink`, as the other three writes of a link take theirs.
+
+- **Breaking.** `TaxomeshItemCategoriesMixin` no longer gives `linked_record_url` and
+  `external_id_with_linked_record_url`: take `TaxomeshLinkedRecordMixin` for them. `GraphEntry` has no
+  `depth_limited` and no `initially_collapsed`, its `name` is the name alone, and `parent_count` is new.
+  Two log messages of the admin come from `taxomesh.contrib.django.graph_views` and
+  `taxomesh.contrib.django.linked_records`, no longer from `taxomesh.contrib.django.admin`.
 
 ### Changed
 
-- On Django, a page of `svc.items.list(category=…, recursive=True)`, given `limit` or `offset`, builds
-  only the item rows of the page. Before, it built every item row of the subtree, then cut the page.
-  The rows and their order are the same. The service caches the ordered identifiers for `cache_ttl`
-  and reads the rows of the page on every call. So the same page read twice within `cache_ttl` makes
-  one query the second time, where it made none. A page can also hold fewer than `limit` rows before
-  the end of the listing, when another writer deletes or disables an item after the service read the
-  identifiers. The full listing is read as before.
-- `svc.items.count` and `svc.categories.count` without `external_ids`, and `len()` of a collection,
-  list no row on the three shipped repositories. On Django, each is one `COUNT` query after the
-  lookup of its filters. `svc.items.count(category=…, recursive=True)` reads the ordered identifiers,
-  as a page of that listing does. The numbers are the same. Two effects can be visible. A count no
-  longer fills the cache for a later `list` with the same filters, which then reads storage. Within
-  `cache_ttl`, a count and a listing that were read at different moments can differ when another
-  writer changes the store between them.
-- On Django, to build a `TaxomeshService` no longer reads every category: it reads the implicit root.
-  The admin builds a service on each request, so its pages gain too.
-- `svc.categories.add_parent` and `svc.categories.move` no longer read every parent link of the store
-  for the cycle check. They read the ancestors of the parent that the category joins, one storage
-  read for each level. Past ten levels, one read of every parent link takes the rest. In a store with
-  few categories, that can be more queries than before.
-- On Django, `svc.categories.create` no longer reads every link of the top level to find the last
-  position, and neither do `remove_parent` and `delete`. `add_parent` with no `sort_index` no longer
-  reads the links of every child. The positions are the same.
-- `reorder`, on `svc.items` and `svc.categories`, reads only the links that it orders. Before, it
-  read every link of the category or parent. On Django, a reorder that gives every row of a large
-  category takes about a tenth longer than before: 1.2 seconds, not 1.1, for 25,000 items on SQLite.
-- `svc.categories.delete` stores in one write the links of the children that it leaves at the top
-  level, on a repository that implements `TaxomeshBatchRepositoryBase`. On Django, it no longer sends
-  `pre_save` and `post_save` for them.
-- On Django, the first `svc.graph()` and the first search of a service take less time, and so do the
-  other full listings and large batch lookups. `DjangoRepository` reads the values of the fields,
-  and no longer builds a Django model object for each stored row. With 100,000 items in 10,000
-  categories on SQLite, the first `svc.graph()` went from 5.7 to 3.1 seconds, and the first item
-  search from 3.0 to 2.4. The rows, their order and the number of queries stay the same, and there
-  is no migration. Two effects can be visible. These reads no longer send Django's `post_init`
-  signal. When a stored row breaks a rule of its model, such as a name that is too long, the text of
-  pydantic's `ValidationError` names the row by its position in the read.
-- `reorder` and `move`, on `svc.items` and `svc.categories`, store the links that they order in one
-  write. On Django, the number of queries no longer grows with the number of links, up to the
-  database's limit on parameters: a reorder of 200 items ran 805 queries, and runs 6. A YAML or JSON
-  repository writes its file once for the links, not once for each. So a reorder whose file write
-  fails leaves the old order. The results and the errors do not change.
-- On Django, `reorder` and `move` no longer send `pre_save` and `post_save` for the links that they
-  store. Code that listens to these signals of `ItemParentLinkModel` or `CategoryParentLinkModel` does
-  not see a reorder.
-- On Django, `svc.items.place_in` with no `sort_index` no longer reads every placement of the category
-  to find the last one: it builds at most one stored placement, in a category of any size. The
-  position is the same as before, and there is no migration. `YamlRepository`, `JsonRepository` and a
-  backend without the extension read the placements of the category, as before.
+- **Breaking.** `svc.items.reorder` and `svc.categories.reorder` raise `TaxomeshValidationError` for a
+  list that names an entity twice, as a row or as its identifier, and store nothing. Before, they
+  stored the last position of the repeated entity, with no error. Pass each entity once.
+- **Breaking.** `TaxomeshService(config_path=…)` raises `TaxomeshConfigError` when the path names no
+  file. Before, it used a YAML store at `data/taxomesh.yaml`, and created it, so a misspelled path
+  gave an empty store. The `taxomesh` command does the same for `--config`, for a subcommand and for
+  `--show-config`, and exits with status 1. With no `config_path` and no `--config`, nothing changes:
+  the `taxomesh.toml` of the working directory need not exist.
+- **Breaking.** `svc.items.add_relation` on a stored relation keeps its metadata when `metadata` is
+  left out (`UNSET`), where it stored `{}`. `{}` clears it, and `None` raises `TypeError`.
+- **Breaking.** An HTTP request schema refuses a field that it does not have, with
+  `pydantic.ValidationError`. Before, it ignored the field, so a category search that still sends
+  `parent_id` would search every category. An extra parameter in a query string is refused too.
+- **Breaking.** `metadata` nested deeper than 100 levels raises `TaxomeshValidationError`. Before, it
+  failed in JSON with an error about a circular reference, or raised `RecursionError`. A stored value
+  still loads.
+- **Breaking, for a backend of your own.** `TaxomeshOptionalRepositoryBase` replaces
+  `TaxomeshPagedRepositoryBase`. The service looks for each member of the port, required or optional, by
+  its name, and no longer asks `isinstance`. So a backend may have any optional member without the
+  others, and a class that gives its members through `__getattr__` needs no call to `register`. To ask
+  whether a backend has one, use `hasattr(repository, "list_items_page")`.
+- **Breaking, for a backend of your own.** `atomic()` must roll back the writes of its block, and only
+  its own part when it is inside another block.
+- On YAML and JSON, `atomic()` was a lock alone. Now the outermost block writes the file once, when it
+  ends, and a block that raises leaves memory and file as they were. So a member that fails leaves
+  nothing behind, where `categories.create`, `add_parent` and `move` could leave half of their change.
+  A load of 1,000 items into one category, in one block, took 16 seconds on a JSON file, and takes 0.7.
+- The graph page of the Django admin is a list with the name, the position and a short identifier of
+  each row. A category with several parents says so on each of its rows. After a move, the page reads the
+  graph again and keeps the open branches. It has drag handles only in ascending sort index order,
+  since in another order the place of a drop names no place in the store.
+- The metadata editor of the admin is a text area that becomes the Ace editor only where the page could
+  load Ace. So `metadata` can be edited with no access to jsDelivr, and under a strict Content Security
+  Policy. The scripts and styles of the admin pages are static files.
+- The admin lists of categories, items and tags are ordered by name, and so are their autocompletes,
+  which could repeat or miss a row from one page to the next.
+- `svc.tags.list()` returns the tags by name, then by identifier, as `svc.tags.list(item=…)` does.
+
+### Faster
+
+The results, their order and the errors stay the same. The effects that a program can see are named.
+
+- **Lists and searches, on Django.** A large read takes the values of the fields, and builds no Django
+  model object. With 100,000 items in 10,000 categories on SQLite, the first `svc.load_graph()` went
+  from 5.7 to 3.1 seconds. These reads no longer send the `post_init` signal.
+- **Pages of `svc.items.list(category=…, recursive=True)`, on Django.** A page builds only its own rows.
+  It reads them on every call, and can hold fewer than `limit` when another writer deletes one meanwhile.
+- **`count` and `len()`.** They list no row on the three shipped repositories: on Django, each is one
+  `COUNT` query. A count no longer fills the cache for a later `list`.
+- **`reorder` and `move`.** They store their links in one write: on Django, a reorder of 200 items ran
+  805 queries, and runs 6. They no longer send `pre_save` and `post_save` for those links, and neither
+  does `svc.categories.delete` for the children that it leaves among the root categories.
+- **A new link placed last, on Django.** `add_to_category`, `add_parent` and `categories.create` no
+  longer read every link of the category to find the last position.
+- **The cycle check of `add_parent` and `categories.move`.** It reads the ancestors of the new parent,
+  one read for each level up to ten, and no longer every parent link of the store. In a store with few
+  categories, that can be more queries than before.
+- **Building a service, on Django.** It reads the implicit root, and no longer every category. The admin
+  builds a service on each request, so its pages gain too.
+
+### Fixed
+
+- On PostgreSQL, two services that started at the same moment on a database with no implicit root, as
+  after `manage.py flush`, each stored one.
+- On Django, a service could serve, for up to `cache_ttl`, a row as it was before a block that changed
+  it, when another thread read the row during the block. `svc.atomic()` clears the cache when it ends,
+  so only a read that is still running then can leave such a row.
 
 ## [1.2.0] — 2026-12-13
 

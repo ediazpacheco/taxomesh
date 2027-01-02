@@ -1,65 +1,72 @@
 """The Django admin of taxomesh.
 
-It has the admin of each model, with its forms, inlines and filters. It has the graph page and the
-debug page. It also has the mixins for the admin of your own models.
+It has the admin of each model, with its forms, inlines and filters. It has the debug page, and the
+mixins for the admin of your own models. The graph page is in ``graph_views``, and ``CategoryAdmin``
+has its views.
 """
 
 from __future__ import annotations
 
-import json
-import logging
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
 from django import forms
-from django.apps import apps
-from django.conf import settings
 from django.contrib import admin, messages
-from django.contrib.admin.exceptions import NotRegistered
 from django.contrib.admin.utils import flatten_fieldsets
 from django.contrib.admin.widgets import FilteredSelectMultiple
-from django.contrib.auth import get_permission_codename
 from django.db import models
 from django.forms import ModelChoiceField
 from django.forms.renderers import BaseRenderer
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
-from django.template.loader import render_to_string
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
-from django.urls import URLPattern, path, reverse
+from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
 from taxomesh import TaxomeshService
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
-from taxomesh.contrib.api.errors import GENERIC_SERVER_ERROR_DETAIL, to_tuple
-from taxomesh.contrib.django.graph_sort import DEFAULT_SORT_MODE, DEFAULT_SORT_MODES, SortMode, SortModeFn
-from taxomesh.contrib.django.graph_types import GraphEntry, RelationEntry
+from taxomesh.contrib.django.graph_views import GRAPH_CHILDREN_PATH as GRAPH_CHILDREN_PATH
+from taxomesh.contrib.django.graph_views import GRAPH_CHILDREN_URL_NAME as GRAPH_CHILDREN_URL_NAME
+from taxomesh.contrib.django.graph_views import GRAPH_ENTRY_KIND_CATEGORY as GRAPH_ENTRY_KIND_CATEGORY
+from taxomesh.contrib.django.graph_views import GRAPH_ENTRY_KIND_ITEM as GRAPH_ENTRY_KIND_ITEM
+from taxomesh.contrib.django.graph_views import GRAPH_MOVE_PATH as GRAPH_MOVE_PATH
+from taxomesh.contrib.django.graph_views import GRAPH_MOVE_URL_NAME as GRAPH_MOVE_URL_NAME
+from taxomesh.contrib.django.graph_views import GRAPH_REORDER_PATH as GRAPH_REORDER_PATH
+from taxomesh.contrib.django.graph_views import GRAPH_REORDER_URL_NAME as GRAPH_REORDER_URL_NAME
+from taxomesh.contrib.django.graph_views import GRAPH_URL_NAME as GRAPH_URL_NAME
+from taxomesh.contrib.django.graph_views import NO_PARENT as NO_PARENT
+from taxomesh.contrib.django.graph_views import _CategoryGraphViewsMixin
+from taxomesh.contrib.django.linked_records import (
+    TAXOMESH_CATEGORY_LINKED_MODEL_SETTING as TAXOMESH_CATEGORY_LINKED_MODEL_SETTING,
+)
+from taxomesh.contrib.django.linked_records import TAXOMESH_LINKED_MODEL_SETTING as TAXOMESH_LINKED_MODEL_SETTING
+from taxomesh.contrib.django.linked_records import _category_linked_model_setting, _linked_model_label
+from taxomesh.contrib.django.linked_records import _resolve_linked_url as _resolve_linked_url
 from taxomesh.contrib.django.models import (
     CategoryGraphProxy,
     CategoryModel,
     CategoryParentLinkModel,
+    ItemCategoryLinkModel,
     ItemModel,
-    ItemParentLinkModel,
     ItemRelationLinkModel,
     ItemTagLinkModel,
     TagModel,
     TaxomeshDebugProxy,
     _implicit_root,
 )
-from taxomesh.contrib.django.widgets import JsonEditorFormField, JsonEditorWidget, TaxomeshLinkedFKWidget
+from taxomesh.contrib.django.widgets import JsonEditorWidget, JsonObjectFormField, TaxomeshForeignKeyWidget
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.dag import check_no_cycle
-from taxomesh.domain.models import Category, Item
 from taxomesh.exceptions import (
-    TaxomeshCyclicDependencyError,
+    TaxomeshCycleError,
     TaxomeshError,
     TaxomeshValidationError,
 )
 
-logger = logging.getLogger(__name__)
+# An import above of the form ``X as X`` makes a name of ``graph_views`` or ``linked_records``
+# importable from this module too.
 
 # django-stubs types the admin and form classes by their models, but Django cannot subscript
 # them at run time. The type checker reads each base below with its models; the running code
@@ -77,8 +84,8 @@ if TYPE_CHECKING:
     _GraphProxyAdminBase = admin.ModelAdmin[CategoryGraphProxy]
     _DebugProxyAdminBase = admin.ModelAdmin[TaxomeshDebugProxy]
     _CategoryParentLinkTabular = admin.TabularInline[CategoryParentLinkModel, CategoryModel]
-    _CategoryItemLinkTabular = admin.TabularInline[ItemParentLinkModel, CategoryModel]
-    _ItemParentLinkTabular = admin.TabularInline[ItemParentLinkModel, ItemModel]
+    _CategoryItemLinkTabular = admin.TabularInline[ItemCategoryLinkModel, CategoryModel]
+    _ItemCategoryLinkTabular = admin.TabularInline[ItemCategoryLinkModel, ItemModel]
     _ItemTagLinkTabular = admin.TabularInline[ItemTagLinkModel, ItemModel]
     _ItemRelationLinkTabular = admin.TabularInline[ItemRelationLinkModel, ItemModel]
     _CategoryParentLinkFormBase = forms.ModelForm[CategoryParentLinkModel]
@@ -90,146 +97,24 @@ else:
     _CategoryAdminBase = _ItemAdminBase = _TagAdminBase = admin.ModelAdmin
     _GraphProxyAdminBase = _DebugProxyAdminBase = admin.ModelAdmin
     _CategoryParentLinkTabular = _CategoryItemLinkTabular = admin.TabularInline
-    _ItemParentLinkTabular = _ItemTagLinkTabular = _ItemRelationLinkTabular = admin.TabularInline
+    _ItemCategoryLinkTabular = _ItemTagLinkTabular = _ItemRelationLinkTabular = admin.TabularInline
     _CategoryParentLinkFormBase = _CategoryFormBase = forms.ModelForm
     _ItemRelationLinkFormBase = _TagFormBase = forms.ModelForm
 
 
-TAXOMESH_LINKED_MODEL_SETTING: Final[str] = "TAXOMESH_LINKED_MODEL"
-TAXOMESH_CATEGORY_LINKED_MODEL_SETTING: Final[str] = "TAXOMESH_CATEGORY_LINKED_MODEL"
-GRAPH_URL_NAME: Final[str] = "taxomesh_contrib_django_graph"
-GRAPH_REORDER_URL_NAME: Final[str] = "taxomesh_contrib_django_graph_reorder"
-GRAPH_REPARENT_URL_NAME: Final[str] = "taxomesh_contrib_django_graph_reparent"
-GRAPH_CHILDREN_URL_NAME: Final[str] = "taxomesh_contrib_django_graph_children"
-GRAPH_REORDER_PATH: Final[str] = "graph/reorder/"
-GRAPH_REPARENT_PATH: Final[str] = "graph/reparent/"
-GRAPH_CHILDREN_PATH: Final[str] = "graph/children/"
-DRAG_KIND_ITEM: Final[str] = "item"
-DRAG_KIND_CATEGORY: Final[str] = "category"
-# The category page's read-only flag for the top level; CategoryModelAdmin.at_top_level renders it.
-TOP_LEVEL_FIELD: Final[str] = "at_top_level"
-# How the graph's drag-and-drop names the top level as a parent: a category there has none.
-TOP_LEVEL_PARENT: Final[str] = ""
+# The category page's read-only flag of a root category; CategoryAdmin.is_root_category renders it.
+_ROOT_CATEGORY_FIELD: Final[str] = "is_root_category"
 # The read-only field of a change page that shows the ↗ link to the linked record.
-_LINKED_OBJECT_FIELD: Final[str] = "linked_object_url"
-# The form field that ItemCategoryAssignmentMixin adds, and the end of the name of the hidden input
+_LINKED_RECORD_FIELD: Final[str] = "linked_record_url"
+# The form field that TaxomeshItemCategoriesMixin adds, and the end of the name of the hidden input
 # that its widget renders beside it.
 _CATEGORIES_FIELD: Final[str] = "categories"
 _SHOWN_SUFFIX: Final[str] = "_shown"
 # The category and item pages edit a JSON field in the JSON editor.
 # Any: the field options of django-stubs' ModelAdmin.formfield_overrides, which are Any.
 _JSON_EDITOR_OVERRIDES: Final[Mapping[type[models.Field[Any, Any]], Mapping[str, Any]]] = {
-    models.JSONField: {"widget": JsonEditorWidget, "form_class": JsonEditorFormField}
+    models.JSONField: {"widget": JsonEditorWidget, "form_class": JsonObjectFormField}
 }
-
-
-def _uuid_from_payload(raw: object) -> UUID:
-    """Read an identifier that the graph's drag-and-drop sends as text.
-
-    Args:
-        raw: The identifier as the payload carries it.
-
-    Returns:
-        The identifier.
-
-    Raises:
-        ValueError: If it is text that is not a UUID.
-        TypeError: If it is not a string.
-    """
-    if not isinstance(raw, str):
-        raise TypeError(f"Expected a UUID as a string, not {type(raw).__name__}")
-    return UUID(raw)
-
-
-def _parent_from_payload(raw: object) -> UUID | None:
-    """Read a parent the graph's drag-and-drop sends: the empty string is the top level.
-
-    Args:
-        raw: The parent as the payload carries it.
-
-    Returns:
-        The parent's identifier, or ``None`` for the top level.
-
-    Raises:
-        ValueError: If it is neither empty nor a UUID.
-        TypeError: If it is not a string.
-    """
-    return None if raw == TOP_LEVEL_PARENT else _uuid_from_payload(raw)
-
-
-def _graph_view_error(exc: Exception) -> JsonResponse:
-    """Answer an exception of a graph view as the HTTP edge answers it.
-
-    The caller can correct a library error that maps to a client error. Such an error answers 400,
-    with its own message. A library error that maps to 500 answers 500 with one generic text, and so
-    does any other exception. The text is generic because their own text can name a table, a
-    constraint or a path. The function logs the server error.
-
-    Args:
-        exc: The exception that the view caught.
-
-    Returns:
-        The JSON answer, with the key ``error``.
-    """
-    if isinstance(exc, TaxomeshError):
-        status, body = to_tuple(exc)  # logs a server error
-        if status != HTTPStatus.INTERNAL_SERVER_ERROR:
-            return JsonResponse({"error": body["detail"]}, status=HTTPStatus.BAD_REQUEST)
-    else:
-        logger.exception("A graph view failed")
-    return JsonResponse({"error": GENERIC_SERVER_ERROR_DETAIL}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
-
-
-def _linked_model_label(setting_name: str) -> str | None:
-    """Return the ``"app_label.ModelName"`` that a linked-model setting holds, or ``None`` when it is not set or empty.
-
-    Args:
-        setting_name: The Django setting.
-    """
-    label: str | None = getattr(settings, setting_name, None)
-    return label or None
-
-
-def _category_linked_model_setting() -> str:
-    """Return the setting that names the linked model of a category.
-
-    It is ``TAXOMESH_CATEGORY_LINKED_MODEL`` when that setting is set, and ``TAXOMESH_LINKED_MODEL``
-    otherwise. The category pages, the category list and the graph use this rule.
-    """
-    if _linked_model_label(TAXOMESH_CATEGORY_LINKED_MODEL_SETTING):
-        return TAXOMESH_CATEGORY_LINKED_MODEL_SETTING
-    return TAXOMESH_LINKED_MODEL_SETTING
-
-
-def _resolve_linked_url(external_id: str | None, setting_name: str = TAXOMESH_LINKED_MODEL_SETTING) -> str | None:
-    """Return the admin change URL of the record that an external id names in the linked model.
-
-    The Django setting ``setting_name`` names the linked model, as ``"app_label.ModelName"``. The
-    function builds the URL of that model's admin change page with the external id as the primary
-    key. It does not check that a record with that key exists. When the setting is not set, it
-    returns ``None``, since the setting is optional. When it cannot build the URL, it logs a warning
-    and returns ``None``.
-
-    Args:
-        external_id: The external id, which the function uses as the primary key in the linked
-            model. An empty value or ``None`` returns ``None``.
-        setting_name: The Django setting that names the linked model. The default is
-            ``TAXOMESH_LINKED_MODEL``.
-
-    Returns:
-        The admin change URL, or ``None``.
-    """
-    linked_model_label = _linked_model_label(setting_name)
-    if not external_id or linked_model_label is None:
-        return None
-    try:
-        linked_model = apps.get_model(linked_model_label)
-        app_label = linked_model._meta.app_label
-        model_name = linked_model._meta.model_name
-        return reverse(f"admin:{app_label}_{model_name}_change", args=[external_id])
-    except Exception as exc:
-        logger.warning("_resolve_linked_url(%r, %r) failed: %s", external_id, setting_name, exc)
-        return None
 
 
 def _fields_with_link(fields: _FieldGroups, setting_name: str) -> _FieldGroups:
@@ -244,48 +129,10 @@ def _fields_with_link(fields: _FieldGroups, setting_name: str) -> _FieldGroups:
     if _linked_model_label(setting_name) is not None:
         return fields
     return [
-        line if isinstance(line, str) else tuple(name for name in line if name != _LINKED_OBJECT_FIELD)
+        line if isinstance(line, str) else tuple(name for name in line if name != _LINKED_RECORD_FIELD)
         for line in fields
-        if line != _LINKED_OBJECT_FIELD
+        if line != _LINKED_RECORD_FIELD
     ]
-
-
-def _item_entry(item: Item, *, depth: int, parent_uuid: str, sort_index: int) -> GraphEntry:
-    """Return the graph entry of an item that is placed in the category ``parent_uuid`` names."""
-    return GraphEntry(
-        depth=depth,
-        kind=DRAG_KIND_ITEM,
-        name=str(item),
-        uuid=str(item.item_id),
-        enabled=item.enabled,
-        external_id=item.external_id or "",
-        linked_url=_resolve_linked_url(item.external_id),
-        has_descendants=False,
-        depth_limited=False,
-        initially_collapsed=False,
-        sort_index=sort_index,
-        parent_uuid=parent_uuid,
-    )
-
-
-def _category_entry(
-    category: Category, *, depth: int, parent_uuid: str, has_descendants: bool, sort_index: int
-) -> GraphEntry:
-    """Return the graph entry of a category under ``parent_uuid``, which is ``TOP_LEVEL_PARENT`` at the top level."""
-    return GraphEntry(
-        depth=depth,
-        kind=DRAG_KIND_CATEGORY,
-        name=str(category),
-        uuid=str(category.category_id),
-        enabled=category.enabled,
-        external_id=category.external_id or "",
-        linked_url=_resolve_linked_url(category.external_id, _category_linked_model_setting()),
-        has_descendants=has_descendants,
-        depth_limited=False,
-        initially_collapsed=True,
-        sort_index=sort_index,
-        parent_uuid=parent_uuid,
-    )
 
 
 def _new_service() -> TaxomeshService:
@@ -298,7 +145,7 @@ def _new_service() -> TaxomeshService:
 # ---------------------------------------------------------------------------
 
 
-class TaxomeshAdminMixin:
+class TaxomeshLinkedRecordMixin:
     """A mixin that builds a new service for each write, and has the display members that the admins share.
 
     The display members link a row to the admin page of its linked record. That is the record of
@@ -322,7 +169,7 @@ class TaxomeshAdminMixin:
 
     @admin.display(description="↗")
     # Any: Django hands a display method a row of whichever model the admin lists, a consumer's own included.
-    def linked_object_url(self, obj: Any) -> str:
+    def linked_record_url(self, obj: Any) -> str:
         """Return a ↗ link to the admin page of the linked record, when the setting of this admin is set.
 
         It works with any model that has an ``external_id`` attribute, such as ``CategoryModel`` and
@@ -341,7 +188,7 @@ class TaxomeshAdminMixin:
 
     @admin.display(description="External id", ordering="external_id")
     # Any: Django hands a display method a row of whichever model the admin lists, a consumer's own included.
-    def external_id_with_link(self, obj: Any) -> str:
+    def external_id_with_linked_record_url(self, obj: Any) -> str:
         """Show the external id, and after it a ↗ link to the admin page of the linked record.
 
         When the setting of this admin is not set, or the method cannot build the URL, the method
@@ -357,14 +204,14 @@ class TaxomeshAdminMixin:
         url = _resolve_linked_url(external_id, self._linked_model_setting())
         if url and external_id:
             return format_html(
-                '{} <a href="{}" title="View in admin" style="text-decoration:none">&#8599;</a>',
+                '{} <a href="{}" title="View in admin">&#8599;</a>',
                 external_id,
                 url,
             )
         return external_id
 
 
-class _ServiceAdminMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
+class _ServiceAdminMixin(TaxomeshLinkedRecordMixin, _ModelAdminMixinBase):
     """The base of the admins of taxomesh's own models, which write through the service."""
 
     @contextmanager
@@ -382,12 +229,12 @@ class _ServiceAdminMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
 
 
 # ---------------------------------------------------------------------------
-# TaxomeshLinkedFKMixin
+# TaxomeshForeignKeyMixin
 # ---------------------------------------------------------------------------
 
 
-class TaxomeshLinkedFKMixin(_ModelAdminMixinBase):
-    """A ``ModelAdmin`` mixin that uses ``TaxomeshLinkedFKWidget`` for each foreign key to a taxomesh model.
+class TaxomeshForeignKeyMixin(_ModelAdminMixinBase):
+    """A ``ModelAdmin`` mixin that uses ``TaxomeshForeignKeyWidget`` for each foreign key to a taxomesh model.
 
     Add it to the ``ModelAdmin`` of a model of your own that has foreign keys to ``ItemModel`` or
     ``CategoryModel``. The admin page then shows each such field as a Select2 autocomplete, with a
@@ -398,10 +245,10 @@ class TaxomeshLinkedFKMixin(_ModelAdminMixinBase):
 
     Usage::
 
-        from taxomesh.contrib.django.admin import TaxomeshLinkedFKMixin
+        from taxomesh.contrib.django.admin import TaxomeshForeignKeyMixin
 
         @admin.register(Content)
-        class ContentAdmin(TaxomeshLinkedFKMixin, admin.ModelAdmin):
+        class ContentAdmin(TaxomeshForeignKeyMixin, admin.ModelAdmin):
             fields = ["title", "type", "item", "category", "relevance"]
     """
 
@@ -412,7 +259,7 @@ class TaxomeshLinkedFKMixin(_ModelAdminMixinBase):
         request: HttpRequest,
         **kwargs: Any,
     ) -> ModelChoiceField[Any] | None:
-        """Use ``TaxomeshLinkedFKWidget`` for a foreign key to ``ItemModel`` or ``CategoryModel``.
+        """Use ``TaxomeshForeignKeyWidget`` for a foreign key to ``ItemModel`` or ``CategoryModel``.
 
         Any other foreign key gets the field that Django builds for it.
 
@@ -422,12 +269,12 @@ class TaxomeshLinkedFKMixin(_ModelAdminMixinBase):
             **kwargs: The method passes them to ``super().formfield_for_foreignkey()``.
 
         Returns:
-            The form field: with ``TaxomeshLinkedFKWidget`` for a foreign key to ``ItemModel`` or
+            The form field: with ``TaxomeshForeignKeyWidget`` for a foreign key to ``ItemModel`` or
             ``CategoryModel``, and with the default widget otherwise.
         """
 
         if db_field.related_model in (ItemModel, CategoryModel):
-            kwargs["widget"] = TaxomeshLinkedFKWidget(
+            kwargs["widget"] = TaxomeshForeignKeyWidget(
                 field=db_field,
                 admin_site=self.admin_site,
                 using=kwargs.pop("using", None),
@@ -436,13 +283,13 @@ class TaxomeshLinkedFKMixin(_ModelAdminMixinBase):
 
 
 # ---------------------------------------------------------------------------
-# ItemCategoryAssignmentMixin helpers
+# TaxomeshItemCategoriesMixin helpers
 # ---------------------------------------------------------------------------
 
 
 # Any: obj is a row of the consumer's own model, which taxomesh does not know.
 def _get_item_category_ids(obj: Any, external_id_attr: str) -> list[UUID]:
-    """Return the identifiers of the categories that the item of a record is placed in.
+    """Return the identifiers of the categories that the item of a record is in.
 
     Args:
         obj: Your record: an object of your own model, whose ``external_id_attr`` is the external id
@@ -457,7 +304,7 @@ def _get_item_category_ids(obj: Any, external_id_attr: str) -> list[UUID]:
     item = svc.items.get_by_external_id(external_id)
     if item is None:
         return []
-    return [link.category_id for link in svc.repository.list_item_parent_links(item_ids=[item.item_id])]
+    return [link.category_id for link in svc.repository.list_item_category_links(item_ids=[item.item_id])]
 
 
 class _CategoriesWidget(FilteredSelectMultiple):
@@ -491,11 +338,11 @@ class _CategoriesWidget(FilteredSelectMultiple):
 
 # Any: obj is a row of the consumer's own model, and form the admin form django-stubs types as Any.
 def _reconcile_categories(obj: Any, form: Any, external_id_attr: str) -> None:
-    """Place the item of a record in the selected categories, and remove it from the others that the field offers.
+    """Add the item of a record to the selected categories, and remove it from the others that the field offers.
 
     The service makes the changes. The function changes nothing when the form has no ``categories``
     field, or when the data does not come from a form that showed the field. It also changes
-    nothing when no item has the external id. A placement in a category that the field does not
+    nothing when no item has the external id. A category link in a category that the field does not
     offer, such as a disabled category, stays.
 
     Args:
@@ -513,18 +360,18 @@ def _reconcile_categories(obj: Any, form: Any, external_id_attr: str) -> None:
     item = svc.items.get_by_external_id(external_id)
     if item is None:
         return
-    current_ids = {link.category_id for link in svc.repository.list_item_parent_links(item_ids=[item.item_id])}
+    current_ids = {link.category_id for link in svc.repository.list_item_category_links(item_ids=[item.item_id])}
     selected = {cat.category_id for cat in form.cleaned_data[_CATEGORIES_FIELD]}
     # The categories that the item is in and the field offers: only these can be deselected.
     offered_ids = set(field.queryset.filter(category_id__in=current_ids).values_list("category_id", flat=True))
     for cat_id in selected - current_ids:
-        svc.items.place_in(item.item_id, cat_id)
+        svc.items.add_to_category(item.item_id, cat_id)
     for cat_id in offered_ids - selected:
-        svc.items.remove_from(item.item_id, cat_id)
+        svc.items.remove_from_category(item.item_id, cat_id)
 
 
 # ---------------------------------------------------------------------------
-# Shared list filters (must be defined before ItemCategoryAssignmentMixin)
+# Shared list filters (must be defined before TaxomeshItemCategoriesMixin)
 # ---------------------------------------------------------------------------
 
 
@@ -545,21 +392,21 @@ class TaxomeshCategoryListFilter(admin.SimpleListFilter):
             A ``(category_id, name)`` pair for each enabled category, without the implicit root.
         """
         try:
-            qs = DjangoRepository().assignable_categories_qs()
+            qs = DjangoRepository().get_enabled_categories_queryset()
             return [(str(cat.category_id), cat.name) for cat in qs]
         except Exception:
             return []
 
     # Any: a list filter is handed a queryset of whichever model the admin lists, as django-stubs types it.
     def queryset(self, request: HttpRequest, queryset: models.QuerySet[Any]) -> models.QuerySet[Any]:
-        """Keep the records whose item is placed in the selected category.
+        """Keep the records whose item is in the selected category.
 
         Args:
             request: The current HTTP request.
             queryset: The queryset to filter.
 
         Returns:
-            The records whose item is placed in the selected category, or the queryset as it is
+            The records whose item is in the selected category, or the queryset as it is
             when no category is selected.
         """
         value = self.value()
@@ -574,30 +421,30 @@ class TaxomeshCategoryListFilter(admin.SimpleListFilter):
 
 
 # ---------------------------------------------------------------------------
-# ItemCategoryAssignmentMixin
+# TaxomeshItemCategoriesMixin
 # ---------------------------------------------------------------------------
 
 
-class ItemCategoryAssignmentMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
+class TaxomeshItemCategoriesMixin(_ModelAdminMixinBase):
     """An admin mixin that adds a ``categories`` field, which selects many, to the admin of your model.
 
     Each record of your model stands for the taxomesh item whose external id is the record's
-    ``taxomesh_external_id_attr``, its primary key by default. The field offers the enabled
-    categories, and places that item in the selected ones.
+    ``taxomesh_external_id_field``, its primary key by default. The field offers the enabled
+    categories, and adds that item to the selected ones.
 
     The page shows the field last when your admin declares no ``fields`` or ``fieldsets``, unless
     the user may only view the record. When your admin declares them, the page shows the field
     where they name ``categories``, and not at all when they do not name it. A save changes the
-    placements only when its page showed the field. It removes the item only from categories that
-    the field offers, so a placement in a disabled category stays.
+    category links only when its page showed the field. It removes the item only from categories that
+    the field offers, so a category link in a disabled category stays.
 
     Usage::
 
-        class MyModelAdmin(ItemCategoryAssignmentMixin, admin.ModelAdmin):
-            taxomesh_external_id_attr = "id"   # default: "pk"
+        class MyModelAdmin(TaxomeshItemCategoriesMixin, admin.ModelAdmin):
+            taxomesh_external_id_field = "id"   # default: "pk"
     """
 
-    taxomesh_external_id_attr: str = "pk"
+    taxomesh_external_id_field: str = "pk"
     list_filter = (TaxomeshCategoryListFilter,)
 
     # Any: the mixin serves the consumer's own ModelAdmin, whose model taxomesh does not know.
@@ -648,14 +495,14 @@ class ItemCategoryAssignmentMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
         Returns:
             The form class. When the page shows the field, it has a ``categories`` field, whose
             choices are the enabled categories, without the implicit root, from
-            ``DjangoRepository.assignable_categories_qs()``.
+            ``DjangoRepository.get_enabled_categories_queryset()``.
         """
         if "fields" not in kwargs:
             kwargs["fields"] = flatten_fieldsets(self.get_fieldsets(request, obj))
         if kwargs["fields"] is None or _CATEGORIES_FIELD not in kwargs["fields"]:
             return super().get_form(request, obj, change, **kwargs)
 
-        qs = DjangoRepository().assignable_categories_qs()
+        qs = DjangoRepository().get_enabled_categories_queryset()
         cat_field = forms.ModelMultipleChoiceField(
             queryset=qs,
             required=False,
@@ -673,7 +520,7 @@ class ItemCategoryAssignmentMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
         form_class = super().get_form(request, obj, change, **kwargs)
 
         if obj is not None:
-            initial_ids = _get_item_category_ids(obj, self.taxomesh_external_id_attr)
+            initial_ids = _get_item_category_ids(obj, self.taxomesh_external_id_field)
             if initial_ids:
                 form_class.base_fields[_CATEGORIES_FIELD].initial = CategoryModel.objects.filter(
                     category_id__in=initial_ids
@@ -684,11 +531,11 @@ class ItemCategoryAssignmentMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
     # Any: the mixin serves the consumer's own ModelAdmin, whose model taxomesh does not know; django-stubs
     # types the form as Any.
     def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
-        """Save the record, then place its item in the selected categories through the service.
+        """Save the record, then add its item to the selected categories through the service.
 
         ``super().save_model()`` stores the record first. When the page showed the ``categories``
-        field, the method then makes two changes. ``items.place_in`` places the item in each
-        selected category that it is not in. ``items.remove_from`` removes it from each category
+        field, the method then makes two changes. ``items.add_to_category`` adds the item to each
+        selected category that it is not in. ``items.remove_from_category`` removes it from each category
         that the field offers and that is not selected.
 
         Args:
@@ -698,20 +545,24 @@ class ItemCategoryAssignmentMixin(TaxomeshAdminMixin, _ModelAdminMixinBase):
             change: ``True`` when the page edits a stored record, and ``False`` when it adds one.
         """
         super().save_model(request, obj, form, change)
-        _reconcile_categories(obj, form, self.taxomesh_external_id_attr)
+        _reconcile_categories(obj, form, self.taxomesh_external_id_field)
 
 
 # ---------------------------------------------------------------------------
-# The forms of a link between two categories (cycle / self-reference validation via clean())
+# The form of a link between two categories (cycle / self-reference validation via clean())
 # ---------------------------------------------------------------------------
 
 
-class _CategoryLinkForm(_CategoryParentLinkFormBase):
-    """The form of a link between two categories: it refuses a link that makes a cycle.
+class CategoryParentLinkForm(_CategoryParentLinkFormBase):
+    """The form of a parent link between two categories: it refuses a link that makes a cycle.
+
+    ``CategoryParentsInline`` and ``CategoryChildrenInline`` use it. Its ``parent_category`` field is
+    the parent and ``category`` is the child: the category of the page is the child in the first
+    inline, and the parent in the second.
 
     ``clean()`` refuses a category as its own parent, and a parent link that makes a cycle with the
     stored links. It runs when Django validates the form, so the page shows the error with the
-    form, and nothing is stored. ``CategoryModelAdmin.save_formset`` then stores each accepted link
+    form, and nothing is stored. ``CategoryAdmin.save_formset`` then stores each accepted link
     through the service, which checks for a cycle again.
     """
 
@@ -737,25 +588,9 @@ class _CategoryLinkForm(_CategoryParentLinkFormBase):
             names = {cat_id: category.name, parent_id: parent_category.name}
             try:
                 check_no_cycle(cat_id, parent_id, DjangoRepository().list_category_parent_links(), names)
-            except TaxomeshCyclicDependencyError as exc:
+            except TaxomeshCycleError as exc:
                 raise forms.ValidationError(str(exc)) from exc
         return cleaned_data
-
-
-class CategoryParentLinkForm(_CategoryLinkForm):
-    """The form of a parent link on the category page: it refuses a link that makes a cycle.
-
-    ``CategoryParentLinkInline`` uses it. Its ``parent_category`` field is the parent, and
-    ``category`` is the category of the page.
-    """
-
-
-class CategoryChildLinkForm(_CategoryLinkForm):
-    """The form of a child link on the category page: it refuses a link that makes a cycle.
-
-    ``CategoryChildLinkInline`` uses it. Its ``category`` field is the child, and
-    ``parent_category`` is the category of the page.
-    """
 
 
 # ---------------------------------------------------------------------------
@@ -811,7 +646,7 @@ class _CategoryLinkInline(_LinkInlineMixin, _CategoryParentLinkTabular):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
-class CategoryParentLinkInline(_CategoryLinkInline):
+class CategoryParentsInline(_CategoryLinkInline):
     """The inline of the parent links of a category, on the category page."""
 
     form = CategoryParentLinkForm
@@ -827,7 +662,7 @@ class CategoryParentLinkInline(_CategoryLinkInline):
         inline listed the link to it, the line of that link would show a select with no option. The
         browser would then send no parent for that line, and each save of the page would fail on a
         required field with no value. The link stays stored: the inline only leaves out its line.
-        The page shows it as the read-only top-level flag, and the service adds or removes it as
+        The page shows it as the read-only flag of a root category, and the service adds or removes it as
         the other parents change.
 
         Args:
@@ -844,10 +679,10 @@ class CategoryParentLinkInline(_CategoryLinkInline):
 # ---------------------------------------------------------------------------
 
 
-class CategoryChildLinkInline(_CategoryLinkInline):
+class CategoryChildrenInline(_CategoryLinkInline):
     """The inline of the child categories of a category: the links whose parent is the category of the page."""
 
-    form = CategoryChildLinkForm
+    form = CategoryParentLinkForm
     fk_name = "parent_category"
     verbose_name = "Child category"
     verbose_name_plural = "Child categories"
@@ -859,17 +694,17 @@ class CategoryChildLinkInline(_CategoryLinkInline):
 # ---------------------------------------------------------------------------
 
 
-class ItemParentLinkInline(_LinkInlineMixin, _ItemParentLinkTabular):
-    """The inline of the placements of an item, on the item page."""
+class ItemCategoriesInline(_LinkInlineMixin, _ItemCategoryLinkTabular):
+    """The inline of the category links of an item, on the item page."""
 
-    model = ItemParentLinkModel
+    model = ItemCategoryLinkModel
     verbose_name = "Category"
     verbose_name_plural = "Categories"
     extra = 0
     autocomplete_fields = ["category"]
 
 
-class ItemTagLinkInline(_LinkInlineMixin, _ItemTagLinkTabular):
+class ItemTagsInline(_LinkInlineMixin, _ItemTagLinkTabular):
     """The inline of the tag links of an item, on the item page."""
 
     model = ItemTagLinkModel
@@ -879,14 +714,14 @@ class ItemTagLinkInline(_LinkInlineMixin, _ItemTagLinkTabular):
     autocomplete_fields = ["tag"]
 
 
-class CategoryItemLinkInline(_LinkInlineMixin, _CategoryItemLinkTabular):
-    """The inline of the placements in a category, on the category page.
+class CategoryItemsInline(_LinkInlineMixin, _CategoryItemLinkTabular):
+    """The inline of the category links in a category, on the category page.
 
-    It lists the items placed in the category, and an admin can place an item there or remove one
+    It lists the items in the category, and an admin can add an item there or remove one
     on the category page.
     """
 
-    model = ItemParentLinkModel
+    model = ItemCategoryLinkModel
     fk_name = "category"
     extra = 0
     verbose_name = "Item"
@@ -939,7 +774,7 @@ class _FilledFilter(admin.SimpleListFilter):
         return queryset
 
 
-class HasSlugFilter(_FilledFilter):
+class HasSlugListFilter(_FilledFilter):
     """Filter the list by whether the slug is empty: 'Has slug' or 'No slug'."""
 
     title = "has slug"
@@ -948,16 +783,16 @@ class HasSlugFilter(_FilledFilter):
     empty = models.Q(slug="")
 
 
-class HasLinkedObjectListFilter(_FilledFilter):
+class HasLinkedRecordListFilter(_FilledFilter):
     """Filter the categories by whether they have an external id.
 
     The service stores no external id as ``NULL``, and a row that another writer made can hold ``""``.
-    Both mean "No linked object".
+    Both mean "No linked record".
     """
 
-    title = "linked object"
-    parameter_name = "has_linked_object"
-    labels = ("Has linked object", "No linked object")
+    title = "linked record"
+    parameter_name = "has_linked_record"
+    labels = ("Has linked record", "No linked record")
     empty = models.Q(external_id__isnull=True) | models.Q(external_id="")
 
 
@@ -966,7 +801,7 @@ class HasLinkedObjectListFilter(_FilledFilter):
 # ---------------------------------------------------------------------------
 
 
-class CategoryModelForm(_CategoryFormBase):
+class CategoryForm(_CategoryFormBase):
     """The form of a category: it refuses the reserved name of the implicit root.
 
     The service refuses the name too, on create and on rename. But ``save_model`` runs only after
@@ -996,19 +831,19 @@ class CategoryModelForm(_CategoryFormBase):
 
 
 # ---------------------------------------------------------------------------
-# CategoryModelAdmin
+# CategoryAdmin
 # ---------------------------------------------------------------------------
 
 
 @admin.register(CategoryModel)
-class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
+class CategoryAdmin(_ServiceAdminMixin, _CategoryGraphViewsMixin, _CategoryAdminBase):
     """The admin of ``CategoryModel``: the category pages, and the graph page with its views."""
 
-    form = CategoryModelForm
+    form = CategoryForm
 
     list_display = (
         "category_id",
-        "external_id_with_link",
+        "external_id_with_linked_record_url",
         "name",
         "slug",
         "enabled",
@@ -1017,26 +852,21 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         "updated_at",
     )
     search_fields = ("name", "slug", "category_id")
-    list_filter = ("enabled", HasSlugFilter, HasLinkedObjectListFilter)
+    ordering = ("name", "category_id")
+    list_filter = ("enabled", HasSlugListFilter, HasLinkedRecordListFilter)
     fields = (
         "name",
         "slug",
         "description",
         "enabled",
-        TOP_LEVEL_FIELD,
-        ("external_id", _LINKED_OBJECT_FIELD),
+        _ROOT_CATEGORY_FIELD,
+        ("external_id", _LINKED_RECORD_FIELD),
         "metadata",
         ("created_at", "updated_at", "version"),
     )
-    readonly_fields = (TOP_LEVEL_FIELD, _LINKED_OBJECT_FIELD, "created_at", "updated_at", "version")
-    inlines = [CategoryParentLinkInline, CategoryChildLinkInline, CategoryItemLinkInline]
+    readonly_fields = (_ROOT_CATEGORY_FIELD, _LINKED_RECORD_FIELD, "created_at", "updated_at", "version")
+    inlines = [CategoryParentsInline, CategoryChildrenInline, CategoryItemsInline]
     formfield_overrides = _JSON_EDITOR_OVERRIDES
-    # The sort modes of the graph page. A subclass extends the list to add a mode.
-    sort_modes: list[SortMode] = list(DEFAULT_SORT_MODES)
-
-    def _resolve_sort_fn(self, sort_by: str) -> SortModeFn:
-        """Return the function of the sort mode that ``sort_by`` names, or of the first mode in ``sort_modes``."""
-        return next((fn for key, _label, fn in self.sort_modes if key == sort_by), self.sort_modes[0][2])
 
     def _linked_model_setting(self) -> str:
         """Return the setting that names the linked model of a category: see ``_category_linked_model_setting``."""
@@ -1059,305 +889,6 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         """
         return super().get_queryset(request).exclude(_implicit_root())
 
-    def get_urls(self) -> list[URLPattern]:
-        """Add the URLs of the graph page and its views to the URLs of the admin."""
-        urls = super().get_urls()
-        custom = [
-            path(
-                "graph/",
-                self.admin_site.admin_view(self.graph_view),
-                name=GRAPH_URL_NAME,
-            ),
-            path(
-                GRAPH_REORDER_PATH,
-                self.admin_site.admin_view(self.reorder_view),
-                name=GRAPH_REORDER_URL_NAME,
-            ),
-            path(
-                GRAPH_REPARENT_PATH,
-                self.admin_site.admin_view(self.reparent_view),
-                name=GRAPH_REPARENT_URL_NAME,
-            ),
-            path(
-                GRAPH_CHILDREN_PATH,
-                self.admin_site.admin_view(self.graph_children_view),
-                name=GRAPH_CHILDREN_URL_NAME,
-            ),
-        ]
-        return custom + urls
-
-    def _may_move(self, request: HttpRequest, kind: str) -> bool:
-        """Return whether the user may move a node of this kind: the change permission of its admin.
-
-        For a category, the method asks this admin. For an item, it asks the admin that the same
-        site registers for items. An override of ``has_change_permission`` therefore decides the
-        answer. When the site has no admin for items, Django's own rule answers: the user's
-        ``change`` permission on the item model.
-        """
-        if kind == DRAG_KIND_CATEGORY:
-            return self.has_change_permission(request)
-        try:
-            return self.admin_site.get_model_admin(ItemModel).has_change_permission(request)
-        except NotRegistered:
-            opts = ItemModel._meta
-            return request.user.has_perm(f"{opts.app_label}.{get_permission_codename('change', opts)}")
-
-    def _move_refused(self, kind: str) -> JsonResponse:
-        """Answer a move that the user may not make: 403, in the format that the graph page shows."""
-        plural = "categories" if kind == DRAG_KIND_CATEGORY else "items"
-        return JsonResponse(
-            {"error": f"Moving {plural} needs the permission to change {plural}"}, status=HTTPStatus.FORBIDDEN
-        )
-
-    # Any: the JSON body of the request, whose values the view checks one by one.
-    def _read_move(self, request: HttpRequest, fields: tuple[str, ...]) -> dict[str, Any] | JsonResponse:
-        """Read the body of a move that the graph page sends, or return the answer that refuses it.
-
-        A move is a POST whose JSON object holds ``kind`` and each of ``fields``. ``kind`` names a
-        kind of node that the graph has, and the user may move that kind. A refusal answers 405,
-        400 or 403.
-
-        Args:
-            request: The current HTTP request.
-            fields: The fields the move needs besides ``kind``.
-
-        Returns:
-            The body, or the JSON answer that refuses the request.
-        """
-        if request.method != "POST":
-            return JsonResponse({"error": "Method not allowed"}, status=HTTPStatus.METHOD_NOT_ALLOWED)
-        try:
-            body = json.loads(request.body)
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            body = None
-        if not isinstance(body, dict):
-            return JsonResponse({"error": "Invalid JSON"}, status=HTTPStatus.BAD_REQUEST)
-        for field in ("kind", *fields):
-            if field not in body:
-                return JsonResponse({"error": f"Missing field: {field}"}, status=HTTPStatus.BAD_REQUEST)
-        kind = body["kind"]
-        if kind not in (DRAG_KIND_ITEM, DRAG_KIND_CATEGORY):
-            return JsonResponse({"error": f"Invalid kind: {kind}"}, status=HTTPStatus.BAD_REQUEST)
-        if not self._may_move(request, kind):
-            return self._move_refused(kind)
-        return body
-
-    def reorder_view(self, request: HttpRequest) -> HttpResponse:
-        """Reorder the items or the child categories of one parent, as the graph page's drag-and-drop sends them.
-
-        An empty ``parent_uuid`` names the top level, which only categories have. The user needs the
-        permission to change the kind that the request reorders.
-        """
-        body = self._read_move(request, ("parent_uuid", "ordered_uuids"))
-        if isinstance(body, JsonResponse):
-            return body
-        kind = body["kind"]
-
-        try:
-            parent_uuid = _parent_from_payload(body["parent_uuid"])
-            ordered_uuids = [_uuid_from_payload(u) for u in body["ordered_uuids"]]
-        except (ValueError, TypeError):
-            return JsonResponse({"error": "Invalid UUID format"}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            svc = self._make_service()
-            if kind == DRAG_KIND_ITEM:
-                if parent_uuid is None:
-                    return JsonResponse({"error": "Items have no top level"}, status=HTTPStatus.BAD_REQUEST)
-                svc.items.reorder(parent_uuid, ordered_uuids)
-            else:
-                svc.categories.reorder(parent_uuid, ordered_uuids)
-        except Exception as exc:
-            return _graph_view_error(exc)
-
-        return JsonResponse({"ok": True})
-
-    def reparent_view(self, request: HttpRequest) -> HttpResponse:  # noqa: PLR0911
-        """Move an item or a category from one parent to another, as the graph page's drag-and-drop sends it.
-
-        An empty ``old_parent_uuid`` or ``new_parent_uuid`` names the top level, which only
-        categories have. The user needs the permission to change the kind that the request moves.
-        """
-        body = self._read_move(request, ("node_uuid", "old_parent_uuid", "new_parent_uuid", "insert_before_uuid"))
-        if isinstance(body, JsonResponse):
-            return body
-        kind = body["kind"]
-
-        try:
-            node_uuid = _uuid_from_payload(body["node_uuid"])
-            old_parent_uuid = _parent_from_payload(body["old_parent_uuid"])
-            new_parent_uuid = _parent_from_payload(body["new_parent_uuid"])
-            raw_insert = body["insert_before_uuid"]
-            insert_before_uuid = _uuid_from_payload(raw_insert) if raw_insert is not None else None
-        except (ValueError, TypeError):
-            return JsonResponse({"error": "Invalid UUID format"}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            svc = self._make_service()
-            if kind == DRAG_KIND_CATEGORY and node_uuid == svc._root_id:
-                return JsonResponse({"error": "The implicit root cannot be moved"}, status=HTTPStatus.BAD_REQUEST)
-            if kind == DRAG_KIND_ITEM:
-                if old_parent_uuid is None or new_parent_uuid is None:
-                    return JsonResponse({"error": "Items have no top level"}, status=HTTPStatus.BAD_REQUEST)
-                svc.items.move(
-                    node_uuid,
-                    from_category=old_parent_uuid,
-                    to_category=new_parent_uuid,
-                    before=insert_before_uuid,
-                )
-            else:
-                svc.categories.move(
-                    node_uuid,
-                    from_parent=old_parent_uuid,
-                    to_parent=new_parent_uuid,
-                    before=insert_before_uuid,
-                )
-        except TaxomeshCyclicDependencyError as exc:
-            return JsonResponse({"error": f"Cycle detected: {exc}"}, status=HTTPStatus.BAD_REQUEST)
-        except Exception as exc:
-            return _graph_view_error(exc)
-
-        return JsonResponse({"ok": True})
-
-    def graph_view(self, request: HttpRequest) -> HttpResponse:
-        """Return the graph page: the top-level categories, whose children the page loads when it opens each one.
-
-        The page reads the graph with ``enabled=None``, so the filter leaves out no category. It
-        starts at ``graph.roots``. It therefore does not draw the categories of a stored cycle that
-        no top-level category reaches. It also does not draw a category that only those categories
-        reach. ``graph.walk()`` yields them all. When the graph holds only such categories, the
-        page says "No categories found."
-
-        Args:
-            request: The current HTTP request.
-
-        Returns:
-            The graph page.
-        """
-
-        error: str | None = None
-        entries: list[GraphEntry] = []
-        sort_by = request.GET.get("sort_by", DEFAULT_SORT_MODE)
-
-        try:
-            svc = self._make_service()
-
-            # One snapshot answers both of the page's questions: which categories are at the top
-            # level, and whether each has anything under it.
-            root_nodes = svc.graph(enabled=None).roots
-
-            # A top-level category has one link, its link to the implicit root, so this read of
-            # those links gives the STORED sort_index values that these entries render. The
-            # drag-and-drop payload names their parent as the top level, never by the identifier
-            # of the implicit root.
-            root_ids = [node.category.category_id for node in root_nodes]
-            root_links = svc.repository.list_category_parent_links(category_ids=root_ids) if root_ids else []
-            root_sort_map = {lnk.category_id: lnk.sort_index for lnk in root_links}
-
-            entries = [
-                _category_entry(
-                    node.category,
-                    depth=0,
-                    parent_uuid=TOP_LEVEL_PARENT,
-                    has_descendants=bool(node.children or node.items),
-                    sort_index=root_sort_map.get(node.category.category_id, idx),
-                )
-                for idx, node in enumerate(root_nodes)
-            ]
-        except TaxomeshError as exc:
-            error = str(exc)
-
-        entries = self._resolve_sort_fn(sort_by)(entries)
-
-        children_url = reverse(f"admin:{GRAPH_CHILDREN_URL_NAME}")
-        context = {
-            **self.admin_site.each_context(request),
-            "title": "Taxonomy Graph",
-            "entries": entries,
-            "error": error,
-            "children_url": children_url,
-            "sort_by": sort_by,
-            "sort_mode_options": [{"key": k, "label": lbl} for k, lbl, _ in self.sort_modes],
-            "opts": self.model._meta,
-        }
-        return TemplateResponse(request, "admin/taxomesh_contrib_django/graph.html", context)
-
-    def graph_children_view(self, request: HttpRequest) -> HttpResponse:
-        """Return an HTML fragment with the direct children of one category: its items and its child categories.
-
-        A refusal or a failure answers as the graph's other views do: JSON with the key ``error``.
-        """
-
-        sort_by = request.GET.get("sort_by", DEFAULT_SORT_MODE)
-        try:
-            parent_uuid = UUID(request.GET["parent_uuid"])
-            depth = int(request.GET.get("depth", 1))
-        except (KeyError, ValueError):
-            return JsonResponse({"error": "Missing or invalid parent_uuid or depth"}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            svc = self._make_service()
-
-            child_cats = svc.categories.list(parent=parent_uuid, enabled=None)
-            items = svc.items.list(category=parent_uuid, enabled=None)
-
-            # Only the links of this category and its children, which is all that these entries
-            # need: the STORED sort_index values that they render, and whether each child has
-            # anything under it. Reading both link tables whole, each time the page opens a
-            # category, would cost more.
-            scope_ids = [parent_uuid, *(cat.category_id for cat in child_cats)]
-            cat_links = svc.repository.list_category_parent_links(parent_category_ids=scope_ids)
-            item_links = svc.repository.list_item_parent_links(category_ids=scope_ids)
-            not_empty = {lnk.parent_category_id for lnk in cat_links} | {lnk.category_id for lnk in item_links}
-            cat_sort_map = {
-                lnk.category_id: lnk.sort_index for lnk in cat_links if lnk.parent_category_id == parent_uuid
-            }
-            item_sort_map = {lnk.item_id: lnk.sort_index for lnk in item_links if lnk.category_id == parent_uuid}
-
-            # The items first, then the child categories.
-            parent = str(parent_uuid)
-            entries = [
-                _item_entry(item, depth=depth, parent_uuid=parent, sort_index=item_sort_map.get(item.item_id, idx))
-                for idx, item in enumerate(items)
-            ] + [
-                _category_entry(
-                    cat,
-                    depth=depth,
-                    parent_uuid=parent,
-                    has_descendants=cat.category_id in not_empty,
-                    sort_index=cat_sort_map.get(cat.category_id, idx),
-                )
-                for idx, cat in enumerate(child_cats)
-            ]
-
-            # The relations of every rendered item in one batch read, one query for the links and
-            # one for the items, and not a query for each item and a subscript for each relation.
-            # The read itself logs and skips a relation whose other end is not stored, so this
-            # view hides no failure. An item with no relation is not a key of ``related``.
-            related = svc.items.get_many_related([item.item_id for item in items])
-            item_relations = {
-                str(item_id): [
-                    RelationEntry(
-                        relation_type=relation_type, target_name=target.name, target_uuid=str(target.item_id)
-                    )
-                    for relation_type in found.relation_types
-                    for target in found.of_type(relation_type)
-                ]
-                for item_id, found in related.items()
-            }
-
-        except Exception as exc:
-            return _graph_view_error(exc)
-
-        entries = self._resolve_sort_fn(sort_by)(entries)
-
-        html = render_to_string(
-            "admin/taxomesh_contrib_django/_graph_entry_list.html",
-            {"entries": entries, "item_relations": item_relations},
-            request=request,
-        )
-        return HttpResponse(html, content_type="text/html")
-
     def save_model(
         self,
         request: HttpRequest,
@@ -1375,7 +906,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
         """
 
         svc = self._make_service()
-        # CategoryModelForm refuses the reserved name of the implicit root before this runs; the
+        # CategoryForm refuses the reserved name of the implicit root before this runs; the
         # message reports a refused save that does not go through that form.
         with self._reported(request, TaxomeshValidationError):
             if not change:
@@ -1410,7 +941,7 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
     def save_formset(
         self,
         request: HttpRequest,
-        form: CategoryModelForm,
+        form: CategoryForm,
         formset: Any,
         change: bool,
     ) -> None:
@@ -1418,8 +949,8 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
 
         Django's default ``save_formset`` writes the links through the ORM, which keeps whatever
         link to the implicit root the category has. ``add_parent`` and ``remove_parent`` keep the
-        top level instead. A category that gets a parent leaves the top level. A category that
-        loses its last parent returns to it. For a line whose pair changed, the method adds the new
+        root invariant instead. A category that gets a parent is no longer a root category. A category
+        that loses its last parent is a root category again. For a line whose pair changed, the method adds the new
         parent, then removes the old one. The other inlines use Django's default save, through the
         ORM.
 
@@ -1452,12 +983,12 @@ class CategoryModelAdmin(_ServiceAdminMixin, _CategoryAdminBase):
                     if (stored.category_id, stored.parent_category_id) != (link.category_id, link.parent_category_id):
                         svc.categories.remove_parent(stored.category_id, stored.parent_category_id)
 
-    @admin.display(boolean=True, description="At the top level")
-    def at_top_level(self, obj: CategoryModel | None) -> bool | None:
-        """Whether the category is at the top level: it has no parent.
+    @admin.display(boolean=True, description="Root category")
+    def is_root_category(self, obj: CategoryModel | None) -> bool | None:
+        """Whether the category is a root category: it has no parent.
 
-        The field is read-only, since the parents decide it. A category that gets a parent leaves
-        the top level, and a category that loses its last parent returns to it. The value is
+        The field is read-only, since the parents decide it. A category that gets a parent is no
+        longer a root category, and a category that loses its last parent is one again. The value is
         unknown on the add page, before the page saves any parent.
 
         Args:
@@ -1543,7 +1074,7 @@ class _ItemRelationInlineBase(_LinkInlineMixin, _ItemRelationLinkTabular):
     extra = 0
 
 
-class OutgoingRelationInline(_ItemRelationInlineBase):
+class ItemOutgoingRelationsInline(_ItemRelationInlineBase):
     """The inline of the relations from the item of the page: those whose ``source_item`` is that item."""
 
     verbose_name = "Relation from this item"
@@ -1552,7 +1083,7 @@ class OutgoingRelationInline(_ItemRelationInlineBase):
     autocomplete_fields = ["target_item"]
 
 
-class IncomingRelationInline(_ItemRelationInlineBase):
+class ItemIncomingRelationsInline(_ItemRelationInlineBase):
     """The inline of the relations to the item of the page: those whose ``target_item`` is that item."""
 
     verbose_name = "Relation to this item"
@@ -1562,27 +1093,36 @@ class IncomingRelationInline(_ItemRelationInlineBase):
 
 
 # ---------------------------------------------------------------------------
-# ItemModelAdmin
+# ItemAdmin
 # ---------------------------------------------------------------------------
 
 
 @admin.register(ItemModel)
-class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
+class ItemAdmin(_ServiceAdminMixin, _ItemAdminBase):
     """The admin of ``ItemModel``: the item pages."""
 
-    list_display = ("name", "external_id_with_link", "slug", "enabled", "version", "created_at", "updated_at")
+    list_display = (
+        "name",
+        "external_id_with_linked_record_url",
+        "slug",
+        "enabled",
+        "version",
+        "created_at",
+        "updated_at",
+    )
     search_fields = ("name", "external_id", "slug", "item_id")
-    list_filter = ("enabled", HasSlugFilter)
+    ordering = ("name", "item_id")
+    list_filter = ("enabled", HasSlugListFilter)
     fields = (
         "name",
-        ("external_id", _LINKED_OBJECT_FIELD),
+        ("external_id", _LINKED_RECORD_FIELD),
         "slug",
         "enabled",
         "metadata",
         ("created_at", "updated_at", "version"),
     )
-    readonly_fields = (_LINKED_OBJECT_FIELD, "created_at", "updated_at", "version")
-    inlines = [ItemParentLinkInline, OutgoingRelationInline, IncomingRelationInline, ItemTagLinkInline]
+    readonly_fields = (_LINKED_RECORD_FIELD, "created_at", "updated_at", "version")
+    inlines = [ItemCategoriesInline, ItemOutgoingRelationsInline, ItemIncomingRelationsInline, ItemTagsInline]
     formfield_overrides = _JSON_EDITOR_OVERRIDES
 
     def get_fields(self, request: HttpRequest, obj: ItemModel | None = None) -> _FieldGroups:
@@ -1667,11 +1207,11 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
 
         Django's default ``save_formset`` calls ``formset.save()``, which writes through the ORM and
         not through the service. For the outgoing and the incoming relation inlines, this method
-        calls ``items.relate`` and ``items.unrelate`` instead.
+        calls ``items.add_relation`` and ``items.remove_relation`` instead.
 
         The method saves each line on its own, the deleted lines first. For a line whose stored key
         changed, the method stores the new relation, then removes the old one. A refused line
-        therefore keeps the relation that it had. The method compares the key that ``relate``
+        therefore keeps the relation that it had. The method compares the key that ``add_relation``
         stores. A relation type that changes only in case or in the spaces around it is therefore
         the same relation.
 
@@ -1691,11 +1231,11 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
         instances = formset.save(commit=False)
         for obj in formset.deleted_objects:
             with self._reported(request):
-                svc.items.unrelate(obj.source_item_id, obj.target_item_id, obj.relation_type)
+                svc.items.remove_relation(obj.source_item_id, obj.target_item_id, obj.relation_type)
         for obj in instances:
             original = None if obj.pk is None else ItemRelationLinkModel.objects.filter(pk=obj.pk).first()
             with self._reported(request):
-                link = svc.items.relate(
+                link = svc.items.add_relation(
                     obj.source_item_id,
                     obj.target_item_id,
                     obj.relation_type,
@@ -1707,7 +1247,7 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
                     original.target_item_id,
                     original.relation_type,
                 ) != (link.source_item_id, link.target_item_id, link.relation_type):
-                    svc.items.unrelate(original.source_item_id, original.target_item_id, original.relation_type)
+                    svc.items.remove_relation(original.source_item_id, original.target_item_id, original.relation_type)
 
 
 # ---------------------------------------------------------------------------
@@ -1715,7 +1255,7 @@ class ItemModelAdmin(_ServiceAdminMixin, _ItemAdminBase):
 # ---------------------------------------------------------------------------
 
 
-class TagModelForm(_TagFormBase):
+class TagForm(_TagFormBase):
     """The form of a tag: it accepts a tag without metadata.
 
     The model declares ``TagModel.metadata`` without ``blank=True``. The form that Django builds
@@ -1728,7 +1268,7 @@ class TagModelForm(_TagFormBase):
     opens the box with ``{}``, and a change page with the stored metadata.
     """
 
-    metadata = JsonEditorFormField(required=False, initial=dict)
+    metadata = JsonObjectFormField(required=False, initial=dict)
 
     class Meta:
         model = TagModel
@@ -1736,21 +1276,22 @@ class TagModelForm(_TagFormBase):
 
 
 # ---------------------------------------------------------------------------
-# TagModelAdmin
+# TagAdmin
 # ---------------------------------------------------------------------------
 
 
 @admin.register(TagModel)
-class TagModelAdmin(_ServiceAdminMixin, _TagAdminBase):
+class TagAdmin(_ServiceAdminMixin, _TagAdminBase):
     """The admin of ``TagModel``: the tag pages.
 
     The pages take no identifier, as the category and item pages take none: the service assigns it
     when it creates the tag. The change page shows it in its heading.
     """
 
-    form = TagModelForm
+    form = TagForm
     list_display = ("tag_id", "name")
     search_fields = ("name",)
+    ordering = ("name", "tag_id")
     fields = ("name", "metadata")
 
     def save_model(
@@ -1871,8 +1412,8 @@ class TaxomeshDebugProxyAdmin(_StaffPageMixin, _DebugProxyAdminBase):
             debug_info = {
                 "version": info.version,
                 "config_name": info.config_name,
-                "item_corpus_size": info.item_corpus_size,
-                "category_corpus_size": info.category_corpus_size,
+                "item_search_corpus_size": info.item_search_corpus_size,
+                "category_search_corpus_size": info.category_search_corpus_size,
                 "repository.backend": info.repository.backend,
                 "repository.path": info.repository.path,
                 "repository.diagnostics": info.repository.diagnostics,

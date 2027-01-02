@@ -37,17 +37,17 @@ class TestGraphEntryExternalId:
 
 
 class TestExternalIdWithLinkRendering:
-    """ExternalIdLinkMixin.external_id_with_link returns empty string for None."""
+    """ExternalIdLinkMixin.external_id_with_linked_record_url returns empty string for None."""
 
     @pytest.mark.django_db
     def test_returns_empty_string_for_none_external_id(self) -> None:
         from unittest.mock import MagicMock  # noqa: PLC0415
 
-        from taxomesh.contrib.django.admin import TaxomeshAdminMixin  # noqa: PLC0415
+        from taxomesh.contrib.django.admin import TaxomeshLinkedRecordMixin  # noqa: PLC0415
 
-        mixin = TaxomeshAdminMixin()
+        mixin = TaxomeshLinkedRecordMixin()
         obj = MagicMock()
         obj.external_id = None
-        result = mixin.external_id_with_link(obj)
+        result = mixin.external_id_with_linked_record_url(obj)
         assert result == ""
         assert "None" not in result

@@ -1,7 +1,7 @@
 """File-backed YAML repository for taxomesh.
 
 The store is one YAML document in one file. The repository reads the file once, when it is built,
-and writes it whole after every write.
+and writes it whole after every write, or once for an ``atomic()`` block.
 :class:`~taxomesh.adapters.repositories._file.FileRepositoryBase` holds the port. This module says
 how YAML text becomes data and back.
 """
@@ -24,7 +24,7 @@ class YamlRepository(FileRepositoryBase):
     """A repository that stores taxomesh data in a YAML file.
 
     Every row and every link is in one YAML document. The repository reads the file once, when it
-    is built, and writes the file atomically after every write.
+    is built, and writes the file atomically after every write, or once for an ``atomic()`` block.
 
     It reads and writes only with PyYAML's safe loader and dumper, so the content of a file cannot
     make it build an arbitrary Python object. It uses the loader and the dumper of libyaml,

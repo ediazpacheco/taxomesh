@@ -92,14 +92,14 @@ class TestOrderingIndexesPresent:
         """taxomesh_catlink_par_sort_idx must be present on taxomesh_category_parent_link."""
         assert "taxomesh_catlink_par_sort_idx" in _index_names("taxomesh_category_parent_link")
 
-    def test_item_parent_link_composite_index_exists(self) -> None:
-        """taxomesh_itemlink_cat_sort_idx must be present on taxomesh_item_parent_link."""
-        assert "taxomesh_itemlink_cat_sort_idx" in _index_names("taxomesh_item_parent_link")
+    def test_item_category_link_composite_index_exists(self) -> None:
+        """taxomesh_itemlink_cat_sort_idx must be present on taxomesh_item_category_link."""
+        assert "taxomesh_itemlink_cat_sort_idx" in _index_names("taxomesh_item_category_link")
 
 
 # The columns of each index that serves an ordered listing, by table and index name.
 ORDERED_LISTING_INDEXES: Final[dict[tuple[str, str], list[str]]] = {
-    ("taxomesh_item_parent_link", "taxomesh_itemlink_cat_sort_idx"): ["category_id", "sort_index", "item_id"],
+    ("taxomesh_item_category_link", "taxomesh_itemlink_cat_sort_idx"): ["category_id", "sort_index", "item_id"],
     ("taxomesh_category_parent_link", "taxomesh_catlink_par_sort_idx"): [
         "parent_category_id",
         "sort_index",
@@ -127,7 +127,7 @@ def _tied_store() -> tuple[TaxomeshService, Category, Category]:
     holder = svc.categories.create("Holder")
     parent = svc.categories.create("Parent")
     for _ in range(TIED):
-        svc.items.place_in(svc.items.create("Same"), holder, sort_index=0)
+        svc.items.add_to_category(svc.items.create("Same"), holder, sort_index=0)
         svc.categories.add_parent(svc.categories.create("Same"), parent, sort_index=0)
     return svc, holder, parent
 

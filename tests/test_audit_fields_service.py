@@ -174,7 +174,7 @@ def test_structural_operations_do_not_bump_version(svc: TaxomeshService) -> None
     original_version = item.version
     original_updated_at = item.updated_at
 
-    svc.items.place_in(item.item_id, cat.category_id)
+    svc.items.add_to_category(item.item_id, cat.category_id)
 
     reloaded = svc.items[item.item_id]
     assert reloaded.version == original_version

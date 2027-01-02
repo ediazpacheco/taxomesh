@@ -25,19 +25,19 @@ from taxomesh.adapters.repositories.django_repository import DjangoRepository
 from taxomesh.contrib.django.models import (
     CategoryModel,
     CategoryParentLinkModel,
+    ItemCategoryLinkModel,
     ItemModel,
-    ItemParentLinkModel,
     ItemRelationLinkModel,
     TagModel,
 )
 from taxomesh.domain.constants import MAX_ITEM_NAME_LENGTH
-from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemParentLink, ItemRelationLink, Tag
+from taxomesh.domain.models import Category, CategoryParentLink, Item, ItemCategoryLink, ItemRelationLink, Tag
 from taxomesh.domain.models.base import ModelBase
 from taxomesh.domain.types import FrozenDict, FrozenList
 
 pytestmark = pytest.mark.django_db
 
-# Metadata with a dict and a list below the top level, and each kind of JSON value.
+# Metadata with a dict and a list below the root categories, and each kind of JSON value.
 METADATA: Final = {"b": {"year": 1959, "rating": 4.5}, "a": [1, [True, None], {"label": "Año"}], "empty": {}}
 
 # How many entities of each kind the store holds.
@@ -82,12 +82,12 @@ def stored() -> None:
     service.items.create("No external id")
     tag = service.tags.create("Live", metadata=METADATA)
     for n, (category, item) in enumerate(zip(categories, items, strict=True)):
-        service.items.place_in(item, category, sort_index=SIZE - n)
-        service.items.place_in(item, categories[0], sort_index=SIZE - n)
-        service.items.tag(item, tag)
+        service.items.add_to_category(item, category, sort_index=SIZE - n)
+        service.items.add_to_category(item, categories[0], sort_index=SIZE - n)
+        service.items.add_tag(item, tag)
         if n:
             service.categories.add_parent(category, categories[0], sort_index=SIZE - n)
-            service.items.relate(items[0], item, "covers", sort_index=SIZE - n, metadata=METADATA)
+            service.items.add_relation(items[0], item, "covers", sort_index=SIZE - n, metadata=METADATA)
     service.items.update(items[0], name="Item renamed")
     service.items.update(items[1], enabled=False)
     service.categories.update(categories[1], enabled=False)
@@ -115,7 +115,7 @@ def by_key[R: ModelBase](answer: Mapping[UUID, R] | Mapping[str, R], key: str) -
 CATEGORIES = CategoryModel.objects.order_by("name", "category_id")
 ITEMS = ItemModel.objects.order_by("name", "item_id")
 PARENT_LINKS = CategoryParentLinkModel.objects.order_by("parent_category_id", "sort_index", "category_id")
-PLACEMENTS = ItemParentLinkModel.objects.order_by("category_id", "sort_index", "item_id")
+ITEM_CATEGORY_LINKS = ItemCategoryLinkModel.objects.order_by("category_id", "sort_index", "item_id")
 RELATIONS = ItemRelationLinkModel.objects.order_by("source_item_id", "relation_type", "sort_index", "target_item_id")
 
 # Each read, the type of its rows, and the query that gives the same rows as model objects.
@@ -127,36 +127,45 @@ READS: dict[str, tuple[Read, type[ModelBase], "models.QuerySet[models.Model]"]] 
         Category,
         CATEGORIES.exclude(name="__root__")[1:3],
     ),
-    "map_categories_by_id": (
-        lambda r: by_key(r.map_categories_by_id(ids(CategoryModel)), "category_id"),
+    "get_many_categories_by_id": (
+        lambda r: by_key(r.get_many_categories_by_id(ids(CategoryModel)), "category_id"),
         Category,
         CATEGORIES,
     ),
-    "map_categories_by_external_id": (
-        lambda r: by_key(r.map_categories_by_external_id([f"category-{n}" for n in range(SIZE)]), "external_id"),
+    "get_many_categories_by_external_id": (
+        lambda r: by_key(r.get_many_categories_by_external_id([f"category-{n}" for n in range(SIZE)]), "external_id"),
         Category,
         CATEGORIES.exclude(external_id=None),
+    ),
+    "get_many_categories_by_slug": (
+        lambda r: by_key(r.get_many_categories_by_slug([f"category-{n}" for n in range(SIZE)]), "slug"),
+        Category,
+        CATEGORIES.exclude(slug=""),
     ),
     "list_items": (lambda r: r.list_items(enabled=None), Item, ITEMS),
     "list_items-disabled": (lambda r: r.list_items(enabled=False), Item, ITEMS.filter(enabled=False)),
     "list_items_page": (lambda r: r.list_items_page(enabled=None, offset=1, limit=2), Item, ITEMS[1:3]),
-    "map_items_by_id": (lambda r: by_key(r.map_items_by_id(ids(ItemModel)), "item_id"), Item, ITEMS),
-    "map_items_by_external_id": (
-        lambda r: by_key(r.map_items_by_external_id([f"item-{n}" for n in range(SIZE)]), "external_id"),
+    "get_many_items_by_id": (lambda r: by_key(r.get_many_items_by_id(ids(ItemModel)), "item_id"), Item, ITEMS),
+    "get_many_items_by_external_id": (
+        lambda r: by_key(r.get_many_items_by_external_id([f"item-{n}" for n in range(SIZE)]), "external_id"),
         Item,
         ITEMS.exclude(external_id=None),
     ),
-    "list_tags": (lambda r: r.list_tags(), Tag, TagModel.objects.all()),
-    "map_tags_by_id": (lambda r: by_key(r.map_tags_by_id(ids(TagModel)), "tag_id"), Tag, TagModel.objects.all()),
-    "list_category_parent_links": (lambda r: r.list_category_parent_links(), CategoryParentLink, PARENT_LINKS),
-    "list_item_parent_links": (lambda r: r.list_item_parent_links(), ItemParentLink, PLACEMENTS),
-    "list_item_relation_links": (
-        lambda r: r.list_item_relation_links(RELATIONS.values_list("source_item_id", flat=True)[0]),
-        ItemRelationLink,
-        RELATIONS,
+    "get_many_items_by_slug": (
+        lambda r: by_key(r.get_many_items_by_slug([f"item-{n}" for n in range(SIZE)]), "slug"),
+        Item,
+        ITEMS.exclude(slug=""),
     ),
-    "list_item_relation_links_batch": (
-        lambda r: r.list_item_relation_links_batch(ids(ItemModel)),
+    "list_tags": (lambda r: r.list_tags(), Tag, TagModel.objects.all()),
+    "get_many_tags_by_id": (
+        lambda r: by_key(r.get_many_tags_by_id(ids(TagModel)), "tag_id"),
+        Tag,
+        TagModel.objects.all(),
+    ),
+    "list_category_parent_links": (lambda r: r.list_category_parent_links(), CategoryParentLink, PARENT_LINKS),
+    "list_item_category_links": (lambda r: r.list_item_category_links(), ItemCategoryLink, ITEM_CATEGORY_LINKS),
+    "list_item_relation_links": (
+        lambda r: r.list_item_relation_links(ids(ItemModel)),
         ItemRelationLink,
         RELATIONS,
     ),
@@ -187,7 +196,7 @@ def test_a_read_of_many_rows_builds_no_model_object(name: str) -> None:
 @pytest.mark.parametrize(
     "call",
     [
-        lambda service: service.graph().roots,
+        lambda service: service.load_graph().roots,
         lambda service: service.items.search("item"),
         lambda service: service.categories.search("category"),
     ],
@@ -219,8 +228,8 @@ def test_a_read_that_matches_nothing_is_empty() -> None:
     ItemRelationLinkModel.objects.all().delete()
     TagModel.objects.all().delete()
     assert repository.list_tags() == []
-    assert repository.list_item_relation_links_batch(ids(ItemModel)) == []
-    assert repository.map_items_by_id([]) == {}
+    assert repository.list_item_relation_links(ids(ItemModel)) == []
+    assert repository.get_many_items_by_id([]) == {}
 
 
 @pytest.mark.skipif(connection.vendor != "sqlite", reason="only SQLite stores a name over the limit of its column")
@@ -235,4 +244,4 @@ def test_a_stored_relation_from_an_item_to_itself_is_refused() -> None:
     relation = ItemRelationLinkModel.objects.all()[0]
     ItemRelationLinkModel.objects.filter(pk=relation.pk).update(target_item_id=relation.source_item_id)
     with pytest.raises(ValidationError, match="An item cannot be related to itself"):
-        DjangoRepository().list_item_relation_links_batch([relation.source_item_id])
+        DjangoRepository().list_item_relation_links([relation.source_item_id])

@@ -37,6 +37,10 @@ uv run mypy --strict .
 uv run pytest
 ```
 
+No test runs the scripts of the Django admin. After a change to `graph.js` or `json_editor.js`, try the
+page in a browser: open a branch, reorder, move an entry to another category, and try a move that is
+refused.
+
 `uv run pre-commit install` installs a hook that runs `ruff check --fix`, `ruff format` and mypy
 before each commit. The hook's ruff is the lowest version that the `dev` group allows.
 
@@ -56,8 +60,8 @@ API also keeps the signature ledger (`tests/surface/public_surface.txt`) and `ll
   such as `""`, `0`, `1` or `True`, needs no name.
 - **Classes and functions.** State lives in a class, and no module holds mutable state.
   Near-identical classes share an ABC or a mixin; a `Protocol` stays structural, with no
-  implementation. A module-level function is correct for pure logic, an HTTP handler, a CLI command
-  or the composition root.
+  implementation. A module-level function is correct for pure logic, a CLI command or the composition
+  root.
 - **Style.** Line length 119, never 88, as `pyproject.toml` sets it. Target Python 3.13. ruff's `I`
   rules sort the imports.
 - **Docstrings.** Use Google style. Every module starts with a module docstring, except an empty
@@ -90,7 +94,7 @@ the entries of published releases, or messages that another library writes.
 3. Write a procedure as instructions in the imperative, and behavior as statements of fact.
 4. Use one term for one concept, as the terminology list gives it, and define a technical term before
    you use it. Keep a familiar Python term where it is precise, such as subscript or `KeyError`.
-   Never rename a Python name to fit a term: `roots()` lists the top-level categories.
+   Never rename a Python name to fit a term: the port's `get_item_by_id` is a lookup.
 5. Keep each qualification, exception, scope and unit. Do not make a claim simpler if the simpler
    claim is false.
 6. Use a list or a table for parallel facts. Keep the reasons and the examples that a reader needs.
@@ -108,8 +112,8 @@ Each term has one meaning in the project's text.
 |---|---|---|
 | entity | A category, an item or a tag. An entity keeps its identifier when it is updated. | "An entity of another kind". Never for an object of your own system, which is a record. |
 | row | The stored values of one entity at one version: a frozen `Category`, `Item` or `Tag`. `update` stores a new row of the same entity. | A member returns rows. A parameter that names an entity takes a row or a `UUID`. |
-| category | An entity that can have parents and children, and in which items are placed. | |
-| item | An entity that you place in categories, tag, and relate to other items. | |
+| category | An entity that can have parents and children, and that holds items. | |
+| item | An entity that you add to categories, and to which you add tags and relations to other items. | |
 | tag | An entity with a name, which you attach to items. A tag has no slug, no external id and no `enabled` field. | |
 | record | An object that your own system stores, such as a product, an article or a track. taxomesh does not store it. A category or an item can stand for it through its external id. | "Your record", "a record of yours". |
 | log record | One entry that a logger emits, a `logging.LogRecord`. | Always "log record", never "record" alone. |
@@ -118,19 +122,19 @@ Each term has one meaning in the project's text.
 | slug | A text key for URLs, on a category or an item, unique within its kind. `""` is no slug. | |
 | link | A stored connection between two entities, by their identifiers. A link is frozen, as a row is. | A link is not a row. |
 | parent link | A `CategoryParentLink`: one category under one parent, with its own `sort_index`. | "Add a parent", "remove a parent". |
-| placement | An `ItemParentLink`: one item in one category, with its own `sort_index`. | "Place an item in a category". Never "parent" for the category of an item. |
-| relation | An `ItemRelationLink`: a directed, typed link from a source item to a target item. | "Item-to-item relation" when the text also names other links. |
-| tag link | An `ItemTagLink`: one tag on one item. | "Tag an item". |
-| top level | The categories that have no parent. `roots()` and `graph().roots` list them, and `None` stands for the top level in `move` and `reorder`. | "Top-level category". |
-| implicit root | The stored category named `__root__`. In storage, each top-level category has a parent link to it. No member returns it, and every member treats its identifier as that of a category that is not stored. | Always "the implicit root". Never "root" for a top-level category. In `svc.graph(root=…)`, `root` is the category that a smaller graph starts at. |
+| category link | An `ItemCategoryLink`: one item in one category, with its own `sort_index`. | "Add an item to a category", "remove an item from a category", "the items in a category". Never "parent" for the category of an item, and never "place" or "placement". |
+| relation | An `ItemRelationLink`: a directed, typed link from a source item to a target item. | "Item-to-item relation" when the text also names other links. "Relation link" only in the member that lists them, `items.list_relation_links`. |
+| tag link | An `ItemTagLink`: one tag on one item. | "Add a tag to an item", "remove a tag from an item". |
+| root category | A category that has no parent. `list_roots()` and `load_graph().roots` list the root categories, and `None` stands for no parent in `move` and `reorder`. | "A root category", "the root categories". Never "top level" or "top-level category". |
+| implicit root | The stored category named `__root__`. In storage, each root category has a parent link to it. No member returns it, and every member treats its identifier as that of a category that is not stored. | Always "the implicit root", in full: it is not a root category, and "root" alone names neither. In `svc.load_graph(root=…)`, `root` is the category that a smaller graph starts at. |
 | collection | `svc.categories`, `svc.items` or `svc.tags`: the object that has the members for one kind of entity. The service builds the three. | "Container" only for the forms that the collections share with the graph snapshot. |
-| subject | The entity that a member acts on, given positionally, such as the item of `items.tag(item, tag)`. | A filter is not a subject. |
-| lookup | A member that finds rows, or their identifiers, by key and answers a miss without raising, unless a batch lookup is given `strict=True`: `get`, `get_by_*` and `get_many*`, and on the port `find_*` and `map_*`. | "Batch lookup" for `get_many*` and `map_*`. |
+| subject | The entity that a member acts on, given positionally, such as the item of `items.add_tag(item, tag)`. | A filter is not a subject. |
+| lookup | A member that finds rows, or their identifiers, by key and answers a miss without raising, unless a batch lookup is given `strict=True`: `get`, `get_by_*` and `get_many*`, and on the port `get_*` and `get_many_*`. | "Batch lookup" for `get_many*`. |
 | listing | A `list*` member, or the tuple that it returns. | |
 | page | The rows of one listing from position `offset`, at most `limit` of them: the listing sliced, `full[offset:offset + limit]`. | A page is a tuple, as a listing is. |
-| sort index | The position of a parent link, a placement or a relation, lower first: its `sort_index`. | |
+| sort index | The position of a parent link, a category link or a relation, lower first: its `sort_index`. | |
 | category graph | The stored categories and their parent links. | |
-| graph snapshot | The `TaxomeshGraph` that `svc.graph()` returns: a read-only copy of the category graph. A later write does not change it. | "The graph" when the text is about `svc.graph()`. |
+| graph snapshot | The `TaxomeshGraph` that `svc.load_graph()` returns: a read-only copy of the category graph. A later write does not change it. | "The graph" when the text is about `svc.load_graph()`. |
 | graph node | A `CategoryNode`: one category in a graph snapshot, with its parents, children and items. | One node for each category, however many paths reach it. |
 | prime | What a category listing does to the per-row cache: it puts each row that it reads into the cache that subscript, `get` and `in` read. | Only for that cache. |
 | storage backend | A kind of storage: a YAML file, a JSON file, the Django ORM, or your own class that implements the port. | "Backend", "file backend". |
@@ -140,19 +144,23 @@ Each term has one meaning in the project's text.
 | service | One `TaxomeshService` object. It owns one repository, one cache and the three collections. | |
 | absent, a miss | A key that names no stored entity. A `get*` member answers a miss with `None`, with its default, or by leaving the key out. A batch lookup, or a `list` or `count` given `external_ids`, raises its not-found error instead when it is given `strict=True`. | "Absent", "a miss". Not "missing". |
 | wrong address | A subject or a filter that names an entity that is not stored. The member raises the not-found error of that entity. | A wrong address is not a miss. |
-| `None` | A Python value whose meaning each parameter sets: no value (`external_id`), every row (`enabled`), the top level (`move`, `reorder`), or no filter (`parent`, `item`, `category`, `tag`, `external_ids`). A `get*` member returns it for a miss. | Say what `None` means at that parameter. "Null" only for JSON. |
+| `None` | A Python value whose meaning each parameter sets: no value (`external_id`), every row (`enabled`), no parent (`move`, `reorder`), or no filter (`parent`, `item`, `category`, `tag`, `external_ids`). A `get*` member returns it for a miss. | Say what `None` means at that parameter. "Null" only for JSON. |
 | `UNSET` | The default of each `update` field. It keeps the stored value. | `UNSET` is not `None`: `external_id=None` clears the external id. |
 | default | The value that a parameter takes when the call omits it, as the signature shows. | |
 | omitted argument | An argument that a call does not give, so that it takes its default. An HTTP update request keeps the stored value of an omitted field. | "Omit", "omitted". |
-| atomic file replacement | How a file repository writes: the whole store goes to a temporary file, and `os.replace` puts it over the old file. The file is never partly written. | "Writes atomically". Not "transaction": it does not group writes. |
-| transaction | Writes that succeed together or roll back together. Only `DjangoRepository` has them: its `atomic()` block is one database transaction. The `atomic()` of a file repository holds its lock and rolls nothing back. | Only for Django. |
+| atomic file replacement | How a file repository writes: the whole store goes to a temporary file, and `os.replace` puts it over the old file. The file is never partly written. | "Writes atomically". Not "transaction". |
+| block | The body of `with svc.atomic():`, or of the port's `with repository.atomic():`. Its writes are stored together, or none of them when it raises, on every backend. Each member that writes runs in one. | "A block", "the outermost block". |
+| transaction | A transaction of a database. The `atomic()` block of `DjangoRepository` is one, and a block inside it is a savepoint. A file repository has none: its block writes the file once, and puts memory back when it raises. | Only for a database, and for the port's `in_transaction`. |
 | conditional update | An `update` given `expected_version`. The repository compares the stored version and writes `version + 1` in one step. When the stored version is different, the update raises `TaxomeshVersionConflictError` and stores nothing. When the row is no longer stored, it raises the not-found error of its kind. This is optimistic concurrency. | "Conditional update". |
 
 ## Tests
 
 The suite lives in `tests/`, and its folders follow the package layout. `pytest` fails when the
-tests cover less than 80% of the package (`--cov-fail-under=80` in `pyproject.toml`). The measure
-leaves out the Django integration, which has its own tests under `tests/contrib/django/`.
+tests cover less than 80% of the package (`--cov-fail-under=80` in `pyproject.toml`).
+
+The suite runs on SQLite. CI also runs `tests/contrib/django/` on PostgreSQL, where writers wait for
+one row and not for the whole database. To do the same, set `TAXOMESH_TEST_DATABASE=postgresql` and
+the variables that `psql` reads, such as `PGHOST`, `PGUSER` and `PGPASSWORD`.
 
 `tests/docs/test_doc_examples.py` runs every `python` block of `README.md` and of the pages under
 `docs/`, so an example that stops working fails the suite. Tag a block that does not run

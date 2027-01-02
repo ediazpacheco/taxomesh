@@ -61,6 +61,31 @@ jobs:
       - name: Tests + coverage
         run: uv run --no-sync pytest
 
+  test-postgresql:
+    name: Django tests (Python 3.13 + PostgreSQL 17)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      TAXOMESH_TEST_DATABASE: postgresql
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: uv sync --locked --all-extras
+      - name: Django tests
+        run: uv run pytest tests/contrib/django --no-cov
+
   wheel:
     name: Wheel consumer smoke (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
@@ -122,7 +147,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [static, test, test-latest-django, wheel]
+    needs: [static, test, test-latest-django, test-postgresql, wheel]
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -131,6 +156,7 @@ jobs:
           if [[ "${{ needs.static.result }}" != "success" \
              || "${{ needs.test.result }}" != "success" \
              || "${{ needs.test-latest-django.result }}" != "success" \
+             || "${{ needs.test-postgresql.result }}" != "success" \
              || "${{ needs.wheel.result }}" != "success" ]]; then
             echo "One or more quality gates failed"
             exit 1

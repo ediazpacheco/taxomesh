@@ -22,11 +22,11 @@ Dependencies point inward: `adapters → application → domain`.
 | Module | Holds |
 |---|---|
 | `domain/` | The models (`Category`, `Item`, `Tag` and the four links), the read models (`graph.py`, `related.py`, `info.py`), cycle detection (`dag.py`), the per-path drawing walk (`paths.py`), the limits (`constants.py`), and the public types (`refs.py`, `types.py`) |
-| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and its optional extensions, `TaxomeshPagedRepositoryBase`, `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase`, `TaxomeshLastLinkRepositoryBase`, `TaxomeshCountRepositoryBase` and `TaxomeshCategoryNameRepositoryBase` |
+| `ports/repository.py` | `TaxomeshRepositoryBase`, the storage port, a `typing.Protocol`, and `TaxomeshOptionalRepositoryBase`, the members that a backend may have beside it |
 | `application/` | `TaxomeshService`, the three collections under `collections/`, and search |
 | `adapters/repositories/` | `YamlRepository`, `JsonRepository` and `DjangoRepository` |
 | `adapters/cli/` | The `taxomesh` command (Typer); the `cli` extra installs its dependencies |
-| `contrib/api/` | HTTP handlers that need no web framework, request schemas, serializers and error mapping |
+| `contrib/api/` | HTTP request schemas, serializers and error mapping, which need no web framework |
 | `contrib/django/` | The ORM models, migrations and admin behind `DjangoRepository` |
 | `exceptions.py` | The error classes |
 | `_config.py` | The composition root: reads `taxomesh.toml` and builds the adapter it names |
@@ -41,8 +41,9 @@ only when it is given no repository.
 entry point. Apart from a repository, which chooses the storage, it is the only class that a caller
 builds to use the Python API. Given no repository, the service takes its storage from
 `taxomesh.toml` ([Configuration](configuration.md)), or by default from a YAML file at the YAML
-adapter's default path. The members for categories, items and tags are on `svc.categories`,
-`svc.items` and `svc.tags`, and the graph snapshot is `svc.graph()`.
+adapter's default path. A `config_path` that names no file raises `TaxomeshConfigError`: only the
+`taxomesh.toml` of the working directory may be absent. The members for categories, items and tags
+are on `svc.categories`, `svc.items` and `svc.tags`, and the graph snapshot is `svc.load_graph()`.
 
 **An adapter keeps its own defaults.** Only `yaml_repository.py` and `json_repository.py` define a
 default file path (`DEFAULT_YAML_PATH`, `DEFAULT_JSON_PATH`). When `taxomesh.toml` names a file
@@ -54,38 +55,29 @@ backend gets no path argument and that `_config.py` writes no file path.
 **The port.** It reports absence, and the service raises:
 
 - The port, `TaxomeshRepositoryBase`, is a `typing.Protocol`, so a backend inherits nothing. mypy
-  checks that a backend has the members of the port. The service checks them with `isinstance` when
-  it is built ([Write your own backend](repositories.md#write-your-own-backend)).
-- `TaxomeshPagedRepositoryBase` is an optional extension of the port, a second `Protocol`. A
-  backend that implements it reads one page of a listing in storage. The service reads a page
-  through it when the repository has it, and otherwise slices the full listing. So a backend of the
-  port alone gives the same pages ([Read a page in storage](repositories.md#read-a-page-in-storage)).
-- `TaxomeshItemIdsRepositoryBase` is another optional extension, with one member. It orders the
-  identifiers of the items placed in many categories, so that the service cuts a page of the
-  recursive item listing before it reads a row. The service still walks the category graph itself.
-  It is a `Protocol` of its own because `isinstance` needs every member of a `Protocol`: a member
-  added to `TaxomeshPagedRepositoryBase` would make the service slice the full listing for every page
-  of a backend that lacks the new member.
-- `TaxomeshBatchRepositoryBase` is another optional extension. A backend that implements it stores many
-  links in one write. `reorder` and `move` store the links that they order through it when the
-  repository has it, and otherwise one at a time
-  ([Store many links in one write](repositories.md#store-many-links-in-one-write)).
-- `TaxomeshLastLinkRepositoryBase` is another optional extension. A backend that implements it finds
-  the last item, or the last child, of a category in storage, so a new link with no position does not
-  list the category. On any other backend, the service lists it, and gives the same position
-  ([Find the last link in storage](repositories.md#find-the-last-link-in-storage)).
-- `TaxomeshCountRepositoryBase` is another optional extension. A backend that implements it counts
-  items, categories and tags in its own way: Django runs a `COUNT`, and a file backend counts what it
-  holds in memory. On any other backend, the service counts the rows that it lists
-  ([Count rows in storage](repositories.md#count-rows-in-storage)).
-- `TaxomeshCategoryNameRepositoryBase` is another optional extension, with one member. A service finds
-  the implicit root through it. On any other backend, it lists every category
-  ([Find a category by name](repositories.md#find-a-category-by-name)).
-- A port lookup is `find_*` and returns `None` on a miss. A keyed batch read is `map_*`, a listing
-  is `list_*`, and a count is `count_*`. No name means one thing on the port and another on the service.
+  checks that a backend has the members of the port. The service looks for each of them by its name
+  when it is built, and its `TypeError` names the ones that a repository lacks
+  ([Write your own backend](repositories.md#write-your-own-backend)).
+  `tests/service/test_required_members.py` asserts it.
+- `TaxomeshOptionalRepositoryBase` is a second `Protocol`, with the 11 members that a backend may
+  have beside the port. With a member, the service does that work in storage: it reads a page, orders
+  the identifiers of a recursive item page, stores many links in one write, finds the last link of a
+  category, counts, or finds the implicit root by its name. Without the member, the service does the
+  same work through the port, and gives the same result
+  ([Optional members](repositories.md#optional-members)).
+- The service looks for each optional member by its name too, once, when it is built. So a backend
+  may have any member without the others, and a new optional member changes nothing for a backend
+  that lacks it. The service never asks `isinstance`: it does not see a member that `__getattr__`
+  gives, and it needs every member of a `Protocol`. `tests/service/test_optional_members.py` asserts it.
+- A port lookup is `get_*` and returns `None` on a miss. A batch lookup is `get_many_*`, a listing
+  is `list_*`, and a count is `count_*`: the verbs of the collections, with the entity named after
+  them. So `items.get_by_slug` reads through `get_item_by_slug`. No name means one thing on the port and another on the service.
 - `save_category` and `save_item` return the stored row.
-- `atomic()` groups writes that belong together. On Django they roll back together. A file backend
-  writes each one to disk on its own.
+- `atomic()` stores the writes of its block together, or none of them when the block raises. Django
+  runs the block as one transaction. A file backend writes its file once, when the outermost block
+  ends, and puts its memory back when a block raises. `svc.atomic()` is the same block for a caller.
+  `tests/adapters/repositories/test_repository_contract.py` and `tests/service/test_atomic_block.py`
+  assert it.
 - A block keeps out every other block of the same repository object. On Django, it keeps out every
   block on the database: its first statement locks the implicit root's row, or on SQLite the whole
   database.
@@ -107,22 +99,60 @@ A type's name says what kind of thing it is:
 | The collection of one kind of entity | ends in `Collection` | `CategoryCollection` |
 | A storage adapter | ends in `Repository`; an acronym is written as a word | `YamlRepository`, `JsonRepository` |
 | The service | ends in `Service` | `TaxomeshService` |
-| An error | `Taxomesh`, what failed, then `Error` | `TaxomeshCyclicDependencyError` |
+| An error | `Taxomesh`, what failed, then `Error` | `TaxomeshCycleError` |
 | An HTTP request schema | ends in `Request` | `CreateCategoryRequest` |
-| An HTTP handler | `<namespace>_<member>`, after the member it calls | `categories_get_by_slug` |
 
 `tests/test_architecture.py` asserts the `Base` suffix. `tests/test_packaging.py` asserts that
-`YamlRepository` has no alias spelled `YAMLRepository`. The handler names are asserted with the
-handlers ([HTTP handlers](#http-handlers)).
+`YamlRepository` has no alias spelled `YAMLRepository`.
 
-Two more rules apply to a member's name:
+These rules apply to the name of a member:
 
 - No public name of the service, its collections or the port contains `_for_`.
-- `_by_` names a unique key that a lookup addresses rows by: `_by_id`, `_by_slug` or
-  `_by_external_id`. It never names a filter over a relation: the categories an item is placed in
-  are `categories.list(item=…)`.
+- `_by_` names the field of the row that a member finds rows by. For a lookup it is a unique key:
+  `_by_id`, `_by_slug` or `_by_external_id`. A field that several rows can share, the name, is
+  for a listing alone: the port's `list_categories_by_name`. `_by_` never names a filter over a
+  relation: the categories an item is in are `categories.list(item=…)`.
+- The first word of a name tells what the member returns. `list` returns a sequence. `get` returns
+  one row or `None`, and `get_many` a mapping, on the collections and on the port. `count` returns an `int`. A sequence of rows comes from a `list` member alone, or from `search`:
+  the root categories are `categories.list_roots()`. The one exception is outside the port:
+  `DjangoRepository.get_enabled_categories_queryset()` returns a `QuerySet`, as Django's
+  `get_queryset()` does.
 
-`tests/surface/test_api_law.py` asserts both rules.
+- A method starts with a verb, and what a noun names is a property. `node.ancestors`, `graph.roots`
+  and `svc.info` are properties. `svc.load_graph()`, `related.list_items_by_relation_type()` and
+  `graph.walk()` are methods. `load` reads a whole snapshot from storage, as `json.load` reads a
+  whole document. The one exception is `atomic()`, the name that Django gives the same block.
+- A link is added and removed: `add_parent` and `remove_parent`, `add_to_category` and
+  `remove_from_category`, `add_tag` and `remove_tag`, `add_relation` and `remove_relation`. Each
+  `add_` member has its `remove_`. The words after the verb give the direction: the item goes into
+  the category, so the member is `add_to_category`, and the tag goes onto the item, so it is
+  `add_tag`.
+- One concept has one name, in the service, the port, the models, the Django integration, the
+  commands, the HTTP schemas and the docs. An item in a category is an `ItemCategoryLink`, a
+  "category link" in the docs, stored in `taxomesh_item_category_link` and under `item_category_links`.
+  "Parent" is for the parent of a category alone, and its identifier is `parent_category_id` in the
+  port, the link model, a request schema and a command option. A category with no parent is a root
+  category, which `list_roots()` and `graph.roots` list.
+
+`tests/surface/test_api_law.py` asserts the first three rules, and `tests/surface/test_names.py` and
+`tests/surface/test_item_category_link_names.py` the last three.
+
+### Choosing a name
+
+Before a public name is added or changed:
+
+1. Write the call as a sentence, with its arguments. `items.add_to_category(item, category)` reads
+   "add the item to the category". `items.add_category(item, category)` would read "add a category
+   to the item", which is the other direction, so that name is wrong. A name is not right because
+   it has the shape of its neighbors.
+2. Compare it with the name that Python and Django give the same thing: `set.add` and
+   `list.remove`, `QuerySet.order_by`, `SimpleListFilter`.
+3. Prefer the explicit name to the short one: `_in_`, `_to_`, `_from_`, `_by_<field>`.
+   `list_item_ids_in_categories` needs no glossary. A participle such as "placed" or "named" does.
+4. Check the family and the [terminology](../CONTRIBUTING.md#terminology): the concept keeps the
+   name that it already has, everywhere.
+5. A name that fails these steps is renamed in a major release, and the changelog gives the old
+   name and the new one. The cost of the rename to callers is not a reason to keep it.
 
 <a id="the-law-subscript-raises-get-never-does"></a>
 
@@ -145,11 +175,11 @@ an example.
 - `list*` returns a tuple and `get_many*` a new dict, so a name never hides the container type.
   `get_by_<key>` names a unique key and returns the row or `None`.
 - **Filters and options are keyword-only.** A positional parameter is an entity that the member
-  acts on, as in `items.tag(item, tag)`. It can also be a key, the `name` of a new row, a search
+  acts on, as in `items.add_tag(item, tag)`. It can also be a key, the `name` of a new row, a search
   `query` or the type of a relation. `get` takes its default positionally, as `dict.get` does.
 - **The member is on the collection of the entity it changes.** An operation that joins two
   entities is a member of the collection of the entity that it changes, and that entity comes
-  first: `items.tag(item, tag)`.
+  first: `items.add_tag(item, tag)`.
 - `enabled` is one filter with one meaning on every member that takes it as a filter.
   [The enabled filter](python-api.md#the-enabled-filter) says what each value selects and which
   default each member has.
@@ -166,9 +196,8 @@ an example.
 
 Every error class of the library inherits `TaxomeshError`, so one `except` clause catches every
 failure that a member reports. No member hides a failure: a failure that the caller is not told
-about is a defect. Two cases are documented instead of raised. `list_related` and `get_many_related`
-skip a relation whose other end is not stored, with a `WARNING`. A `config_path` that names no file
-gives the default store ([Configuration](configuration.md)).
+about is a defect. One case is documented instead of raised: `list_related_items` and `get_many_related_items`
+skip a relation whose other end is not stored, with a `WARNING`.
 
 For an argument of the wrong type, a member raises `TypeError`, as `int(None)` does. `TypeError` is
 not a `TaxomeshError`: it is a mistake to fix, not a failure to handle. For a model field,
@@ -191,9 +220,8 @@ serializer raises that error, so `taxomesh.contrib.api.errors` defines it, besid
 - the seven models: `Category`, `Item`, `Tag` and the four links;
 - the read models: `TaxomeshGraph`, `CategoryNode`, `RelatedItems`, `TaxomeshInfo` and
   `RepositoryInfo`;
-- the storage port, `TaxomeshRepositoryBase`, and its optional extensions, `TaxomeshPagedRepositoryBase`,
-  `TaxomeshItemIdsRepositoryBase`, `TaxomeshBatchRepositoryBase`, `TaxomeshLastLinkRepositoryBase`,
-  `TaxomeshCountRepositoryBase` and `TaxomeshCategoryNameRepositoryBase`;
+- the storage port, `TaxomeshRepositoryBase`, and the members that a backend may have beside it,
+  `TaxomeshOptionalRepositoryBase`;
 - the public types: `ExternalId`, `UnsetType`, `UNSET`, `CategoryRef`, `ItemRef`, `TagRef` and
   `Direction`.
 
@@ -270,28 +298,28 @@ field. No test checks that a new field declares one.
 
 ## The root invariant
 
-Storage keeps the implicit root, a category that no member of the service returns. A category is at
-the top level exactly when it has no other parent. Storage holds that as a parent link to the
+Storage keeps the implicit root, a category that no member of the service returns. A category is a
+root category exactly when it has no other parent. Storage holds that as a parent link to the
 implicit root:
 
 ```python
 jazz = svc.categories.create("Jazz")
-assert {c.name for c in svc.categories.roots()} == {"Recorded music", "Jazz"}
+assert {c.name for c in svc.categories.list_roots()} == {"Recorded music", "Jazz"}
 
 svc.categories.add_parent(jazz, renamed)
-assert [c.name for c in svc.categories.roots()] == ["Recorded music"]
-assert [node.category.name for node in svc.graph().roots] == ["Recorded music"]
+assert [c.name for c in svc.categories.list_roots()] == ["Recorded music"]
+assert [node.category.name for node in svc.load_graph().roots] == ["Recorded music"]
 
 svc.categories.remove_parent(jazz, renamed)
-assert {c.name for c in svc.categories.roots()} == {"Recorded music", "Jazz"}
+assert {c.name for c in svc.categories.list_roots()} == {"Recorded music", "Jazz"}
 ```
 
 - `add_parent` deletes the link to the implicit root inside the same `atomic()` block, which on
   Django is one transaction. When a category loses its last parent, through `remove_parent`, `move`
   or the deletion of the parent, the link to the implicit root is stored again.
-- `roots()` and `graph().roots` read the same links. So, on a store that keeps the port contract,
+- `list_roots()` and `load_graph().roots` read the same links. So, on a store that keeps the port contract,
   they list the same categories for the same `enabled`.
-- No signature names the implicit root: `None` stands for the top level in `move` and `reorder`.
+- No signature names the implicit root: `None` stands for no parent in `move` and `reorder`.
   Every member treats the identifier of the implicit root as that of a category that is not
   stored. `get` answers `None`, and subscript or a filter raises not-found.
 - A store that breaks the invariant is repaired. A file repository repairs it when it loads its
@@ -299,7 +327,7 @@ assert {c.name for c in svc.categories.roots()} == {"Recorded music", "Jazz"}
   migration `0011_root_invariant` repairs it once, and `0012_implicit_root` stores the implicit root
   once and merges any duplicates.
 
-**Why:** "top level" has one meaning, which every read agrees on. To list the top level, a member
+**Why:** "root category" has one meaning, which every read agrees on. To list the root categories, a member
 reads the links to the implicit root, then the rows that they name. It does not read the parents of
 every category.
 
@@ -322,9 +350,16 @@ collections it builds. A `@memoize` method reaches its owner's cache at call tim
   storage, never from the cache. So threads may share a service.
 - A read inside a transaction is not cached and not served from the cache, whether the caller or the
   repository opened the transaction. The read sees the transaction's writes before they commit, and
-  a rollback takes them back. The port's `in_transaction` says when a transaction is open on the
-  calling thread. Only Django has transactions, and with `ATOMIC_REQUESTS` every read of a view is
-  inside one. `tests/contrib/django/test_transaction_cache.py` asserts it.
+  a rollback takes them back. The port's `in_transaction` says when an `atomic()` block, or a
+  transaction of the database, is open on the calling thread. With Django's `ATOMIC_REQUESTS`, every
+  read of a view is inside one. `tests/contrib/django/test_transaction_cache.py` asserts it.
+- Each member that writes clears the cache when its own block ends. Inside a caller's
+  `svc.atomic()` block that is before the commit, and another thread can then cache a row as it was
+  before the block. So `svc.atomic()` clears the cache and both search corpora again when it ends,
+  whether it raises or not. A read that started before the commit and stores its row after the clear
+  still leaves the old row for up to `cache_ttl`. Inside a Django transaction that the caller opened around the block, the
+  commit comes later still, and the service does not see it: such a row can be served for up to
+  `cache_ttl`. `tests/contrib/django/test_atomic_block.py` asserts the first case.
 - Code never builds a collection directly. A collection built another way would hold its own cache,
   and miss every entry that the service's collections primed.
 
@@ -340,7 +375,7 @@ A category listing *primes* the per-row cache: it puts each row that it reads in
 subscript, `get` and `in` read. It primes a row before it applies the `enabled` filter, so the
 cached row is the stored row. A filtered listing reads, in one batch, only the rows that the cache
 does not hold. So a tree walk, which passes each child as the `parent` of its next call, reads one
-category through `find_category`: the category it starts at.
+category through `get_category_by_id`: the category it starts at.
 
 Item listings do not prime, because the cache has no size bound. An entry for each item would make
 it grow with every item that a listing reads. So an item read after a listing costs one read.
@@ -377,24 +412,28 @@ for wrong in ("Jazz", kind_of_blue):
 **Why:** callers hold rows. A caller passes the row it holds, and does not take out its identifier
 at every call site. The one conversion point keeps the cache from seeing two keys for one row.
 
-## HTTP handlers
+## HTTP
 
-taxomesh ships no HTTP server. `taxomesh.contrib.api` gives an application that has one the request
-schemas, the handlers and the error mapping, so an endpoint is short
-([HTTP guide](http-api-integration.md)). No module of it imports a web framework: pydantic, its one
-HTTP-related dependency, is a core dependency.
+taxomesh ships no HTTP server. An endpoint of an application calls `TaxomeshService`, and
+`taxomesh.contrib.api` gives it what HTTP adds: the request schemas, the serializers and the error
+mapping ([HTTP guide](http-api-integration.md)). No module of it imports a web framework: pydantic,
+its one HTTP-related dependency, is a core dependency.
 
-- A handler takes the `TaxomeshService` first and calls one member of the service. It holds no
-  logic of its own.
-- A handler is named `<namespace>_<member>` after that member, or `graph` for `svc.graph()`. It
-  keeps the member's contract: a lookup returns `None` on a miss, and the application makes its 404.
-- A handler returns what its member returns: domain models. `serializers` turns them into JSON-ready
-  values, and `errors.to_tuple(exc)` is the one error mapping.
+- There is no function between an endpoint and the service. A second name for each member would
+  be a second thing to learn, to document and to keep in step.
+- A request schema carries the arguments of the member that it serves, in the member's order. So an
+  endpoint passes a create request with `**body.model_dump()`, and an update request with
+  `**body.model_dump(exclude_unset=True)`, which gives only the fields that the request set.
+- A field that names an entity is its identifier, under the name that the port gives it:
+  `category_id`, `parent_category_id`. The member's parameter is the noun, `category` or `parent`,
+  so an endpoint passes such a field by its name: `parent=body.parent_category_id`.
+- The service returns domain models. `serializers` turns them into JSON-ready values, and
+  `errors.to_status_and_body(exc)` is the one error mapping.
 
-`tests/contrib/test_api_handlers.py` asserts the names, the set of handlers, that a lookup admits
-`None`, and each handler's answer. `tests/contrib/test_api_schema_service_parity.py` asserts that each
-request schema carries the arguments of its member. No test checks the service-first signature, the
-absence of logic in a handler, or the imports of `contrib/api`.
+`tests/contrib/test_api_schema_service_parity.py` asserts that each request schema carries the
+arguments of its member. `tests/service/test_api_patch_parity.py` asserts, on every backend, that an
+update passed this way leaves an omitted field as stored. `tests/test_packaging.py` asserts the three
+modules. No test checks the imports of `contrib/api`.
 
 ## Other rules
 
@@ -405,17 +444,21 @@ absence of logic in a handler, or the imports of `contrib/api`.
   written, and no adapter repeats the check. The check needs the ancestors of the parent that a
   category joins, so `add_parent` and `categories.move` read them, one level in each read. Past ten
   levels, one read of every parent link takes the rest, so a deep graph does not make many reads.
+- **An order holds each entity once.** `reorder` raises `TaxomeshValidationError` for an entity that
+  its list names twice, as a row or as an identifier, before it reads storage.
+  `tests/service/test_reorder_refusals.py` asserts it.
 - **A move or a reorder reads only the links it orders.** `reorder` reads the links of the rows that
   it is given. `move` reads the links of the category or parent that it joins, because it stores each
   of them again. `tests/service/test_ordering_reads.py` asserts it, and the ancestors above.
 - **A new link with no position reads one link at most, when the backend can find the last one.**
-  `items.place_in` and `add_parent` read the stored link of the pair or, when there is none, the last
-  one of the category. A write that puts a category at the top level reads the last one there. On a
-  backend without `TaxomeshLastLinkRepositoryBase`, they read the links of the category.
-  `tests/service/test_place_last.py` and `tests/contrib/django/test_django_category_writes.py` assert it.
-- **A count lists no row when the backend can count.** `count` and `len()` use
-  `TaxomeshCountRepositoryBase`. The recursive item count reads the identifiers of the listing, as a
-  recursive page does, because an item placed twice counts once. A `count` whose listing the cache
+  `items.add_to_category` and `add_parent` read the stored link of the pair or, when there is none, the last
+  one of the category. A write that makes a category a root category reads the last link to the implicit root. On a
+  backend without `get_last_item_category_link` or `get_last_category_parent_link`, they read the
+  links of the category.
+  `tests/service/test_add_item_last.py` and `tests/contrib/django/test_django_category_writes.py` assert it.
+- **A count lists no row when the backend can count.** `count` and `len()` use `count_items`,
+  `count_categories` and `count_tags`. The recursive item count reads the identifiers of the listing, as a
+  recursive page does, because an item in two of the categories counts once. A `count` whose listing the cache
   holds reads nothing. `tests/service/test_counts.py` asserts it, and
   `tests/contrib/django/test_django_counts.py` asserts one query on Django at any size.
 - **A parent link carries its own order.** A parent link is `(category_id, parent_category_id,
@@ -438,7 +481,8 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | Rule | Test |
 |---|---|
 | The layers, and the `Base` suffix | `tests/test_architecture.py` |
-| An adapter keeps its own defaults | `tests/service/test_service_config.py` |
+| An adapter keeps its own defaults, and a named config file must exist | `tests/service/test_service_config.py` |
+| A reorder refuses an entity given twice | `tests/service/test_reorder_refusals.py` |
 | Member names, and no collection is a `Mapping` | `tests/surface/test_api_law.py` |
 | The signatures of the service, its three collections and the port, keyword-only filters included | `tests/surface/public_surface.txt`, a ledger edited only on purpose, which `tests/surface/test_public_surface.py` checks |
 | The `enabled` defaults | `tests/service/test_enabled_defaults.py` |
@@ -451,26 +495,28 @@ absence of logic in a handler, or the imports of `contrib/api`.
 | Entity or identifier | `tests/service/test_entity_or_id.py` |
 | One value where a lookup takes several | `tests/service/test_single_values.py` |
 | Idempotent removal, and unstored subjects | `tests/service/test_removal_idempotent.py`, `tests/service/test_unknown_subjects.py` |
-| A listing's wrong address | `tests/service/test_batch_placement_reads.py`, `tests/service/test_unknown_subjects.py` |
+| A listing's wrong address | `tests/service/test_batch_item_category_link_reads.py`, `tests/service/test_unknown_subjects.py` |
 | The root invariant | `tests/service/test_root_invariant.py`, `tests/service/test_root_invisible.py` |
 | The per-service cache | `tests/service/test_service_cache.py`, `tests/utils/test_memoize.py` |
 | A reorder, and an item move, read only the links they order | `tests/service/test_ordering_reads.py` |
 | Category listings prime the cache, item listings do not | `tests/service/test_memoize_priming.py` |
-| The port contract, and the contracts of its extensions | `tests/adapters/repositories/test_repository_contract.py` |
+| The port contract, and the contracts of the optional members | `tests/adapters/repositories/test_repository_contract.py` |
 | A reorder, and a move, store their links in one batch | `tests/service/test_batch_link_writes.py`, `tests/contrib/django/test_django_order_queries.py` |
 | A page is a slice of its listing | `tests/service/test_list_pages.py` |
 | A Django read of many rows builds no Django model object | `tests/contrib/django/test_django_row_reads.py` |
 | A Django page builds only its rows | `tests/contrib/django/test_django_page_queries.py` |
-| A placement with no position gives the same position on every backend, and on Django costs the same in a category of any size | `tests/service/test_place_last.py`, `tests/contrib/django/test_django_place_last.py` |
+| A category link with no position gives the same position on every backend, and on Django costs the same in a category of any size | `tests/service/test_add_item_last.py`, `tests/contrib/django/test_django_add_item_last.py` |
 | An index that serves an ordered listing ends in its identifier | `tests/contrib/django/test_django_ordering_indexes.py` |
 | `strict` raises for a key that the answer leaves out | `tests/service/test_strict.py`, `tests/surface/test_api_law.py` |
 | Cascades on delete | `tests/service/test_delete_cascade.py` |
+| A block stores its writes together or not at all, and ends with no cached read | `tests/adapters/repositories/test_repository_contract.py`, `tests/adapters/repositories/test_file_blocks.py`, `tests/service/test_atomic_block.py`, `tests/contrib/django/test_atomic_block.py` |
 | A write's checks and writes are one step | `tests/service/test_concurrent_writes.py`, `tests/contrib/django/test_concurrent_writes.py` |
-| The handlers' names and contracts | `tests/contrib/test_api_handlers.py` |
+| A request schema carries the arguments of its member | `tests/contrib/test_api_schema_service_parity.py` |
 
 Tests enforce the rules listed here, so a change that breaks one of them fails the build. The tests
 of the behavior behind the names run on every backend. They check the port's `None` on a miss, the
 answer of each `get*` member to an absent key, and what each `enabled` value selects. The port
 contract suite runs on the three adapters and the tests' `InMemoryRepository`, and so does each
-service test that uses the shared `service` fixture. Its part on each extension runs on the adapters
-that implement it: the three for batches of links, and `DjangoRepository` for the others.
+service test that uses the shared `service` fixture. Its part on each optional member runs on the
+adapters that have it: the three for batches of links and for counts, and `DjangoRepository` for the
+others.

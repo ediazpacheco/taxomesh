@@ -34,9 +34,12 @@ from tests.surface._surface import SUBJECTS, public_names, render_member
 
 COLLECTION_NAMES = ["categories", "items", "tags"]
 
-# The unique keys a ``_by_`` name may address rows by. ``_by_id`` is the port's batch read by
-# identifier (``map_items_by_id``).
+# The unique keys a ``_by_`` name may address rows by. ``_by_id`` is the port's read by identifier
+# (``get_item_by_id``, ``get_many_items_by_id``).
 UNIQUE_KEY_SUFFIXES: Final[tuple[str, ...]] = ("_by_id", "_by_slug", "_by_external_id")
+
+# The fields of a row that are not unique and that a listing may be named by.
+SHARED_FIELD_SUFFIXES: Final[tuple[str, ...]] = ("_by_name",)
 
 # The one order the fields of a row come in, wherever a member or a request schema takes several.
 FIELD_ORDER: Final[tuple[str, ...]] = (
@@ -74,9 +77,16 @@ def _names_containing_for(subject: type) -> list[str]:
     return [name for name in public_names(subject) if "_for_" in name]
 
 
+def _misuses_by(name: str) -> bool:
+    """Whether the ``_by_`` of a member name names anything but a field of the row, as the law allows it."""
+    if name.endswith(UNIQUE_KEY_SUFFIXES):
+        return False
+    return not (name.startswith("list") and name.endswith(SHARED_FIELD_SUFFIXES))
+
+
 def _names_misusing_by(subject: type) -> list[str]:
-    """Public member names of *subject* whose ``_by_`` names anything but a unique key."""
-    return [name for name in public_names(subject) if "_by_" in name and not name.endswith(UNIQUE_KEY_SUFFIXES)]
+    """Public member names of *subject* whose ``_by_`` breaks the law."""
+    return [name for name in public_names(subject) if "_by_" in name and _misuses_by(name)]
 
 
 def _returns_a_mapping(rendered: str) -> bool:
@@ -104,14 +114,37 @@ def _rendered(subject: type, name: str) -> str:
     return render_member(subject, name).removeprefix(f"{subject.__name__}.")
 
 
+def _returns(rendered: str) -> str:
+    """The return annotation of a rendered member, with the module prefixes dropped."""
+    return rendered.rpartition(" -> ")[2].replace("collections.abc.", "").replace("builtins.", "")
+
+
+def _keeps_its_verb(name: str, returns: str) -> bool:
+    """Whether the first word of a member name tells what the member returns.
+
+    ``list`` returns a sequence. ``get_many`` returns a mapping. Any other ``get`` returns one
+    row or ``None``. ``count`` returns an ``int``. And the reverse: a sequence
+    of rows comes from a ``list`` member, or from ``search``, a verb that says so by itself.
+    """
+    if name.startswith("list"):
+        return returns.startswith("Sequence[")
+    if name.startswith("get_many"):
+        return returns.startswith(("Mapping[", "dict["))
+    if name.startswith("get"):
+        return returns.endswith("| None")
+    if name.startswith("count"):
+        return returns == "int"
+    return name == "search" or not returns.startswith(("Sequence[", "list[", "tuple["))
+
+
 class TestNamingLaw:
     """Names alone must predict the return shape."""
 
     def test_no_port_name_contains_for(self) -> None:
         """``_for_`` appears nowhere on the port.
 
-        The port's batch relation read is ``list_item_relation_links_batch``: ``_batch`` says it
-        takes many items, where ``_for_`` could mean several things.
+        The port's relation read is ``list_item_relation_links``, which takes many items, as its
+        other listings of links do.
         """
         offenders = _names_containing_for(TaxomeshRepositoryBase)
 
@@ -120,7 +153,7 @@ class TestNamingLaw:
     def test_no_service_name_contains_for(self) -> None:
         """``_for_`` appears nowhere on the service.
 
-        The related items of many items are ``svc.items.get_many_related``, whose prefix says it
+        The related items of many items are ``svc.items.get_many_related_items``, whose prefix says it
         returns a mapping.
         """
         offenders = _names_containing_for(TaxomeshService)
@@ -150,18 +183,67 @@ class TestNamingLaw:
 
         assert not offenders, f"list* must not return a mapping: {offenders}"
 
-    def test_by_names_only_a_unique_key(self) -> None:
-        """``_by_`` names the unique key a lookup addresses rows by, and nothing else.
+    def test_by_names_only_a_field_of_the_row(self) -> None:
+        """``_by_`` names the field of the row that a member finds rows by, and nothing else.
 
-        The key is ``id``, ``slug`` or ``external_id``, and the lookup may return one row
-        (``get_by_slug``) or a batch (``get_many_by_external_id``, the port's
-        ``map_items_by_id``). What the rule forbids is ``_by_`` naming a filter over a relation,
-        such as the categories holding an item, which ``categories.list(item=…)`` spells as a
-        keyword filter.
+        For a lookup the field is a unique key, ``id``, ``slug`` or ``external_id``, and the lookup
+        may return one row (``get_by_slug``) or a batch (``get_many_by_external_id``, the port's
+        ``get_many_items_by_id``). A field that several rows can share, the ``name``, is for a listing
+        alone (the port's ``list_categories_by_name``), whose prefix says that it returns several
+        rows. What the rule forbids is ``_by_`` naming a filter over a relation, such as the
+        categories holding an item, which ``categories.list(item=…)`` spells as a keyword filter.
         """
         offenders = [f"{subject.__name__}.{name}" for subject in SUBJECTS for name in _names_misusing_by(subject)]
 
-        assert not offenders, f"_by_ must name a unique key: {offenders}"
+        assert not offenders, f"_by_ must name a field of the row: {offenders}"
+
+    @pytest.mark.parametrize(
+        ("name", "misused"),
+        [
+            ("get_item_by_id", False),
+            ("get_many_by_external_id", False),
+            ("list_categories_by_name", False),
+            ("get_category_by_name", True),
+            ("get_many_items_by_name", True),
+            ("list_categories_by_item", True),
+            ("list_items_by_category", True),
+        ],
+    )
+    def test_the_law_of_by_tells_a_field_from_a_relation_and_a_key_from_a_shared_field(
+        self, name: str, misused: bool
+    ) -> None:
+        """A lookup by a field that rows can share would promise one row for each key, and a relation is no field."""
+        assert _misuses_by(name) is misused
+
+    def test_the_first_word_of_a_name_tells_what_the_member_returns(self) -> None:
+        """``list`` returns a sequence, and ``get`` one row or ``None``, on every public member."""
+        offenders = [
+            rendered
+            for subject in SUBJECTS
+            for name in public_names(subject)
+            if not _keeps_its_verb(name, _returns(rendered := render_member(subject, name)))
+        ]
+
+        assert not offenders, f"the first word must tell what the member returns: {offenders}"
+
+    @pytest.mark.parametrize(
+        ("name", "returns", "kept"),
+        [
+            ("list_roots", "Sequence[Category]", True),
+            ("roots", "Sequence[Category]", False),
+            ("search", "Sequence[Item]", True),
+            ("list_item_category_links", "Mapping[UUID, ItemCategoryLink]", False),
+            ("get_by_slug", "Category | None", True),
+            ("get_by_slug", "Sequence[Category]", False),
+            ("get_item_by_id", "Item", False),
+            ("get_many_items_by_id", "Mapping[UUID, Item]", True),
+            ("get_many", "Sequence[Item]", False),
+            ("count_items", "int", True),
+            ("create", "Category", True),
+        ],
+    )
+    def test_the_law_of_the_first_word(self, name: str, returns: str, kept: bool) -> None:
+        assert _keeps_its_verb(name, returns) is kept
 
 
 class TestLookupKeysArePositionalOnly:
@@ -362,10 +444,10 @@ class TestPortServiceSeparation:
         """No shared name reports absence with ``None`` on the port while the service raises.
 
         **The offender list is empty for a structural reason, not a measured one: read this
-        before trusting it as evidence.** Every nullable port member is ``find_*``
-        (``find_category``, ``find_item``, ``find_tag``, ...) and the service has no ``find_*``
-        member at all, so the nullable sets of the two layers are disjoint and this probe cannot
-        fire while the naming holds.
+        before trusting it as evidence.** Every nullable port member names its entity
+        (``get_category_by_id``, ``get_item_by_id``, ``get_tag_by_id``, ...), and the service has no such
+        member, since its collections hold the lookups. So the nullable sets of the two layers are
+        disjoint, and this probe cannot fire while the naming holds.
 
         It fires the moment a port ``get_category -> Category | None`` sits beside a raising
         service member of that name.

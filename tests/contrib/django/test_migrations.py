@@ -134,7 +134,7 @@ INDEXES_END_IN_IDENTIFIER = "taxomesh.contrib.django.migrations.0013_indexes_end
 
 # The columns of each index, by table and name: in 1.1.0, then after 0013.
 INDEX_COLUMNS: dict[tuple[str, str], tuple[list[str], list[str]]] = {
-    ("taxomesh_item_parent_link", "taxomesh_itemlink_cat_sort_idx"): (
+    ("taxomesh_item_category_link", "taxomesh_itemlink_cat_sort_idx"): (
         ["category_id", "sort_index"],
         ["category_id", "sort_index", "item_id"],
     ),
@@ -147,11 +147,11 @@ INDEX_COLUMNS: dict[tuple[str, str], tuple[list[str], list[str]]] = {
 }
 
 
-def test_migration_0013_is_the_latest_migration() -> None:
+def test_migration_0014_is_the_latest_migration() -> None:
     migrations_dir = Path(__file__).resolve().parents[3] / "taxomesh" / "contrib" / "django" / "migrations"
     numbered = sorted(path.stem for path in migrations_dir.glob("[0-9][0-9][0-9][0-9]_*.py"))
 
-    assert numbered[-1] == INDEXES_END_IN_IDENTIFIER.rsplit(".", 1)[1]
+    assert numbered[-2:] == [INDEXES_END_IN_IDENTIFIER.rsplit(".", 1)[1], "0014_item_category_link"]
 
 
 def test_migration_0013_depends_on_0012() -> None:
@@ -170,29 +170,38 @@ def test_migration_0013_replaces_each_index_under_its_name() -> None:
     assert sorted(removed) == sorted(added) == names
 
 
+def _stored_table(table: str) -> str:
+    """The table as the database names it now: before migration 0014, an item's category links had another."""
+    from django.db import connection  # noqa: PLC0415
+
+    earlier = {"taxomesh_item_category_link": "taxomesh_item_parent_link"}.get(table, table)
+    return table if table in connection.introspection.table_names() else earlier
+
+
 def _columns() -> dict[tuple[str, str], list[str]]:
     from django.db import connection  # noqa: PLC0415
 
     with connection.cursor() as cursor:
         return {
-            (table, name): connection.introspection.get_constraints(cursor, table)[name]["columns"]
+            (table, name): connection.introspection.get_constraints(cursor, _stored_table(table))[name]["columns"]
             for table, name in INDEX_COLUMNS
         }
 
 
 def _stored_rows() -> list[tuple[object, ...]]:
-    from taxomesh.contrib.django.models import (  # noqa: PLC0415
-        CategoryModel,
-        CategoryParentLinkModel,
-        ItemModel,
-        ItemParentLinkModel,
-    )
+    from django.db import connection  # noqa: PLC0415
 
+    from taxomesh.contrib.django.models import CategoryModel, CategoryParentLinkModel, ItemModel  # noqa: PLC0415
+
+    with connection.cursor() as cursor:
+        table = _stored_table("taxomesh_item_category_link")
+        cursor.execute(f"SELECT id, item_id, category_id, sort_index FROM {table} ORDER BY id")
+        item_category_links = list(cursor.fetchall())
     return [
         *CategoryModel.objects.order_by("category_id").values_list(),
         *ItemModel.objects.order_by("item_id").values_list(),
         *CategoryParentLinkModel.objects.order_by("pk").values_list(),
-        *ItemParentLinkModel.objects.order_by("pk").values_list(),
+        *item_category_links,
     ]
 
 
@@ -208,7 +217,7 @@ def test_migration_0013_reverses_and_changes_no_row() -> None:
     for n in range(3):
         child = svc.categories.create("Same", external_id=f"c{n}")
         svc.categories.add_parent(child, parent, sort_index=0)
-        svc.items.place_in(svc.items.create("Same", external_id=f"i{n}"), child, sort_index=0)
+        svc.items.add_to_category(svc.items.create("Same", external_id=f"i{n}"), child, sort_index=0)
     before = _stored_rows()
 
     call_command("migrate", "taxomesh_contrib_django", "0012_implicit_root", verbosity=0)

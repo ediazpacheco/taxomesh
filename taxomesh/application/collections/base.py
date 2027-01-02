@@ -12,18 +12,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
 
+from taxomesh.application.optional_members import OptionalMembers
+from taxomesh.domain.constants import MAX_METADATA_DEPTH
 from taxomesh.domain.types import UNSET, ExternalId, normalise_external_id
 from taxomesh.exceptions import (
+    TaxomeshDuplicateExternalIdError,
     TaxomeshDuplicateSlugError,
-    TaxomeshExternalIdConflictError,
     TaxomeshNotFoundError,
     TaxomeshValidationError,
-)
-from taxomesh.ports.repository import (
-    TaxomeshBatchRepositoryBase,
-    TaxomeshCountRepositoryBase,
-    TaxomeshLastLinkRepositoryBase,
-    TaxomeshPagedRepositoryBase,
 )
 from taxomesh.utils.memoize import ReadCache
 
@@ -56,6 +52,24 @@ def _normalise_external_ids(external_ids: ExternalId | Collection[ExternalId]) -
         external_ids = (external_ids,)
     _require_collection("external_ids", external_ids)
     return _unique_stored_forms(external_ids)
+
+
+def _unique_slugs(slugs: str | Collection[str], /) -> tuple[str, ...]:
+    """Return each slug once, at its first place, and leave out the empty one, which is no slug.
+
+    A ``str`` is one slug, never the collection of its letters. So is ``bytes``, which is then refused
+    under its own name, and not under that of the integers in it.
+
+    Raises:
+        TypeError: If ``slugs`` is neither a slug nor a collection, or if one of them is not a ``str``.
+    """
+    if isinstance(slugs, (str, bytes)):
+        slugs = (slugs,)
+    _require_collection("slugs", slugs)
+    unique = dict.fromkeys(slugs)
+    for slug in unique:
+        _require_text("slug", slug)
+    return tuple(slug for slug in unique if slug)
 
 
 def _ordered_external_ids(external_ids: object, /) -> tuple[str, ...]:
@@ -144,8 +158,8 @@ def _require_plain_json(metadata: object, /) -> None:
     """Refuse metadata that is not plain JSON, before a member builds or writes anything.
 
     Plain JSON is a dict with ``str`` keys, a list or tuple, a ``str``, an ``int``, a finite
-    ``float``, a ``bool`` or ``None``. The same holds at any depth. Every backend can store these
-    values, a tuple as a list.
+    ``float``, a ``bool`` or ``None``. The same holds at each of the levels that
+    ``MAX_METADATA_DEPTH`` allows. Every backend can store these values, a tuple as a list.
 
     The model takes any mapping as a dict, so the function checks a mapping's contents as it checks
     a dict's. A ``metadata`` that is no mapping at all is the wrong type, which the model refuses.
@@ -153,7 +167,8 @@ def _require_plain_json(metadata: object, /) -> None:
     another value still loads.
 
     Raises:
-        TaxomeshValidationError: Naming the first value, or key, that is not plain JSON.
+        TaxomeshValidationError: Naming the first value, or key, that is not plain JSON. Also if the
+            metadata is nested deeper than the limit.
     """
     if isinstance(metadata, Mapping):
         problem = _not_json(dict(metadata), "metadata", {})
@@ -161,7 +176,7 @@ def _require_plain_json(metadata: object, /) -> None:
             raise TaxomeshValidationError(problem)
 
 
-def _not_json(value: object, where: str, open_containers: dict[int, str], /) -> str | None:
+def _not_json(value: object, where: str, open_containers: dict[int, str], /) -> str | None:  # noqa: PLR0911
     """Return why ``value``, found at ``where``, is not plain JSON, or ``None`` when it is.
 
     ``open_containers`` maps each dict, list and tuple on the path down to ``value`` to where the
@@ -174,6 +189,8 @@ def _not_json(value: object, where: str, open_containers: dict[int, str], /) -> 
         return f"{where} is {value!r}, which JSON cannot hold"
     if isinstance(value, dict | list | tuple) and id(value) in open_containers:
         return f"{open_containers[id(value)]} contains itself, which JSON cannot hold"
+    if isinstance(value, dict | list | tuple) and len(open_containers) >= MAX_METADATA_DEPTH:
+        return f"metadata is nested deeper than {MAX_METADATA_DEPTH} levels"
     if isinstance(value, dict):
         for key, item in value.items():
             if not isinstance(key, str):
@@ -247,6 +264,26 @@ def _require_sequence(name: str, value: object, /) -> None:
     """
     if not isinstance(value, Sequence):
         raise TypeError(f"{name} must be a sequence, not {type(value).__name__}")
+
+
+def _require_no_repeat(kind: str, ids: Sequence[UUID], /) -> None:
+    """Refuse an order that names one entity twice, before a member reads storage.
+
+    An order holds each entity once. A row and its identifier name one entity, so the member passes
+    the identifiers. The function reports the first identifier that comes again, in the order given.
+
+    Args:
+        kind: The noun that the message starts with, such as ``"Item"``.
+        ids: The identifiers of the entities, in the order that the caller gave.
+
+    Raises:
+        TaxomeshValidationError: If an identifier is in ``ids`` twice.
+    """
+    seen: set[UUID] = set()
+    for entity_id in ids:
+        if entity_id in seen:
+            raise TaxomeshValidationError(f"{kind} {entity_id} is given twice")
+        seen.add(entity_id)
 
 
 def _require_collection(name: str, value: object, /) -> None:
@@ -472,7 +509,7 @@ class EntityCollectionBase[T, K](ABC):
     __iter__: ClassVar[None] = None
     __reversed__: ClassVar[None] = None
 
-    def __init__(self, service: TaxomeshService, *, cache: ReadCache) -> None:
+    def __init__(self, service: TaxomeshService, *, cache: ReadCache, optional: OptionalMembers) -> None:
         """Bind the collection to the service that owns it.
 
         ``TaxomeshService.__init__`` builds the collections once, and a caller never constructs
@@ -483,29 +520,13 @@ class EntityCollectionBase[T, K](ABC):
                 ``repository``, which a service never replaces, and reaches storage through it.
             cache: The service's cache, which holds this collection's memoized reads and which
                 a write through this collection clears.
-
-        The collection also keeps the repository as ``_paged`` when it implements
-        ``TaxomeshPagedRepositoryBase``, as ``_batch`` when it implements
-        ``TaxomeshBatchRepositoryBase``, as ``_counts`` when it implements
-        ``TaxomeshCountRepositoryBase``, and as ``_last_links`` when it implements
-        ``TaxomeshLastLinkRepositoryBase``. Each is ``None`` otherwise. The collection checks once,
-        here, so a listing, a write or a count does not check at each call.
+            optional: Which optional members of the port the repository has. The service looks
+                for them once, so a listing, a write or a count does not look at each call.
         """
         self._service = service
         self._repo = service.repository
         self._cache = cache
-        self._paged: TaxomeshPagedRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshPagedRepositoryBase) else None
-        )
-        self._batch: TaxomeshBatchRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshBatchRepositoryBase) else None
-        )
-        self._counts: TaxomeshCountRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshCountRepositoryBase) else None
-        )
-        self._last_links: TaxomeshLastLinkRepositoryBase | None = (
-            self._repo if isinstance(self._repo, TaxomeshLastLinkRepositoryBase) else None
-        )
+        self._optional = optional
 
     def __repr__(self) -> str:
         """Return the expression that reaches this collection, and read no storage.
@@ -539,8 +560,11 @@ class EntityCollectionBase[T, K](ABC):
         """Return every stored row, unfiltered."""
 
     @abstractmethod
-    def _count_all(self, counts: TaxomeshCountRepositoryBase, /) -> int:
-        """Return how many rows :meth:`_all` returns, counted by storage."""
+    def _count_all(self) -> int | None:
+        """Return how many rows :meth:`_all` returns, counted by storage, or ``None``.
+
+        It is ``None`` when the repository has no optional member that counts rows of this kind.
+        """
 
     @abstractmethod
     def _find(self, key_id: UUID, /) -> T | None:
@@ -550,21 +574,28 @@ class EntityCollectionBase[T, K](ABC):
         """Return the not-found error of this kind for this identifier."""
         return self._not_found(f"{self._kind.capitalize()} not found: {key_id}")
 
-    def _left_out(self, key: UUID | str, enabled: bool | None, /) -> TaxomeshNotFoundError:
+    def _left_out(
+        self, key: UUID | str, enabled: bool | None, /, key_name: str = "external id"
+    ) -> TaxomeshNotFoundError:
         """Return the not-found error of this kind for a key that an answer given ``strict=True`` leaves out.
 
-        The message names the key: an identifier, or an external id, as stored, by its ``repr``. It
-        also names the ``enabled`` filter that the answer applied, so it never says that a stored
-        row is not found without saying which filter left it out.
+        The message names the key: an identifier as it is, and a text key by ``key_name`` and the
+        ``repr`` of its stored form. It also names the ``enabled`` filter that the answer applied, so
+        it never says that a stored row is not found without saying which filter left it out.
         """
-        named = str(key) if isinstance(key, UUID) else f"external id {key!r}"
+        named = str(key) if isinstance(key, UUID) else f"{key_name} {key!r}"
         if enabled is None:
             return self._not_found(f"{self._kind.capitalize()} not found: {named}")
         state = "Enabled" if enabled else "Disabled"
         return self._not_found(f"{state} {self._kind} not found: {named}")
 
     def _require_answered(
-        self, keys: Iterable[UUID | str], answered: Container[UUID | str], enabled: bool | None, /
+        self,
+        keys: Iterable[UUID | str],
+        answered: Container[UUID | str],
+        enabled: bool | None,
+        /,
+        key_name: str = "external id",
     ) -> None:
         """Raise for the first key, in the caller's order, that the answer leaves out: the check of ``strict=True``.
 
@@ -573,7 +604,7 @@ class EntityCollectionBase[T, K](ABC):
         """
         for key in keys:
             if key not in answered:
-                raise self._left_out(key, enabled)
+                raise self._left_out(key, enabled, key_name)
 
     def _kept_ids(
         self, keys: tuple[str, ...], ordered_ids: Sequence[UUID | None], enabled: bool | None, strict: bool, /
@@ -641,8 +672,8 @@ class EntityCollectionBase[T, K](ABC):
         other block of the same store, so no other write comes between those reads and the writes.
 
         The method clears the service's cache, and calls ``then``, whether the writes end or fail.
-        A store that cannot roll back keeps the writes made before a failure, and the next read
-        must find them.
+        A read that another thread cached while the block was open may hold a write that the
+        failed block took back.
 
         Args:
             then: The method calls it last. A member that changes rows passes the method that drops
@@ -750,15 +781,16 @@ class EntityCollectionBase[T, K](ABC):
         """Return how many rows are stored, counting the same rows that ``in`` finds.
 
         Note:
-            Every call reads storage, never the cache. A repository that implements
-            ``TaxomeshCountRepositoryBase``, as each of the three that taxomesh ships does, counts
-            the rows itself. On any other repository, this method reads every stored row and counts
-            them. A truth test, ``if coll:``, calls this method as well.
+            Every call reads storage, never the cache. A repository that has the optional count
+            of its kind, as each of the three that taxomesh ships does, counts the rows itself. On
+            any other repository, this method reads every stored row and counts them. A truth test,
+            ``if coll:``, calls this method as well.
 
         Returns:
             The number of stored rows, unfiltered by enabled state.
         """
-        return len(self._all()) if self._counts is None else self._count_all(self._counts)
+        counted = self._count_all()
+        return len(self._all()) if counted is None else counted
 
     def __delitem__(self, key: K, /) -> None:
         """Delete the row this names: the same operation as :meth:`delete`.
@@ -841,11 +873,11 @@ class _UniqueKeysCollection[T, K](EntityCollectionBase[T, K]):
         """Refuse an external id that another stored row has. ``None`` is no external id, so it is free.
 
         Raises:
-            TaxomeshExternalIdConflictError: If a row other than ``own_id`` has the external id.
+            TaxomeshDuplicateExternalIdError: If a row other than ``own_id`` has the external id.
         """
         if external_id is not None:
             holder = self._holder_of_external_id(external_id)
             if holder is not None and holder != own_id:
-                raise TaxomeshExternalIdConflictError(
+                raise TaxomeshDuplicateExternalIdError(
                     f"External id {external_id!r} is already used by another {self._kind}"
                 )

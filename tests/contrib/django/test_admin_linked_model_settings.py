@@ -24,7 +24,7 @@ pytestmark = pytest.mark.django_db
 
 USER_MODEL = "auth.User"
 GROUP_MODEL = "auth.Group"
-LINK_ROW = "field-linked_object_url"  # the class of the ↗ row on a change page
+LINK_ROW = "field-linked_record_url"  # the class of the ↗ row on a change page
 
 
 @dataclass(frozen=True)
@@ -43,7 +43,7 @@ def rows() -> _Rows:
     child = svc.categories.create("Child", external_id=2)
     svc.categories.add_parent(child, category)
     item = svc.items.create("Linked item", external_id=1)
-    svc.items.place_in(item, category)
+    svc.items.add_to_category(item, category)
     return _Rows(category.category_id, child.category_id, item.item_id)
 
 
@@ -62,7 +62,7 @@ def _item_page(rows: _Rows) -> str:
 
 
 def _graph_branch(rows: _Rows) -> str:
-    return f"{reverse('admin:taxomesh_contrib_django_graph_children')}?parent_uuid={rows.category_id}&depth=1"
+    return f"{reverse('admin:taxomesh_contrib_django_graph_children')}?parent_id={rows.category_id}&depth=1"
 
 
 class TestACategoryLinksToTheModelOfItsSetting:

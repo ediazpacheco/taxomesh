@@ -1,10 +1,10 @@
-"""A category is at the top level exactly when it has no other parent, on every backend.
+"""A category is a root category exactly when it has no other parent, on every backend.
 
 Storage keeps the implicit root and its links, under one invariant: a category holds a link to the
 root if and only if it holds no other parent link. ``add_parent`` drops the root link, and every
 write that takes a category's last parent gives it back, as ``create`` makes it: ``remove_parent``,
-``move`` and deleting that parent. ``None`` spells the top level in ``move`` and ``reorder``, and
-``categories.roots()`` and ``graph().roots`` hold the same categories, in the same order, at every
+``move`` and deleting that parent. ``None`` spells the root categories in ``move`` and ``reorder``, and
+``categories.list_roots()`` and ``load_graph().roots`` hold the same categories, in the same order, at every
 ``enabled`` setting.
 """
 
@@ -17,7 +17,7 @@ import pytest
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.constants import ROOT_CATEGORY_NAME
 from taxomesh.domain.models import Category, CategoryParentLink
-from taxomesh.exceptions import TaxomeshCyclicDependencyError, TaxomeshValidationError
+from taxomesh.exceptions import TaxomeshCycleError, TaxomeshValidationError
 from tests.service.conftest import CountedService
 
 ENABLED_SETTINGS = (True, False, None)
@@ -59,10 +59,10 @@ def _assert_invariant(service: TaxomeshService) -> None:
 
 
 def _assert_roots_agree(service: TaxomeshService) -> None:
-    """``roots()`` and the graph's roots hold the same categories, in order, at each setting."""
+    """``list_roots()`` and the graph's roots hold the same categories, in order, at each setting."""
     for enabled in ENABLED_SETTINGS:
-        listed = [c.category_id for c in service.categories.roots(enabled=enabled)]
-        drawn = [node.category.category_id for node in service.graph(enabled=enabled).roots]
+        listed = [c.category_id for c in service.categories.list_roots(enabled=enabled)]
+        drawn = [node.category.category_id for node in service.load_graph(enabled=enabled).roots]
         assert listed == drawn, f"enabled={enabled}"
 
 
@@ -78,7 +78,7 @@ class TestAddParent:
         service.categories.add_parent(jazz.category_id, music.category_id)
 
         assert _parents(service, jazz) == {music.category_id}
-        assert _names(service.categories.roots()) == ["Music"]
+        assert _names(service.categories.list_roots()) == ["Music"]
         _assert_invariant(service)
 
     def test_a_second_parent_gains_no_root_link(self, service: TaxomeshService) -> None:
@@ -98,7 +98,7 @@ class TestAddParent:
         service.categories.add_parent(jazz.category_id, music.category_id)
         before = _stored_links(service)
 
-        with pytest.raises(TaxomeshCyclicDependencyError):
+        with pytest.raises(TaxomeshCycleError):
             service.categories.add_parent(music.category_id, jazz.category_id)
 
         assert _stored_links(service) == before
@@ -117,7 +117,7 @@ class TestRemoveParent:
         assert link is not None
         assert link.sort_index == 1
         assert _parents(service, jazz) == {service._root_id}
-        assert _names(service.categories.roots()) == ["Music", "Jazz"]
+        assert _names(service.categories.list_roots()) == ["Music", "Jazz"]
         _assert_invariant(service)
 
     def test_a_parent_that_is_not_the_last_gives_nothing_back(self, service: TaxomeshService) -> None:
@@ -154,7 +154,7 @@ class TestDelete:
 
         links = [_root_link(service, child) for child in (jazz, blues)]
         assert [None if link is None else link.sort_index for link in links] == [0, 1]
-        assert _names(service.categories.roots()) == ["Jazz", "Blues"]
+        assert _names(service.categories.list_roots()) == ["Jazz", "Blues"]
         _assert_invariant(service)
 
     def test_a_child_that_keeps_another_parent_gains_nothing(self, service: TaxomeshService) -> None:
@@ -204,11 +204,11 @@ class TestMove:
         service.categories.move(jazz.category_id, from_parent=None, to_parent=music.category_id)
 
         assert _parents(service, jazz) == {music.category_id}
-        assert _names(service.categories.roots()) == ["Music"]
+        assert _names(service.categories.list_roots()) == ["Music"]
         _assert_invariant(service)
 
     def test_off_the_top_level_deletes_the_root_link_once(self, service: TaxomeshService) -> None:
-        """Leaving the top level and joining a parent both name the root link, which goes once."""
+        """Leaving the root categories and joining a parent both name the root link, which goes once."""
         music = service.categories.create("Music")
         jazz = service.categories.create("Jazz")
         repository = service.repository
@@ -230,7 +230,7 @@ class TestMove:
         service.categories.move(jazz.category_id, from_parent=music.category_id, to_parent=None)
 
         assert _parents(service, jazz) == {service._root_id}
-        assert _names(service.categories.roots()) == ["Music", "Jazz"]
+        assert _names(service.categories.list_roots()) == ["Music", "Jazz"]
         _assert_invariant(service)
 
     def test_from_a_parent_to_another(self, service: TaxomeshService) -> None:
@@ -262,7 +262,7 @@ class TestMove:
     def test_within_the_top_level_with_a_parent_held_raises_and_changes_nothing(
         self, service: TaxomeshService
     ) -> None:
-        """Taking a category off the top level it is not at removes nothing, so its parent remains."""
+        """A move from no parent, of a category that has a parent, removes nothing, so its parent remains."""
         music = service.categories.create("Music")
         jazz = service.categories.create("Jazz")
         service.categories.add_parent(jazz.category_id, music.category_id)
@@ -281,7 +281,7 @@ class TestMove:
 
         service.categories.move(gamma.category_id, from_parent=None, to_parent=None, before=alpha.category_id)
 
-        assert _names(service.categories.roots()) == ["Gamma", "Alpha", "Beta"]
+        assert _names(service.categories.list_roots()) == ["Gamma", "Alpha", "Beta"]
         _assert_invariant(service)
         _assert_roots_agree(service)
 
@@ -308,7 +308,7 @@ class TestMove:
         service.categories.add_parent(bottom.category_id, middle.category_id)
         before = _stored_links(service)
 
-        with pytest.raises(TaxomeshCyclicDependencyError):
+        with pytest.raises(TaxomeshCycleError):
             if source == "top_level":
                 service.categories.move(top.category_id, from_parent=None, to_parent=bottom.category_id)
             else:
@@ -325,7 +325,7 @@ class TestReorder:
 
         service.categories.reorder(None, [gamma.category_id, alpha.category_id, beta.category_id])
 
-        assert _names(service.categories.roots()) == ["Gamma", "Alpha", "Beta"]
+        assert _names(service.categories.list_roots()) == ["Gamma", "Alpha", "Beta"]
         _assert_roots_agree(service)
 
     def test_none_refuses_a_category_off_the_top_level(self, service: TaxomeshService) -> None:
@@ -345,12 +345,12 @@ class TestRootsAgree:
         service.categories.add_parent(jazz.category_id, music.category_id)
         service.categories.update(music.category_id, enabled=False)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert jazz.category_id in graph
         assert jazz.category_id in {node.category.category_id for node in graph.walk()}
         assert jazz.category_id not in {node.category.category_id for node in graph.roots}
-        assert jazz.category_id not in {c.category_id for c in service.categories.roots()}
+        assert jazz.category_id not in {c.category_id for c in service.categories.list_roots()}
         _assert_roots_agree(service)
 
     def test_a_scripted_sequence_keeps_the_invariant_at_every_step(self, service: TaxomeshService) -> None:
@@ -373,7 +373,7 @@ class TestRootsAgree:
             lambda: categories.update(cats["E"], enabled=False),
             lambda: categories.move(cats["E"], from_parent=None, to_parent=cats["A"]),
             refused(
-                TaxomeshCyclicDependencyError,
+                TaxomeshCycleError,
                 lambda: categories.move(cats["A"], from_parent=None, to_parent=cats["C"]),
             ),
             refused(
@@ -403,14 +403,14 @@ class TestRootsAgree:
             except AssertionError as exc:
                 raise AssertionError(f"after step {number}: {exc}") from exc
 
-        assert set(_names(service.categories.roots(enabled=None))) == {"E", "B", "F"}
+        assert set(_names(service.categories.list_roots(enabled=None))) == {"E", "B", "F"}
 
 
 class TestAddedReads:
     """What the invariant costs: two reads on ``remove_parent``, up to three on ``delete``, none on ``move``.
 
-    A category that goes back to the top level goes after its last category, which takes one read: of
-    the last link there, or of the top level's links on a backend that does not find it.
+    A category that is a root category again goes after the last one, which takes one read: of the
+    last link to the implicit root, or of every link to it on a backend that does not find the last.
     """
 
     def test_removing_the_last_parent_reads_the_remaining_links_and_the_top_level(
@@ -425,7 +425,7 @@ class TestAddedReads:
         svc.categories.remove_parent(jazz.category_id, music.category_id)
 
         reads = counting_service.reads
-        assert reads.count_of("list_category_parent_links") + reads.count_of("find_last_category_parent_link") == 2
+        assert reads.count_of("list_category_parent_links") + reads.count_of("get_last_category_parent_link") == 2
         assert reads.total == 4
 
     def test_removing_an_absent_link_reads_no_links(self, counting_service: CountedService) -> None:

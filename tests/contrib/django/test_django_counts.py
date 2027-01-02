@@ -1,6 +1,6 @@
 """On Django, a count and ``len()`` build no row, and make the same number of queries at any size.
 
-``DjangoRepository`` implements ``TaxomeshCountRepositoryBase``, so each count is one ``COUNT`` query
+``DjangoRepository`` has the optional counts of the port, so each count is one ``COUNT`` query
 after the lookup of its filters. The recursive item count reads the ordered identifiers of the
 listing, as a recursive page does.
 """
@@ -41,9 +41,9 @@ def _shelf(svc: TaxomeshService, size: int) -> _Shelf:
     for n in range(size):
         child, item = svc.categories.create(f"Child {n}"), svc.items.create(f"Item {n}")
         svc.categories.add_parent(child, top, sort_index=n)
-        svc.items.place_in(item, top, sort_index=n)
-        svc.items.place_in(everywhere, child, sort_index=0)
-        svc.items.tag(item, tag)
+        svc.items.add_to_category(item, top, sort_index=n)
+        svc.items.add_to_category(everywhere, child, sort_index=0)
+        svc.items.add_tag(item, tag)
     return _Shelf(top, everywhere, tag)
 
 
@@ -85,7 +85,7 @@ def test_a_recursive_count_builds_no_item() -> None:
     with rows_built() as built:
         assert svc.items.count(category=shelf.top, recursive=True) == 6
 
-    assert built["Item"] == built["ItemParentLink"] == 0
+    assert built["Item"] == built["ItemCategoryLink"] == 0
 
 
 def test_a_database_error_is_a_repository_error() -> None:

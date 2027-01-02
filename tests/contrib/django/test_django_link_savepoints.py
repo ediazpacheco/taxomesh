@@ -1,7 +1,7 @@
 """A Django write made of one ORM call opens no savepoint beyond those of that call.
 
-``save_item_parent_link``, ``save_item_relation_link``, ``save_category_parent_link``, ``save_tag``
-and ``add_item_tag_link`` each make one ``update_or_create`` or ``get_or_create`` call, which opens a
+``save_item_category_link``, ``save_item_relation_link``, ``save_category_parent_link``, ``save_tag``
+and ``save_item_tag_link`` each make one ``update_or_create`` or ``get_or_create`` call, which opens a
 block of its own. Inside an ``atomic()`` block, as the service runs them, each write therefore opens
 as many savepoints as the same ORM call made alone, on a first write and on a write that updates.
 """
@@ -22,12 +22,12 @@ from taxomesh import TaxomeshService
 from taxomesh.adapters.repositories.django_repository import DjangoRepository
 from taxomesh.contrib.django.models import (
     CategoryParentLinkModel,
-    ItemParentLinkModel,
+    ItemCategoryLinkModel,
     ItemRelationLinkModel,
     ItemTagLinkModel,
     TagModel,
 )
-from taxomesh.domain.models import CategoryParentLink, ItemParentLink, ItemRelationLink, Tag
+from taxomesh.domain.models import CategoryParentLink, ItemCategoryLink, ItemRelationLink, ItemTagLink, Tag
 
 pytestmark = pytest.mark.django_db
 
@@ -54,11 +54,11 @@ type Write = Callable[[DjangoRepository, Rows, int], object]
 # Each write through the port, and the ORM call it makes, on another pair of rows. The last argument
 # is the position, so a second call updates the link that the first one stored.
 WRITES: dict[str, tuple[Write, Write]] = {
-    "save_item_parent_link": (
-        lambda repo, rows, n: repo.save_item_parent_link(
-            ItemParentLink(item_id=rows.items[0], category_id=rows.categories[0], sort_index=n)
+    "save_item_category_link": (
+        lambda repo, rows, n: repo.save_item_category_link(
+            ItemCategoryLink(item_id=rows.items[0], category_id=rows.categories[0], sort_index=n)
         ),
-        lambda repo, rows, n: ItemParentLinkModel.objects.update_or_create(
+        lambda repo, rows, n: ItemCategoryLinkModel.objects.update_or_create(
             item_id=rows.items[1], category_id=rows.categories[0], defaults={"sort_index": n}
         ),
     ),
@@ -89,8 +89,8 @@ WRITES: dict[str, tuple[Write, Write]] = {
             tag_id=UUID(int=2), defaults={"name": f"x{n}", "metadata": {}}
         ),
     ),
-    "add_item_tag_link": (
-        lambda repo, rows, n: repo.add_item_tag_link(rows.items[0], rows.tag),
+    "save_item_tag_link": (
+        lambda repo, rows, n: repo.save_item_tag_link(ItemTagLink(item_id=rows.items[0], tag_id=rows.tag)),
         lambda repo, rows, n: ItemTagLinkModel.objects.get_or_create(item_id=rows.items[1], tag_id=rows.tag),
     ),
 }

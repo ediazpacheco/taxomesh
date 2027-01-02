@@ -1,6 +1,6 @@
 # taxomesh example taxonomy
 #
-# The categories, from the top level down:
+# The categories, from the root categories down:
 #   Animals → Mammals → Carnivores → BigCats  (4 levels)
 #                     → Herbivores
 #           → Birds
@@ -23,7 +23,7 @@ categories:
     description: ''
     metadata: {}
 
-  # ── Top-level categories ─────────────────────────────────────────────
+  # ── Root categories ──────────────────────────────────────────────────
   a1000000-0000-4000-8000-000000000001:
     category_id: a1000000-0000-4000-8000-000000000001
     name: Animals
@@ -415,7 +415,7 @@ tags: {}
 item_tag_links: []
 
 category_parent_links:
-  # ── Top-level categories → the implicit root ─────────────────────────
+  # ── Root categories → the implicit root ──────────────────────────────
   - category_id: a1000000-0000-4000-8000-000000000001
     parent_category_id: a0000000-0000-4000-8000-000000000000
     sort_index: 0
@@ -494,7 +494,7 @@ category_parent_links:
     parent_category_id: a5000000-0000-4000-8000-000000000001
     sort_index: 1
 
-item_parent_links:
+item_category_links:
   # ── BigCats ──────────────────────────────────────────────────────────
   - item_id: b1000000-0000-4000-8000-000000000001
     category_id: a1000000-0000-4000-8000-000000000004

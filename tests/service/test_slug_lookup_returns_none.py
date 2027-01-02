@@ -6,7 +6,7 @@ categories and on items, and a known slug returns its row on both.
 The empty slug is no slug, and both collections answer it with ``None`` before reading storage.
 On categories that is what keeps the root out: the implicit root is a real stored row — created as
 ``Category(name=ROOT_CATEGORY_NAME)``, and ``slug`` defaults to ``""`` — so
-``find_category_by_slug("")`` *finds* it on every backend. On items there is nothing to find.
+``get_category_by_slug("")`` *finds* it on every backend. On items there is nothing to find.
 Both facts are pinned below rather than asserted in prose.
 
 A miss is cached like any other answer: ``memoize`` tells a stored ``None`` from an absent entry
@@ -54,12 +54,12 @@ class TestWhyTheEmptySlugIsNoSlug:
 
     def test_the_root_is_found_by_the_port_and_excluded_by_the_collection(self, service: TaxomeshService) -> None:
         """The root does carry the empty slug, so reading it would return the root."""
-        assert service.repository.find_category_by_slug("") is not None
+        assert service.repository.get_category_by_slug("") is not None
         assert service.categories.get_by_slug("") is None
 
     def test_no_item_carries_the_empty_slug_at_all(self, service: TaxomeshService) -> None:
         """Nothing was created, so a read would find nothing either."""
-        assert service.repository.find_item_by_slug("") is None
+        assert service.repository.get_item_by_slug("") is None
         assert service.items.get_by_slug("") is None
 
 

@@ -76,7 +76,7 @@ def unreachable(svc: TaxomeshService, database: Path) -> dict[str, object]:
         "categories.create": lambda: svc.categories.create("X"),
         "categories.update": lambda: svc.categories.update(category, name="Y"),
         "items.create": lambda: svc.items.create("X"),
-        "items.place_in": lambda: svc.items.place_in(item, category),
+        "items.add_to_category": lambda: svc.items.add_to_category(item, category),
         "tags.create": lambda: svc.tags.create("X"),
         "tags.delete": lambda: svc.tags.delete(tag),
     }

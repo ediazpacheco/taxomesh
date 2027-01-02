@@ -3,7 +3,7 @@
 Each worker builds its own service over its own ``DjangoRepository``. A build that finds no implicit
 root reads again inside one ``atomic()`` block, whose first statement takes the database's lock, and
 stores the root only if it is still absent. So the second build waits, then finds the root that the
-first one stored. The races run in ``_root_race.py``, in a process of its own, on SQLite files, on the
+first one stored. The races run in ``_root_race.py``, in a process of its own, on databases of its own, on the
 ``default`` alias and on another one.
 """
 
@@ -32,3 +32,8 @@ def test_two_services_built_in_the_forced_order_store_one_root(outcomes: Printed
 @pytest.mark.parametrize("alias", ALIASES)
 def test_two_services_built_at_once_store_one_root_every_time(outcomes: Printed, alias: str) -> None:
     assert outcomes[alias]["natural"] == {"one root": ROUNDS}
+
+
+@pytest.mark.parametrize("alias", ALIASES)
+def test_a_block_that_waited_for_the_root_keeps_out_the_next_block(outcomes: Printed, alias: str) -> None:
+    assert outcomes[alias]["next block waits"] is True

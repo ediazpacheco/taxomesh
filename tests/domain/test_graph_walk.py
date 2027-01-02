@@ -14,7 +14,7 @@ a cycle — recorded below rather than assumed. Data still arrives by direct SQL
 restored backup, so the cycles here are written through the repository port, which runs no such
 check. Two shapes are pinned, because they reach the walk by *different halves*: a two-category
 cycle leaves ``roots`` **empty**, so only the orphan sweep finds it at all, while a cycle hanging
-under a top-level category is reached from the roots and is where a naive recursive traversal
+under a root category is reached from the roots and is where a naive recursive traversal
 never returns.
 
 One visited set does both jobs — each node once in a DAG with shared branches, and termination on
@@ -28,7 +28,7 @@ import pytest
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.graph import TaxomeshGraph
 from taxomesh.domain.models import Category, CategoryParentLink
-from taxomesh.exceptions import TaxomeshCyclicDependencyError
+from taxomesh.exceptions import TaxomeshCycleError
 from tests.domain.test_graph_flat_storage import DIAMOND_KS, stack_diamonds
 from tests.domain.test_graph_shared_nodes import build_shared_taxonomy
 from tests.service.conftest import InMemoryRepository
@@ -93,7 +93,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
         walked = list(graph.walk())
 
         assert len({id(node) for node in walked}) == len(walked)
@@ -105,7 +105,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         _alpha, _beta, shared, _leaf = build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(graph[shared.category_id].parents) == 2
         assert sum(1 for node in graph.walk() if node is graph[shared.category_id]) == 1
@@ -120,7 +120,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         stack_diamonds(service, k)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(list(graph.walk())) == len(graph)
 
@@ -128,7 +128,7 @@ class TestWalkEnumeratesEveryNode:
         """The invariant holds at zero too."""
         service = TaxomeshService(repository=InMemoryRepository())
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert list(graph.walk()) == []
         assert len(graph) == 0
@@ -137,13 +137,13 @@ class TestWalkEnumeratesEveryNode:
         """The contract says ``Iterator``, so a caller may consume it one node at a time.
 
         *Which* root comes first is not asserted. ``create`` puts each new category after the last,
-        and ``roots`` orders the top level by sort index, then by identifier. That order belongs to
+        and ``roots`` orders the root categories by sort index, then by identifier. That order belongs to
         ``roots``, not to the walk, so this test does not pin it.
         """
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
         walk = graph.walk()
 
         assert iter(walk) is walk
@@ -162,7 +162,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         pytest.raises(TypeError, iter, graph)
 
@@ -177,7 +177,7 @@ class TestWalkEnumeratesEveryNode:
         service = TaxomeshService(repository=InMemoryRepository())
         build_shared_taxonomy(service)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         pytest.raises(TypeError, reversed, graph)
 
@@ -191,7 +191,7 @@ class TestWalkIncludesOrphans:
         service.categories.create("Kept")
         stray = orphan_category(service, "Orphan")
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert stray.category_id not in {node.category.category_id for node in graph.roots}
         assert stray.category_id in graph
@@ -203,7 +203,7 @@ class TestWalkIncludesOrphans:
         service.categories.create("Kept")
         orphan_category(service, "Orphan")
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert len(list(graph.walk())) == len(graph)
 
@@ -215,7 +215,7 @@ class TestWalkIncludesOrphans:
         service.categories.add_parent(child.category_id, kept.category_id)
         orphan_category(service, "Orphan")
 
-        names = walked_names(service.graph())
+        names = walked_names(service.load_graph())
 
         orphan_position = names.index("Orphan")
         assert all(names.index(reachable) < orphan_position for reachable in ("Kept", "Child"))
@@ -223,7 +223,7 @@ class TestWalkIncludesOrphans:
     def test_an_orphan_brings_its_own_subtree(self) -> None:
         """The sweep descends from what it finds; it does not merely yield the stray row.
 
-        ``add_parent`` takes the child off the top level, so its one parent is the orphan and the
+        ``add_parent`` takes the child off the root categories, so its one parent is the orphan and the
         only route to it is through a category the roots cannot reach.
         """
         service = TaxomeshService(repository=InMemoryRepository())
@@ -232,7 +232,7 @@ class TestWalkIncludesOrphans:
         child = service.categories.create("OrphanChild")
         service.categories.add_parent(child.category_id, stray.category_id)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert sorted(walked_names(graph)) == ["Kept", "OrphanChild", "OrphanParent"]
         assert len(list(graph.walk())) == len(graph)
@@ -248,11 +248,11 @@ class TestWalkTerminatesOnStoredCycles:
         second = service.categories.create("Y")
         service.categories.add_parent(second.category_id, first.category_id)
 
-        with pytest.raises(TaxomeshCyclicDependencyError):
+        with pytest.raises(TaxomeshCycleError):
             service.categories.add_parent(first.category_id, second.category_id)
 
     def test_a_cycle_invisible_from_the_roots_terminates(self) -> None:
-        """Two categories parenting each other, linked to no root, are top-level by neither route.
+        """Two categories parenting each other, linked to no root, are root categories by neither route.
 
         ``roots`` is empty, so the descent yields nothing at all and the orphan sweep is the only
         thing that reaches this cycle — the half a roots-down walk cannot cover.
@@ -264,7 +264,7 @@ class TestWalkTerminatesOnStoredCycles:
         store_cycle(service, first.category_id, second.category_id)
         service.repository.delete_category_parent_link(first.category_id, service._root_id)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert graph.roots == ()
         assert sorted(walked_names(graph)) == ["X", "Y"]
@@ -280,7 +280,7 @@ class TestWalkTerminatesOnStoredCycles:
         service.categories.add_parent(second.category_id, first.category_id)
         store_cycle(service, first.category_id, second.category_id)
 
-        graph = service.graph()
+        graph = service.load_graph()
 
         assert [node.category.name for node in graph.roots] == ["Top"]
         assert sorted(walked_names(graph)) == ["A", "B", "Top"]

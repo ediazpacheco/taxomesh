@@ -9,7 +9,7 @@ from collections.abc import Collection, Iterator, Mapping
 from typing import Protocol
 from uuid import UUID
 
-from taxomesh.exceptions import TaxomeshExternalIdConflictError
+from taxomesh.exceptions import TaxomeshDuplicateExternalIdError
 
 
 class _HasExternalId(Protocol):
@@ -26,7 +26,7 @@ def check_external_id_unique(
     collection: Mapping[UUID, _HasExternalId],
     entity_name: str,
 ) -> None:
-    """Raise ``TaxomeshExternalIdConflictError`` if another row of the same kind has the external id.
+    """Raise ``TaxomeshDuplicateExternalIdError`` if another row of the same kind has the external id.
 
     Args:
         entity_id: The identifier of the row being saved. The check skips the stored row with
@@ -36,14 +36,14 @@ def check_external_id_unique(
         entity_name: The kind, ``"item"`` or ``"category"``, for the error message.
 
     Raises:
-        TaxomeshExternalIdConflictError: If ``external_id`` is not ``None`` and a row with another
+        TaxomeshDuplicateExternalIdError: If ``external_id`` is not ``None`` and a row with another
             identifier already has it.
     """
     if external_id is None:
         return
     for existing_id, existing in collection.items():
         if existing_id != entity_id and existing.external_id == external_id:
-            raise TaxomeshExternalIdConflictError(
+            raise TaxomeshDuplicateExternalIdError(
                 f"External id {external_id!r} is already used by another {entity_name}"
             )
 

@@ -14,16 +14,16 @@ class TestItemsReorder:
         item_a = service.items.create(name="apple")
         item_b = service.items.create(name="banana")
         item_c = service.items.create(name="cherry")
-        service.items.place_in(item_a.item_id, cat.category_id, sort_index=0)
-        service.items.place_in(item_b.item_id, cat.category_id, sort_index=1)
-        service.items.place_in(item_c.item_id, cat.category_id, sort_index=2)
+        service.items.add_to_category(item_a.item_id, cat.category_id, sort_index=0)
+        service.items.add_to_category(item_b.item_id, cat.category_id, sort_index=1)
+        service.items.add_to_category(item_c.item_id, cat.category_id, sort_index=2)
 
         service.items.reorder(cat.category_id, [item_c.item_id, item_a.item_id, item_b.item_id])
 
         ordered = service.items.list(category=cat.category_id)
         assert [i.item_id for i in ordered] == [item_c.item_id, item_a.item_id, item_b.item_id]
 
-        links = service._repo.list_item_parent_links()
+        links = service._repo.list_item_category_links()
         by_item: dict[UUID, int] = {lnk.item_id: lnk.sort_index for lnk in links if lnk.category_id == cat.category_id}
         assert by_item[item_c.item_id] == 0
         assert by_item[item_a.item_id] == 1
@@ -37,8 +37,8 @@ class TestItemsReorder:
         cat = service.categories.create(name="veg")
         item_a = service.items.create(name="artichoke")
         item_b = service.items.create(name="broccoli")
-        service.items.place_in(item_a.item_id, cat.category_id, sort_index=0)
-        service.items.place_in(item_b.item_id, cat.category_id, sort_index=1)
+        service.items.add_to_category(item_a.item_id, cat.category_id, sort_index=0)
+        service.items.add_to_category(item_b.item_id, cat.category_id, sort_index=1)
 
         with pytest.raises(ValueError):
             service.items.reorder(cat.category_id, [item_a.item_id, uuid4()])
@@ -95,8 +95,8 @@ class TestItemsMove:
         cat_b = service.categories.create(name="B")
         item_x = service.items.create(name="X")
         item_y = service.items.create(name="Y")
-        service.items.place_in(item_x.item_id, cat_a.category_id, sort_index=0)
-        service.items.place_in(item_y.item_id, cat_b.category_id, sort_index=0)
+        service.items.add_to_category(item_x.item_id, cat_a.category_id, sort_index=0)
+        service.items.add_to_category(item_y.item_id, cat_b.category_id, sort_index=0)
 
         service.items.move(item_x.item_id, from_category=cat_a.category_id, to_category=cat_b.category_id, before=None)
 
@@ -110,12 +110,12 @@ class TestItemsMove:
         cat_b = service.categories.create(name="B")
         item_y = service.items.create(name="Y")
         item_z = service.items.create(name="Z")
-        service.items.place_in(item_y.item_id, cat_b.category_id, sort_index=0)
-        service.items.place_in(item_z.item_id, cat_b.category_id, sort_index=1)
+        service.items.add_to_category(item_y.item_id, cat_b.category_id, sort_index=0)
+        service.items.add_to_category(item_z.item_id, cat_b.category_id, sort_index=1)
 
         cat_a = service.categories.create(name="A")
         item_x = service.items.create(name="X")
-        service.items.place_in(item_x.item_id, cat_a.category_id, sort_index=0)
+        service.items.add_to_category(item_x.item_id, cat_a.category_id, sort_index=0)
 
         service.items.move(
             item_x.item_id,
@@ -127,7 +127,7 @@ class TestItemsMove:
         ordered = service.items.list(category=cat_b.category_id)
         assert [i.item_id for i in ordered] == [item_x.item_id, item_y.item_id, item_z.item_id]
 
-        links = service._repo.list_item_parent_links()
+        links = service._repo.list_item_category_links()
         by_item = {lnk.item_id: lnk.sort_index for lnk in links if lnk.category_id == cat_b.category_id}
         assert by_item[item_x.item_id] == 0
         assert by_item[item_y.item_id] == 1
@@ -137,12 +137,12 @@ class TestItemsMove:
         cat_b = service.categories.create(name="B")
         item_y = service.items.create(name="Y")
         item_z = service.items.create(name="Z")
-        service.items.place_in(item_y.item_id, cat_b.category_id, sort_index=0)
-        service.items.place_in(item_z.item_id, cat_b.category_id, sort_index=1)
+        service.items.add_to_category(item_y.item_id, cat_b.category_id, sort_index=0)
+        service.items.add_to_category(item_z.item_id, cat_b.category_id, sort_index=1)
 
         cat_a = service.categories.create(name="A")
         item_x = service.items.create(name="X")
-        service.items.place_in(item_x.item_id, cat_a.category_id, sort_index=0)
+        service.items.add_to_category(item_x.item_id, cat_a.category_id, sort_index=0)
 
         service.items.move(item_x.item_id, from_category=cat_a.category_id, to_category=cat_b.category_id, before=None)
 
@@ -210,7 +210,7 @@ class TestCategoriesMove:
         ]
 
     def test_categories_move_cycle_raises(self, service: TaxomeshService) -> None:
-        from taxomesh.exceptions import TaxomeshCyclicDependencyError  # noqa: PLC0415
+        from taxomesh.exceptions import TaxomeshCycleError  # noqa: PLC0415
 
         ancestor_parent = service.categories.create(name="RCAncestorParent")
         ancestor = service.categories.create(name="RCAncestor")
@@ -219,7 +219,7 @@ class TestCategoriesMove:
         service.categories.add_parent(descendant.category_id, ancestor.category_id, sort_index=0)
 
         # Moving ancestor under descendant would create a cycle
-        with pytest.raises(TaxomeshCyclicDependencyError):
+        with pytest.raises(TaxomeshCycleError):
             service.categories.move(
                 ancestor.category_id,
                 from_parent=ancestor_parent.category_id,
@@ -242,11 +242,11 @@ class TestCategoriesMove:
 
 
 def _stored_links(service: TaxomeshService) -> tuple[set[tuple[UUID, UUID, int]], set[tuple[UUID, UUID, int]]]:
-    """Every stored parent link and placement, as ``(child, parent, sort_index)``."""
+    """Every stored parent link and category link, as ``(child, parent, sort_index)``."""
     repository = service.repository
     return (
         {(lnk.category_id, lnk.parent_category_id, lnk.sort_index) for lnk in repository.list_category_parent_links()},
-        {(lnk.item_id, lnk.category_id, lnk.sort_index) for lnk in repository.list_item_parent_links()},
+        {(lnk.item_id, lnk.category_id, lnk.sort_index) for lnk in repository.list_item_category_links()},
     )
 
 
@@ -257,12 +257,12 @@ class TestMoveBefore:
     stored row that is not in the destination, the moving row included, is a refused value.
     """
 
-    def test_an_item_not_placed_in_the_destination_is_refused(self, service: TaxomeshService) -> None:
+    def test_an_item_not_in_the_destination_is_refused(self, service: TaxomeshService) -> None:
         left, right = service.categories.create("Left"), service.categories.create("Right")
         moved, stayed, elsewhere = (service.items.create(name) for name in ("Moved", "Stayed", "Elsewhere"))
-        service.items.place_in(moved, left)
-        service.items.place_in(stayed, right)
-        service.items.place_in(elsewhere, left)
+        service.items.add_to_category(moved, left)
+        service.items.add_to_category(stayed, right)
+        service.items.add_to_category(elsewhere, left)
         links = _stored_links(service)
 
         with pytest.raises(TaxomeshValidationError) as caught:
@@ -275,8 +275,8 @@ class TestMoveBefore:
     def test_the_moving_item_is_refused(self, service: TaxomeshService) -> None:
         left, right = service.categories.create("Left"), service.categories.create("Right")
         moved = service.items.create("Moved")
-        service.items.place_in(moved, left)
-        service.items.place_in(moved, right)
+        service.items.add_to_category(moved, left)
+        service.items.add_to_category(moved, right)
         links = _stored_links(service)
 
         with pytest.raises(TaxomeshValidationError) as caught:
@@ -288,7 +288,7 @@ class TestMoveBefore:
     def test_an_unknown_item_changes_nothing(self, service: TaxomeshService) -> None:
         left, right = service.categories.create("Left"), service.categories.create("Right")
         moved = service.items.create("Moved")
-        service.items.place_in(moved, left)
+        service.items.add_to_category(moved, left)
         links = _stored_links(service)
 
         with pytest.raises(TaxomeshItemNotFoundError):
@@ -322,7 +322,7 @@ class TestMoveBefore:
             service.categories.move(moved, from_parent=parent, to_parent=None, before=child)
 
         assert str(child.category_id) in str(caught.value)
-        assert "top level" in str(caught.value)
+        assert "root category" in str(caught.value)
         assert _stored_links(service) == links
 
     def test_the_moving_category_is_refused(self, service: TaxomeshService) -> None:
@@ -352,9 +352,9 @@ class TestMoveBefore:
     def test_a_sibling_is_taken(self, service: TaxomeshService) -> None:
         left, right = service.categories.create("Left"), service.categories.create("Right")
         moved, first, second = (service.items.create(name) for name in ("Moved", "First", "Second"))
-        service.items.place_in(moved, left)
-        service.items.place_in(first, right)
-        service.items.place_in(second, right)
+        service.items.add_to_category(moved, left)
+        service.items.add_to_category(first, right)
+        service.items.add_to_category(second, right)
 
         service.items.move(moved, from_category=left, to_category=right, before=second)
 

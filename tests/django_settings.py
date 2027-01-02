@@ -1,11 +1,15 @@
-"""Minimal Django settings for the taxomesh test suite."""
+"""Minimal Django settings for the taxomesh test suite.
+
+The suite runs on SQLite in memory. With ``TAXOMESH_TEST_DATABASE=postgresql``, it runs on the
+PostgreSQL server that libpq's own variables name: ``PGHOST``, ``PGUSER``, ``PGPASSWORD`` and the rest.
+"""
+
+import os
 
 DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": ":memory:",
-    }
-}
+    "sqlite": {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+    "postgresql": {"default": {"ENGINE": "django.db.backends.postgresql", "NAME": "taxomesh"}},
+}[os.environ.get("TAXOMESH_TEST_DATABASE", "sqlite")]
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

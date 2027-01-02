@@ -47,36 +47,45 @@ class Scene:
 def scene() -> Scene:
     svc = TaxomeshService(DjangoRepository(), cache_ttl=0)
     top = svc.categories.create("All", external_id="c-top").category_id
-    children = [svc.categories.create(f"child {n}", external_id=f"c-{n}").category_id for n in range(LIMIT + 2)]
+    children = [
+        svc.categories.create(f"child {n}", slug=f"child-{n}", external_id=f"c-{n}").category_id
+        for n in range(LIMIT + 2)
+    ]
     for n, child in enumerate(children):
         svc.categories.add_parent(child, top, sort_index=LIMIT + 2 - n)
-    items = [svc.items.create(f"item {n}", external_id=f"i-{n}").item_id for n in range(ITEMS)]
+    items = [svc.items.create(f"item {n}", slug=f"item-{n}", external_id=f"i-{n}").item_id for n in range(ITEMS)]
     for n, item in enumerate(items):
-        svc.items.place_in(item, top, sort_index=ITEMS - n)
-        svc.items.place_in(item, children[n % len(children)], sort_index=n)
+        svc.items.add_to_category(item, top, sort_index=ITEMS - n)
+        svc.items.add_to_category(item, children[n % len(children)], sort_index=n)
     svc.items.update(items[3], enabled=False)
     tags = [svc.tags.create(f"tag {n}").tag_id for n in range(3)]
     for n, item in enumerate(items):
-        svc.items.tag(item, tags[n % len(tags)])
+        svc.items.add_tag(item, tags[n % len(tags)])
     for n in range(ITEMS - 1):
-        svc.items.relate(items[n], items[n + 1], "next" if n % 2 else "after", sort_index=ITEMS - n)
-        svc.items.relate(items[n + 1], items[0], "first", sort_index=n)
+        svc.items.add_relation(items[n], items[n + 1], "next" if n % 2 else "after", sort_index=ITEMS - n)
+        svc.items.add_relation(items[n + 1], items[0], "first", sort_index=n)
     return Scene(top, [top, *children], items, tags, [uuid4() for _ in range(LIMIT)])
 
 
 type Read = Callable[[DjangoRepository, Scene], object]
 
 READS: dict[str, Read] = {
-    "map_tags_by_id": lambda r, s: r.map_tags_by_id([*s.tags, *s.missing]),
-    "map_items_by_id": lambda r, s: r.map_items_by_id(s.items),
-    "map_items_by_id enabled": lambda r, s: r.map_items_by_id(s.items, enabled=True),
-    "map_categories_by_id": lambda r, s: r.map_categories_by_id([*s.categories, *s.missing], enabled=None),
-    "map_items_by_external_id": lambda r, s: r.map_items_by_external_id([f"i-{n}" for n in range(ITEMS)]),
-    "map_categories_by_external_id": lambda r, s: r.map_categories_by_external_id(
+    "get_many_tags_by_id": lambda r, s: r.get_many_tags_by_id([*s.tags, *s.missing]),
+    "get_many_items_by_id": lambda r, s: r.get_many_items_by_id(s.items),
+    "get_many_items_by_id enabled": lambda r, s: r.get_many_items_by_id(s.items, enabled=True),
+    "get_many_categories_by_id": lambda r, s: r.get_many_categories_by_id([*s.categories, *s.missing], enabled=None),
+    "get_many_items_by_external_id": lambda r, s: r.get_many_items_by_external_id([f"i-{n}" for n in range(ITEMS)]),
+    "get_many_categories_by_external_id": lambda r, s: r.get_many_categories_by_external_id(
         ["c-top", *(f"c-{n}" for n in range(LIMIT + 2))], enabled=True
     ),
-    "map_item_ids_by_external_id": lambda r, s: r.map_item_ids_by_external_id([f"i-{n}" for n in range(ITEMS)]),
-    "map_category_ids_by_external_id": lambda r, s: r.map_category_ids_by_external_id(
+    "get_many_items_by_slug": lambda r, s: r.get_many_items_by_slug([f"item-{n}" for n in range(ITEMS)]),
+    "get_many_categories_by_slug": lambda r, s: r.get_many_categories_by_slug(
+        [f"child-{n}" for n in range(LIMIT + 2)]
+    ),
+    "get_many_item_ids_by_external_id": lambda r, s: r.get_many_item_ids_by_external_id(
+        [f"i-{n}" for n in range(ITEMS)]
+    ),
+    "get_many_category_ids_by_external_id": lambda r, s: r.get_many_category_ids_by_external_id(
         ["c-top", *(f"c-{n}" for n in range(LIMIT + 2))], enabled=True
     ),
     "list_item_tag_links by item": lambda r, s: r.list_item_tag_links(item_ids=s.items),
@@ -85,20 +94,17 @@ READS: dict[str, Read] = {
     "list_category_parent_links by both": lambda r, s: r.list_category_parent_links(
         category_ids=s.categories, parent_category_ids=[*s.categories, *s.missing]
     ),
-    "list_item_parent_links by item": lambda r, s: r.list_item_parent_links(item_ids=s.items),
-    "list_item_parent_links by category": lambda r, s: r.list_item_parent_links(category_ids=s.categories),
-    "list_item_parent_links by both": lambda r, s: r.list_item_parent_links(
+    "list_item_category_links by item": lambda r, s: r.list_item_category_links(item_ids=s.items),
+    "list_item_category_links by category": lambda r, s: r.list_item_category_links(category_ids=s.categories),
+    "list_item_category_links by both": lambda r, s: r.list_item_category_links(
         item_ids=s.items, category_ids=s.categories
     ),
-    "list_item_relation_links": lambda r, s: r.list_item_relation_links(
-        s.items[0], relation_types=["next", "first"], direction="both"
-    ),
-    "list_item_relation_links_batch outgoing": lambda r, s: r.list_item_relation_links_batch(s.items),
-    "list_item_relation_links_batch incoming": lambda r, s: r.list_item_relation_links_batch(
+    "list_item_relation_links outgoing": lambda r, s: r.list_item_relation_links(s.items),
+    "list_item_relation_links incoming": lambda r, s: r.list_item_relation_links(
         s.items, relation_types=["next", "after"], direction="incoming"
     ),
-    "list_item_relation_links_batch both": lambda r, s: r.list_item_relation_links_batch(s.items, direction="both"),
-    "list_item_relation_links_batch both typed": lambda r, s: r.list_item_relation_links_batch(
+    "list_item_relation_links both": lambda r, s: r.list_item_relation_links(s.items, direction="both"),
+    "list_item_relation_links both typed": lambda r, s: r.list_item_relation_links(
         s.items, relation_types=["first"], direction="both"
     ),
 }
@@ -151,11 +157,11 @@ def test_a_category_that_holds_more_items_than_the_limit_lists_them_all_in_order
 @pytest.mark.parametrize(
     "read",
     [
-        lambda r, s: r.list_item_parent_links(item_ids=[s.items[0]] * (LIMIT + 1)),
+        lambda r, s: r.list_item_category_links(item_ids=[s.items[0]] * (LIMIT + 1)),
         lambda r, s: r.list_category_parent_links(category_ids=[s.categories[1]] * (LIMIT + 1)),
         lambda r, s: r.list_item_tag_links(item_ids=[s.items[0]] * (LIMIT + 1)),
     ],
-    ids=["placements", "parent links", "tag links"],
+    ids=["category links", "parent links", "tag links"],
 )
 def test_a_value_repeated_across_the_parts_of_a_read_returns_each_link_once(
     read: Read, scene: Scene, monkeypatch: pytest.MonkeyPatch

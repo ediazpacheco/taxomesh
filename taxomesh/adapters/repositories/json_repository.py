@@ -1,7 +1,7 @@
 """File-backed JSON repository for taxomesh.
 
 The store is one JSON document in one file. The repository reads the file once, when it is built,
-and writes it whole after every write.
+and writes it whole after every write, or once for an ``atomic()`` block.
 :class:`~taxomesh.adapters.repositories._file.FileRepositoryBase` holds the port. This module says
 how JSON text becomes data and back.
 """
@@ -26,7 +26,7 @@ class JsonRepository(FileRepositoryBase):
     """A repository that stores taxomesh data in a JSON file.
 
     Every row and every link is in one JSON document. The repository reads the file once, when it
-    is built, and writes the file atomically after every write.
+    is built, and writes the file atomically after every write, or once for an ``atomic()`` block.
 
     Args:
         path: The path of the storage file. The default is ``data/taxomesh.json`` in the working

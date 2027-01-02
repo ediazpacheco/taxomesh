@@ -9,7 +9,9 @@ from taxomesh.adapters.cli.main import app
 runner = typer.testing.CliRunner(env={"COLUMNS": "80", "TERMINAL_WIDTH": "80"})
 
 
-@pytest.mark.parametrize("command", [["graph"], ["category", "list"], ["item", "list"], ["item", "list-relations"]])
+@pytest.mark.parametrize(
+    "command", [["graph"], ["category", "list"], ["item", "list"], ["item", "list-relation-links"]]
+)
 def test_the_help_cuts_no_option_name(command: list[str]) -> None:
     result = runner.invoke(app, [*command, "--help"])
     output = click.unstyle(result.output)

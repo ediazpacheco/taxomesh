@@ -1,7 +1,7 @@
 """A reorder and a move give a repository all their links in one call, when it takes a batch.
 
 ``items.reorder``, ``items.move``, ``categories.reorder`` and ``categories.move`` store the links that
-they order through ``TaxomeshBatchRepositoryBase`` on a repository that implements it. On any other
+they order through the optional batch writes of the port on a repository that has them. On any other
 repository, they store the links one at a time, with the same result.
 """
 
@@ -17,36 +17,34 @@ from taxomesh.adapters.repositories.json_repository import JsonRepository
 from taxomesh.adapters.repositories.yaml_repository import YamlRepository
 from taxomesh.application.service import TaxomeshService
 from taxomesh.exceptions import TaxomeshRepositoryError
-from taxomesh.ports.repository import TaxomeshBatchRepositoryBase, TaxomeshRepositoryBase
+from taxomesh.ports.repository import TaxomeshRepositoryBase
 from tests.service.conftest import BACKEND_PARAMS, _build_repository
 
 SIZE = 4
 
 
-@TaxomeshRepositoryBase.register
 class LinkWriteRecorder:
-    """Forward the port to a repository, and count the calls that store links.
+    """Forward a repository, and count the calls that store links.
 
-    The class registers with the port only, so the service stores links through it one at a time.
+    The recorder has the optional batch writes when the repository that it wraps has them, unless
+    the test asks for a recorder without them.
     """
 
-    def __init__(self, wrapped: TaxomeshRepositoryBase) -> None:
+    def __init__(self, wrapped: TaxomeshRepositoryBase, *, batches: bool = True) -> None:
         self._wrapped = wrapped
+        self._batches = batches
         self.calls: Counter[str] = Counter()
         self.failure: TaxomeshRepositoryError | None = None
 
     # Any: a proxy forwards whatever attribute the wrapped repository has.
     def __getattr__(self, name: str) -> Any:
+        if name.endswith("_links") and name.startswith("save_") and not self._batches:
+            raise AttributeError(name)
         if name.startswith("save_") and "_link" in name:
             self.calls[name] += 1
         if name.endswith("_links") and name.startswith("save_") and self.failure is not None:
             raise self.failure
         return getattr(self._wrapped, name)
-
-
-@TaxomeshBatchRepositoryBase.register
-class BatchLinkWriteRecorder(LinkWriteRecorder):
-    """A recorder that also claims the extension, for a repository that implements it."""
 
 
 class Scene:
@@ -59,21 +57,21 @@ class Scene:
         self.items = [self.svc.items.create(f"i{n}") for n in range(SIZE)]
         self.children = [self.svc.categories.create(f"c{n}") for n in range(SIZE)]
         for item, child in zip(self.items, self.children, strict=True):
-            self.svc.items.place_in(item, self.parent)
+            self.svc.items.add_to_category(item, self.parent)
             self.svc.categories.add_parent(child, self.parent)
         self.item, self.child = self.svc.items.create("moved"), self.svc.categories.create("moved")
-        self.svc.items.place_in(self.item, self.other)
+        self.svc.items.add_to_category(self.item, self.other)
         self.svc.categories.add_parent(self.child, self.other)
         repository.calls.clear()
 
     def order(self) -> list[tuple[str, int]]:
         """Return the name and the sort index of each link of the parent, items first."""
         items, categories = self.svc.items.get_many, self.svc.categories.get_many
-        placements = self.repository.list_item_parent_links(category_ids=[self.parent.category_id])
+        item_category_links = self.repository.list_item_category_links(category_ids=[self.parent.category_id])
         links = self.repository.list_category_parent_links(parent_category_ids=[self.parent.category_id])
-        names = {key: row.name for key, row in items([lnk.item_id for lnk in placements]).items()}
+        names = {key: row.name for key, row in items([lnk.item_id for lnk in item_category_links]).items()}
         names |= {key: row.name for key, row in categories([lnk.category_id for lnk in links]).items()}
-        return [(names[lnk.item_id], lnk.sort_index) for lnk in placements] + [
+        return [(names[lnk.item_id], lnk.sort_index) for lnk in item_category_links] + [
             (names[lnk.category_id], lnk.sort_index) for lnk in links
         ]
 
@@ -81,21 +79,16 @@ class Scene:
 KEPT_ITEMS = [(f"i{n}", n) for n in range(SIZE)]
 KEPT_CHILDREN = [(f"c{n}", n) for n in range(SIZE)]
 
-# Each write, the member of the extension that stores its links, and the order that it gives.
+# Each write, the optional member that stores its links, and the order that it gives.
 WRITES: dict[str, tuple[Callable[[Scene], object], str, list[tuple[str, int]]]] = {
     "items.reorder": (
         lambda s: s.svc.items.reorder(s.parent, s.items[::-1]),
-        "save_item_parent_links",
+        "save_item_category_links",
         [("i3", 0), ("i2", 1), ("i1", 2), ("i0", 3), *KEPT_CHILDREN],
-    ),
-    "items.reorder, an item given twice": (
-        lambda s: s.svc.items.reorder(s.parent, [s.items[3], s.items[0], s.items[1], s.items[2], s.items[3]]),
-        "save_item_parent_links",
-        [("i0", 1), ("i1", 2), ("i2", 3), ("i3", 4), *KEPT_CHILDREN],
     ),
     "items.move": (
         lambda s: s.svc.items.move(s.item, from_category=s.other, to_category=s.parent, before=s.items[1]),
-        "save_item_parent_links",
+        "save_item_category_links",
         [("i0", 0), ("moved", 1), ("i1", 2), ("i2", 3), ("i3", 4), *KEPT_CHILDREN],
     ),
     "categories.reorder": (
@@ -123,8 +116,8 @@ def test_the_links_go_in_one_batch_when_the_repository_takes_it(
     write: str, repository: TaxomeshRepositoryBase
 ) -> None:
     call, member, order = WRITES[write]
-    takes_batches = isinstance(repository, TaxomeshBatchRepositoryBase)
-    scene = Scene(BatchLinkWriteRecorder(repository) if takes_batches else LinkWriteRecorder(repository))
+    takes_batches = hasattr(repository, "save_item_category_links")
+    scene = Scene(LinkWriteRecorder(repository))
 
     call(scene)
 
@@ -136,11 +129,11 @@ def test_the_links_go_in_one_batch_when_the_repository_takes_it(
 
 
 @pytest.mark.parametrize("write", WRITES)
-def test_a_repository_without_the_extension_gets_the_links_one_at_a_time(
+def test_a_repository_without_the_batch_writes_gets_the_links_one_at_a_time(
     write: str, repository: TaxomeshRepositoryBase
 ) -> None:
     call, member, order = WRITES[write]
-    scene = Scene(LinkWriteRecorder(repository))
+    scene = Scene(LinkWriteRecorder(repository, batches=False))
 
     call(scene)
 
@@ -149,7 +142,7 @@ def test_a_repository_without_the_extension_gets_the_links_one_at_a_time(
 
 
 def test_an_empty_order_makes_no_write(tmp_path: Path) -> None:
-    scene = Scene(BatchLinkWriteRecorder(JsonRepository(tmp_path / "store.json")))
+    scene = Scene(LinkWriteRecorder(JsonRepository(tmp_path / "store.json")))
     order = scene.order()
 
     scene.svc.items.reorder(scene.parent, [])
@@ -165,35 +158,25 @@ def test_a_batch_that_fails_on_django_leaves_the_old_order(write: str) -> None:
     pytest.importorskip("django", reason="django not installed")
     from taxomesh.adapters.repositories.django_repository import DjangoRepository  # noqa: PLC0415
 
-    scene = Scene(BatchLinkWriteRecorder(DjangoRepository()))
-    links = scene.repository.list_item_parent_links(), scene.repository.list_category_parent_links()
+    scene = Scene(LinkWriteRecorder(DjangoRepository()))
+    links = scene.repository.list_item_category_links(), scene.repository.list_category_parent_links()
     scene.repository.failure = TaxomeshRepositoryError("The batch failed")
 
     with pytest.raises(TaxomeshRepositoryError, match="The batch failed"):
         WRITES[write][0](scene)
 
-    assert (scene.repository.list_item_parent_links(), scene.repository.list_category_parent_links()) == links
-
-
-# The file writes of each member: one for the links, and one for each link that a move deletes.
-FILE_WRITES = {
-    "items.reorder": 1,
-    "items.reorder, an item given twice": 1,
-    "items.move": 2,
-    "categories.reorder": 1,
-    "categories.move": 2,
-}
+    assert (scene.repository.list_item_category_links(), scene.repository.list_category_parent_links()) == links
 
 
 @pytest.mark.parametrize("backend", [JsonRepository, YamlRepository])
 @pytest.mark.parametrize("write", WRITES)
-def test_a_file_backend_writes_its_file_once_for_the_links(
+def test_a_file_backend_writes_its_file_once(
     write: str,
     backend: type[JsonRepository] | type[YamlRepository],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    scene = Scene(BatchLinkWriteRecorder(backend(tmp_path / "store")))
+    scene = Scene(LinkWriteRecorder(backend(tmp_path / "store")))
     writes: list[object] = []
     replace = os.replace
 
@@ -204,7 +187,7 @@ def test_a_file_backend_writes_its_file_once_for_the_links(
     monkeypatch.setattr("taxomesh.adapters.repositories._file.os.replace", counted)
     WRITES[write][0](scene)
 
-    assert len(writes) == FILE_WRITES[write]
+    assert len(writes) == 1
     reopened = backend(tmp_path / "store")
-    assert reopened.list_item_parent_links() == scene.repository.list_item_parent_links()
+    assert reopened.list_item_category_links() == scene.repository.list_item_category_links()
     assert reopened.list_category_parent_links() == scene.repository.list_category_parent_links()

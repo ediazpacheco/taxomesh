@@ -6,12 +6,13 @@ from uuid import UUID
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from taxomesh.contrib.api import schemas
 from taxomesh.contrib.api.schemas import (
     AddCategoryParentRequest,
+    AddItemToCategoryRequest,
     CreateCategoryRequest,
     CreateItemRequest,
     CreateTagRequest,
-    PlaceItemRequest,
     SearchCategoriesRequest,
     SearchItemsRequest,
     UpdateCategoryRequest,
@@ -269,26 +270,31 @@ class TestAddCategoryParentRequest:
     """Tests for AddCategoryParentRequest schema."""
 
     def test_valid(self) -> None:
-        """parent_id is accepted, and with no sort_index the child goes last: the field is None."""
+        """parent_category_id is accepted, and with no sort_index the child goes last: the field is None."""
         uid = UUID("12345678-1234-5678-1234-567812345678")
-        req = AddCategoryParentRequest(parent_id=uid)
-        assert req.parent_id == uid
+        req = AddCategoryParentRequest(parent_category_id=uid)
+        assert req.parent_category_id == uid
         assert req.sort_index is None
 
     def test_custom_sort_index(self) -> None:
         """sort_index can be set explicitly."""
         uid = UUID("12345678-1234-5678-1234-567812345678")
-        req = AddCategoryParentRequest(parent_id=uid, sort_index=5)
+        req = AddCategoryParentRequest(parent_category_id=uid, sort_index=5)
         assert req.sort_index == 5
 
+    def test_a_body_that_says_parent_id_names_no_parent(self) -> None:
+        """The field is ``parent_category_id`` alone, so a body with the earlier name leaves out a required field."""
+        with pytest.raises(ValidationError):
+            AddCategoryParentRequest.model_validate({"parent_id": "12345678-1234-5678-1234-567812345678"})
 
-class TestPlaceItemRequest:
-    """Tests for PlaceItemRequest schema."""
+
+class TestAddItemToCategoryRequest:
+    """Tests for AddItemToCategoryRequest schema."""
 
     def test_valid(self) -> None:
         """category_id is accepted, and with no sort_index the item goes last: the field is None."""
         uid = UUID("12345678-1234-5678-1234-567812345678")
-        req = PlaceItemRequest(category_id=uid)
+        req = AddItemToCategoryRequest(category_id=uid)
         assert req.category_id == uid
         assert req.sort_index is None
 
@@ -345,7 +351,7 @@ class TestSearchCategoriesRequest:
         req = SearchCategoriesRequest(query="jazz")
         assert req.query == "jazz"
         assert req.limit == 20
-        assert req.parent_id is None
+        assert req.parent_category_id is None
         assert req.enabled is True
         assert req.fuzzy is True
 
@@ -355,15 +361,15 @@ class TestSearchCategoriesRequest:
             SearchCategoriesRequest(query="x" * (MAX_SEARCH_QUERY_LENGTH + 1))
 
     def test_parent_id_accepts_uuid(self) -> None:
-        """parent_id accepts a valid UUID."""
+        """parent_category_id accepts a valid UUID."""
         uid = UUID("12345678-1234-5678-1234-567812345678")
-        req = SearchCategoriesRequest(query="jazz", parent_id=uid)
-        assert req.parent_id == uid
+        req = SearchCategoriesRequest(query="jazz", parent_category_id=uid)
+        assert req.parent_category_id == uid
 
     def test_parent_id_accepts_none(self) -> None:
-        """parent_id accepts None explicitly."""
-        req = SearchCategoriesRequest(query="jazz", parent_id=None)
-        assert req.parent_id is None
+        """parent_category_id accepts None explicitly."""
+        req = SearchCategoriesRequest(query="jazz", parent_category_id=None)
+        assert req.parent_category_id is None
 
     def test_custom_limit(self) -> None:
         """limit field is accepted as an int."""
@@ -400,3 +406,24 @@ class TestUpdateSchemasPublishNoDefault:
     @pytest.mark.parametrize("schema", UPDATE_SCHEMAS, ids=[s.__name__ for s in UPDATE_SCHEMAS])
     def test_an_empty_body_sets_nothing(self, schema: type[BaseModel]) -> None:
         assert schema.model_validate({}).model_fields_set == set()
+
+
+REQUESTS = [schema for name, schema in vars(schemas).items() if name.endswith("Request") and not name.startswith("_")]
+
+
+class TestUnknownField:
+    """A request with a field that its schema does not have is refused, so that a misspelled one is not ignored."""
+
+    def test_every_request_schema_is_covered(self) -> None:
+        assert len(REQUESTS) == 10
+
+    @pytest.mark.parametrize("schema", REQUESTS, ids=lambda schema: schema.__name__)
+    def test_an_unknown_field_is_refused_by_its_name(self, schema: type[BaseModel]) -> None:
+        with pytest.raises(ValidationError) as raised:
+            schema.model_validate({"unknown_field": 1})
+        assert (("unknown_field",), "extra_forbidden") in [(e["loc"], e["type"]) for e in raised.value.errors()]
+
+    def test_a_category_search_with_the_earlier_parent_id_is_refused(self) -> None:
+        """Ignored, it would search every category."""
+        with pytest.raises(ValidationError, match="parent_id"):
+            SearchCategoriesRequest.model_validate({"query": "jazz", "parent_id": str(UUID(int=1))})

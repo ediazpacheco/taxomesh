@@ -1,7 +1,7 @@
 """A move, a reorder or a new parent reads the links that it needs, and no others.
 
 ``items.reorder`` and ``categories.reorder`` read the links that they order. ``items.move`` reads the
-placements of the category that the item joins. ``categories.add_parent`` and ``categories.move`` read
+category links of the category that the item joins. ``categories.add_parent`` and ``categories.move`` read
 the ancestors of the parent that a category joins, for the cycle check, and the links that give the
 position.
 
@@ -11,7 +11,7 @@ that the listing returns, on the four backends.
 
 import pytest
 
-from taxomesh import TaxomeshCyclicDependencyError, TaxomeshLastLinkRepositoryBase
+from taxomesh import TaxomeshCycleError
 from taxomesh.application.service import TaxomeshService
 from taxomesh.domain.models import Category, CategoryParentLink
 from tests.service.conftest import CountedService
@@ -24,37 +24,37 @@ def _busy(svc: TaxomeshService) -> None:
     items_category = svc.categories.create("Busy items")
     parent = svc.categories.create("Busy parent")
     for n in range(BUSY):
-        svc.items.place_in(svc.items.create(f"Busy {n}"), items_category)
+        svc.items.add_to_category(svc.items.create(f"Busy {n}"), items_category)
         svc.categories.add_parent(svc.categories.create(f"Busy child {n}"), parent)
 
 
-def test_an_item_move_reads_the_placements_of_the_category_it_joins(counting_service: CountedService) -> None:
+def test_an_item_move_reads_the_item_category_links_of_the_category_it_joins(counting_service: CountedService) -> None:
     svc = counting_service.service
     _busy(svc)
     left, right = svc.categories.create("Left"), svc.categories.create("Right")
     moved, stayed = svc.items.create("Moved"), svc.items.create("Stayed")
-    svc.items.place_in(moved, left)
-    svc.items.place_in(stayed, right)
+    svc.items.add_to_category(moved, left)
+    svc.items.add_to_category(stayed, right)
 
     counting_service.cold()
     svc.items.move(moved, from_category=left, to_category=right)
 
-    assert counting_service.reads.rows_of("list_item_parent_links") == 1
+    assert counting_service.reads.rows_of("list_item_category_links") == 1
     assert [i.name for i in svc.items.list(category=right)] == ["Stayed", "Moved"]
 
 
-def test_an_item_reorder_reads_the_placements_that_it_orders(counting_service: CountedService) -> None:
+def test_an_item_reorder_reads_the_item_category_links_that_it_orders(counting_service: CountedService) -> None:
     svc = counting_service.service
     _busy(svc)
     shelf = svc.categories.create("Shelf")
     first, second, third = (svc.items.create(name) for name in ("First", "Second", "Third"))
     for item in (first, second, third):
-        svc.items.place_in(item, shelf)
+        svc.items.add_to_category(item, shelf)
 
     counting_service.cold()
     svc.items.reorder(shelf, [second, first])
 
-    assert counting_service.reads.rows_of("list_item_parent_links") == 2
+    assert counting_service.reads.rows_of("list_item_category_links") == 2
     assert [i.name for i in svc.items.list(category=shelf)] == ["Second", "First", "Third"]
 
 
@@ -76,13 +76,13 @@ def test_a_category_reorder_reads_the_links_that_it_orders(counting_service: Cou
 def test_a_reorder_of_the_top_level_reads_the_links_that_it_orders(counting_service: CountedService) -> None:
     svc = counting_service.service
     _busy(svc)
-    top_level = svc.categories.roots()
+    top_level = svc.categories.list_roots()
 
     counting_service.cold()
     svc.categories.reorder(None, top_level[1::-1])
 
     assert counting_service.reads.rows_of("list_category_parent_links") == 2
-    assert svc.categories.roots() == (*top_level[1::-1], *top_level[2:])
+    assert svc.categories.list_roots() == (*top_level[1::-1], *top_level[2:])
 
 
 def _chain(svc: TaxomeshService, length: int) -> list[Category]:
@@ -106,9 +106,7 @@ def test_a_new_parent_reads_its_ancestors_and_not_the_store(counting_service: Co
 
     # One link for each of the three levels, the top one to the implicit root, and the two siblings
     # when the backend does not find the last link.
-    assert reads.rows_of("list_category_parent_links") == (
-        3 if isinstance(reads, TaxomeshLastLinkRepositoryBase) else 5
-    )
+    assert reads.rows_of("list_category_parent_links") == (3 if hasattr(reads, "get_last_category_parent_link") else 5)
     assert link.sort_index == 2
 
 
@@ -123,7 +121,7 @@ def test_a_stored_parent_keeps_its_position_and_reads_no_sibling_on_an_extended_
 
     counting_service.cold()
     assert svc.categories.add_parent(children[0], parent).sort_index == 0
-    assert reads.count_of("find_last_category_parent_link") == 0
+    assert reads.count_of("get_last_category_parent_link") == 0
 
 
 def test_a_category_move_reads_the_ancestors_and_the_siblings(counting_service: CountedService) -> None:
@@ -148,12 +146,12 @@ def test_a_cycle_is_refused_at_any_depth_with_a_bounded_number_of_reads(
     chain = _chain(svc, length)
 
     counting_service.cold()
-    with pytest.raises(TaxomeshCyclicDependencyError):
+    with pytest.raises(TaxomeshCycleError):
         svc.categories.add_parent(chain[0], chain[-1])
     assert reads.count_of("list_category_parent_links") <= 11
 
     counting_service.cold()
-    with pytest.raises(TaxomeshCyclicDependencyError):
+    with pytest.raises(TaxomeshCycleError):
         svc.categories.move(chain[0], from_parent=None, to_parent=chain[-1])
     assert reads.count_of("list_category_parent_links") <= 11
 
@@ -168,7 +166,7 @@ def test_a_diamond_is_no_cycle_and_reads_each_ancestor_once(counting_service: Co
     svc.categories.add_parent(new, bottom, sort_index=0)
 
     assert reads.rows_of("list_category_parent_links") == 5
-    with pytest.raises(TaxomeshCyclicDependencyError):
+    with pytest.raises(TaxomeshCycleError):
         svc.categories.add_parent(top, new)
 
 
@@ -199,4 +197,4 @@ def test_the_children_of_a_deleted_category_go_to_the_top_level_in_order(countin
 
     svc.categories.delete(parent)
 
-    assert [c.name for c in svc.categories.roots()] == [last.name, *(child.name for child in children[::-1])]
+    assert [c.name for c in svc.categories.list_roots()] == [last.name, *(child.name for child in children[::-1])]

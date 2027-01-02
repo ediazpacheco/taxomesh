@@ -70,26 +70,27 @@ class CategoryNode:
     def parents(self) -> Sequence[CategoryNode]:
         """The parent categories.
 
-        Empty for a top-level category. Its parent link to the implicit root is stored. But the
+        Empty for a root category. Its parent link to the implicit root is stored. But the
         implicit root is not a row that a collection returns, so it is not a node of this graph.
 
         In a graph limited by ``root``, only the parents in that subtree are here. A parent outside
         the subtree is not a node of this graph, so the graph leaves it out. So the parents of the
-        ``root`` category are empty too, for a different reason than those of a top-level category.
+        ``root`` category are empty too, for a different reason than those of a root category.
         """
         return self._graph._parent_nodes(self._category.category_id)
 
     @property
     def items(self) -> Sequence[Item]:
-        """The items placed in this category, ordered by sort index.
+        """The items in this category, ordered by sort index.
 
         Empty when the graph was built without items. That looks the same as a category that
         holds no items.
         """
         return self._graph._category_items(self._category.category_id)
 
+    @property
     def ancestors(self) -> Sequence[CategoryNode]:
-        """Return every category above this one: its parents, their parents, and so on up.
+        """Every category above this one: its parents, their parents, and so on up.
 
         Depth-first, the parents in identifier order: the first parent, then every ancestor of that
         parent, then the next parent. Each category comes once, however many paths reach it. The
@@ -99,21 +100,19 @@ class CategoryNode:
         In a graph limited by ``root``, these are the ancestors that the graph holds. A parent
         outside the subtree is not a node of this graph.
 
-        Returns:
-            The ancestor nodes. Empty for a top-level category, and for ``root`` in a graph limited
-            by ``root``.
+        Empty for a root category, and for ``root`` in a graph limited by ``root``.
         """
         return self._graph._ancestor_nodes(self._category.category_id)
 
+    @property
     def descendants(self) -> Sequence[CategoryNode]:
-        """Return every category below this one: its children, their children, and so on down.
+        """Every category below this one: its children, their children, and so on down.
 
         Depth-first in stored order: the first child, then every descendant of that child, then
         the next child. Each category comes once, however many paths reach it. The walk leaves out
         the node itself, and a cycle in stored data that leads back to it ends the walk there.
 
-        Returns:
-            The descendant nodes. Empty for a leaf.
+        Empty for a leaf.
         """
         return self._graph._descendant_nodes(self._category.category_id)
 
@@ -125,7 +124,7 @@ class CategoryNode:
 class TaxomeshGraph:
     """A read-only snapshot of the category graph, addressed by category identifier.
 
-    ``TaxomeshService.graph()`` returns it. For an absent key, subscript raises and ``get`` does
+    ``TaxomeshService.load_graph()`` returns it. For an absent key, subscript raises and ``get`` does
     not, as everywhere else in the library.
 
     :meth:`walk` is the only member that visits every node, so ``len()`` and the number of nodes
@@ -164,10 +163,10 @@ class TaxomeshGraph:
                 sequence.
             parents: The parent identifiers of each category, in the same way. The implicit root
                 is never one of them.
-            items: The items placed in each category, ordered by the sort index of their
-                placements. Empty for every category in a graph built without items.
-            roots: The identifiers of :attr:`roots`, in order: the top-level categories, or the one
-                category that ``svc.graph(root=…)`` starts at.
+            items: The items in each category, ordered by the sort index of their
+                category links. Empty for every category in a graph built without items.
+            roots: The identifiers of :attr:`roots`, in order: the root categories, or the one
+                category that ``svc.load_graph(root=…)`` starts at.
 
         Note:
             Every identifier in ``children``, ``parents`` or ``roots`` must also be a key of
@@ -262,16 +261,16 @@ class TaxomeshGraph:
 
     @property
     def roots(self) -> Sequence[CategoryNode]:
-        """The top-level categories, ordered by sort index and then by category identifier.
+        """The root categories, ordered by sort index and then by category identifier.
 
         In a graph of the whole taxonomy, these are the categories that have no parent. They are
-        the same categories, in the same order, as ``service.categories.roots()`` returns with the
+        the same categories, in the same order, as ``service.categories.list_roots()`` returns with the
         same ``enabled`` value. The identifier orders two categories with the same sort index, as
         the ordering contract of the port does. ``create`` puts each new category after the last.
         So two categories have the same sort index only when a caller or the stored data gives them
         the same position.
 
-        In a graph limited by ``root``, ``service.graph(root=…)``, this is that one category, and
+        In a graph limited by ``root``, ``service.load_graph(root=…)``, this is that one category, and
         the paragraph above does not apply to it. The graph leaves out its parents with the rest
         of the taxonomy outside the subtree. So its presence here does not show whether it has
         stored parents.
@@ -286,9 +285,9 @@ class TaxomeshGraph:
         :meth:`CategoryNode.descendants`.
 
         The walk starts at the categories of :attr:`roots`, depth-first, and **then takes every
-        node that it did not reach**. A category that no top-level category reaches can be in the
+        node that it did not reach**. A category that no root category reaches can be in the
         graph: for example, a category whose only parent the ``enabled`` filter left out. The walk
-        yields it. A traversal from the top level would not.
+        yields it. A traversal from the root categories would not.
 
         The walk is iterative and ends on a cycle in stored data, for the reasons that
         :mod:`taxomesh.domain.dag` gives.

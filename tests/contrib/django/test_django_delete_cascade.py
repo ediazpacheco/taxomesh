@@ -21,8 +21,8 @@ from taxomesh.application.service import TaxomeshService  # noqa: E402
 from taxomesh.contrib.django.models import (  # noqa: E402
     CategoryModel,
     CategoryParentLinkModel,
+    ItemCategoryLinkModel,
     ItemModel,
-    ItemParentLinkModel,
     ItemRelationLinkModel,
     ItemTagLinkModel,
     TagModel,
@@ -51,12 +51,12 @@ def _scene(service: TaxomeshService) -> _Scene:
     service.categories.add_parent(child.category_id, category.category_id)
     item = service.items.create("Item")
     other = service.items.create("Other")
-    service.items.place_in(item.item_id, category.category_id)
+    service.items.add_to_category(item.item_id, category.category_id)
     tag = service.tags.create("tag")
-    service.items.tag(item.item_id, tag.tag_id)
-    service.items.tag(other.item_id, tag.tag_id)
-    service.items.relate(item.item_id, other.item_id, "covers")
-    service.items.relate(other.item_id, item.item_id, "samples")
+    service.items.add_tag(item.item_id, tag.tag_id)
+    service.items.add_tag(other.item_id, tag.tag_id)
+    service.items.add_relation(item.item_id, other.item_id, "covers")
+    service.items.add_relation(other.item_id, item.item_id, "samples")
     return _Scene(category.category_id, item.item_id, tag.tag_id)
 
 
@@ -64,7 +64,7 @@ def _link_rows_naming(row_id: UUID) -> int:
     """Count the rows of the four link tables with this identifier at either end."""
     return (
         CategoryParentLinkModel.objects.filter(Q(category_id=row_id) | Q(parent_category_id=row_id)).count()
-        + ItemParentLinkModel.objects.filter(Q(item_id=row_id) | Q(category_id=row_id)).count()
+        + ItemCategoryLinkModel.objects.filter(Q(item_id=row_id) | Q(category_id=row_id)).count()
         + ItemTagLinkModel.objects.filter(Q(item_id=row_id) | Q(tag_id=row_id)).count()
         + ItemRelationLinkModel.objects.filter(Q(source_item_id=row_id) | Q(target_item_id=row_id)).count()
     )

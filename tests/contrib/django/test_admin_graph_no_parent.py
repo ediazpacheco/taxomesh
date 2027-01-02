@@ -1,7 +1,7 @@
-"""The admin graph's drag-and-drop names the top level with an empty parent, never the root's id.
+"""The admin graph's drag-and-drop names the root categories with an empty parent, never the root's id.
 
-The graph page renders a top-level category with an empty ``data-parent-uuid``, and the reorder and
-reparent endpoints read an empty parent as the top level: ``None`` in ``categories.reorder`` and
+The graph page renders a root category with an empty ``data-parent-id``, and the reorder and
+move endpoints read an empty parent as the root categories: ``None`` in ``categories.reorder`` and
 ``categories.move``. The root's identifier is refused there, as everywhere a category is taken.
 """
 
@@ -23,8 +23,8 @@ pytestmark = pytest.mark.django_db
 
 GRAPH_URL_NAME = "admin:taxomesh_contrib_django_graph"
 REORDER_URL_NAME = "admin:taxomesh_contrib_django_graph_reorder"
-REPARENT_URL_NAME = "admin:taxomesh_contrib_django_graph_reparent"
-TOP_LEVEL = ""
+MOVE_URL_NAME = "admin:taxomesh_contrib_django_graph_move"
+NO_PARENT = ""
 
 
 def _service() -> TaxomeshService:
@@ -36,41 +36,39 @@ def _post(client: Client, url_name: str, payload: dict[str, object]) -> tuple[in
     return response.status_code, json.loads(response.content)
 
 
-def _reparent(
-    client: Client, node: UUID, old: str, new: str, before: UUID | None = None
-) -> tuple[int, dict[str, object]]:
+def _move(client: Client, node: UUID, old: str, new: str, before: UUID | None = None) -> tuple[int, dict[str, object]]:
     return _post(
         client,
-        REPARENT_URL_NAME,
+        MOVE_URL_NAME,
         {
             "kind": "category",
-            "node_uuid": str(node),
-            "old_parent_uuid": old,
-            "new_parent_uuid": new,
-            "insert_before_uuid": None if before is None else str(before),
+            "id": str(node),
+            "from_parent_id": old,
+            "to_parent_id": new,
+            "before_id": None if before is None else str(before),
         },
     )
 
 
-def _top_level() -> list[str]:
-    return [category.name for category in _service().categories.roots(enabled=None)]
+def _root_category_names() -> list[str]:
+    return [category.name for category in _service().categories.list_roots(enabled=None)]
 
 
 class TestTheGraphPage:
-    def test_a_top_level_category_carries_an_empty_parent(self, admin_client: Client) -> None:
+    def test_a_root_category_carries_an_empty_parent(self, admin_client: Client) -> None:
         svc = _service()
         music = svc.categories.create("Music")
 
         page = admin_client.get(reverse(GRAPH_URL_NAME)).content.decode()
 
-        entry = re.search(rf'<[^>]*data-uuid="{music.category_id}"[^>]*>', page)
+        entry = re.search(rf'<[^>]*data-id="{music.category_id}"[^>]*>', page)
         assert entry is not None
-        assert 'data-parent-uuid=""' in entry.group(0)
+        assert 'data-parent-id=""' in entry.group(0)
         assert str(svc._root_id) not in page
 
 
 class TestReorder:
-    def test_an_empty_parent_orders_the_top_level(self, admin_client: Client) -> None:
+    def test_an_empty_parent_orders_the_root_categories(self, admin_client: Client) -> None:
         svc = _service()
         alpha = svc.categories.create("Alpha")
         beta = svc.categories.create("Beta")
@@ -81,13 +79,13 @@ class TestReorder:
             REORDER_URL_NAME,
             {
                 "kind": "category",
-                "parent_uuid": TOP_LEVEL,
-                "ordered_uuids": [str(gamma.category_id), str(alpha.category_id), str(beta.category_id)],
+                "parent_id": NO_PARENT,
+                "ordered_ids": [str(gamma.category_id), str(alpha.category_id), str(beta.category_id)],
             },
         )
 
         assert (status, body) == (200, {"ok": True})
-        assert _top_level() == ["Gamma", "Alpha", "Beta"]
+        assert _root_category_names() == ["Gamma", "Alpha", "Beta"]
 
     def test_the_roots_identifier_is_refused(self, admin_client: Client) -> None:
         svc = _service()
@@ -96,7 +94,7 @@ class TestReorder:
         status, _ = _post(
             admin_client,
             REORDER_URL_NAME,
-            {"kind": "category", "parent_uuid": str(svc._root_id), "ordered_uuids": [str(alpha.category_id)]},
+            {"kind": "category", "parent_id": str(svc._root_id), "ordered_ids": [str(alpha.category_id)]},
         )
 
         assert status == 400
@@ -108,54 +106,54 @@ class TestReorder:
         status, _ = _post(
             admin_client,
             REORDER_URL_NAME,
-            {"kind": "item", "parent_uuid": TOP_LEVEL, "ordered_uuids": [str(song.item_id)]},
+            {"kind": "item", "parent_id": NO_PARENT, "ordered_ids": [str(song.item_id)]},
         )
 
         assert status == 400
 
 
-class TestReparent:
-    def test_from_the_top_level_to_a_category(self, admin_client: Client) -> None:
+class TestMove:
+    def test_from_no_parent_to_a_category(self, admin_client: Client) -> None:
         svc = _service()
         music = svc.categories.create("Music")
         jazz = svc.categories.create("Jazz")
 
-        status, body = _reparent(admin_client, jazz.category_id, TOP_LEVEL, str(music.category_id))
+        status, body = _move(admin_client, jazz.category_id, NO_PARENT, str(music.category_id))
 
         assert (status, body) == (200, {"ok": True})
-        assert _top_level() == ["Music"]
+        assert _root_category_names() == ["Music"]
         assert [c.name for c in svc.categories.list(parent=music.category_id)] == ["Jazz"]
 
-    def test_from_a_category_to_the_top_level(self, admin_client: Client) -> None:
+    def test_from_a_category_to_no_parent(self, admin_client: Client) -> None:
         svc = _service()
         music = svc.categories.create("Music")
         jazz = svc.categories.create("Jazz")
         svc.categories.add_parent(jazz.category_id, music.category_id)
 
-        status, body = _reparent(
-            admin_client, jazz.category_id, str(music.category_id), TOP_LEVEL, before=music.category_id
+        status, body = _move(
+            admin_client, jazz.category_id, str(music.category_id), NO_PARENT, before=music.category_id
         )
 
         assert (status, body) == (200, {"ok": True})
-        assert _top_level() == ["Jazz", "Music"]
+        assert _root_category_names() == ["Jazz", "Music"]
 
-    def test_within_the_top_level(self, admin_client: Client) -> None:
+    def test_among_the_root_categories(self, admin_client: Client) -> None:
         svc = _service()
         alpha = svc.categories.create("Alpha")
         beta = svc.categories.create("Beta")
         svc.categories.reorder(None, [alpha.category_id, beta.category_id])
 
-        status, body = _reparent(admin_client, beta.category_id, TOP_LEVEL, TOP_LEVEL, before=alpha.category_id)
+        status, body = _move(admin_client, beta.category_id, NO_PARENT, NO_PARENT, before=alpha.category_id)
 
         assert (status, body) == (200, {"ok": True})
-        assert _top_level() == ["Beta", "Alpha"]
+        assert _root_category_names() == ["Beta", "Alpha"]
 
     def test_the_roots_identifier_is_refused(self, admin_client: Client) -> None:
         svc = _service()
         music = svc.categories.create("Music")
         jazz = svc.categories.create("Jazz")
 
-        status, _ = _reparent(admin_client, jazz.category_id, str(svc._root_id), str(music.category_id))
+        status, _ = _move(admin_client, jazz.category_id, str(svc._root_id), str(music.category_id))
 
         assert status == 400
-        assert set(_top_level()) == {"Music", "Jazz"}
+        assert set(_root_category_names()) == {"Music", "Jazz"}

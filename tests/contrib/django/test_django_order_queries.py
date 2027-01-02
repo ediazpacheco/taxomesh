@@ -1,7 +1,7 @@
 """A reorder or a move on Django runs a number of queries that does not grow with the links it orders.
 
 ``items.reorder``, ``items.move``, ``categories.reorder`` and ``categories.move`` store the links that
-they order through ``TaxomeshBatchRepositoryBase``. ``DjangoRepository`` stores a batch in one
+they order through the optional batch writes of the port. ``DjangoRepository`` stores a batch in one
 statement, or in as many as the database's limit on parameters needs.
 """
 
@@ -35,10 +35,10 @@ class Shelf:
         self.items: list[Item] = [self.svc.items.create(f"Item {n}") for n in range(size)]
         self.children: list[Category] = [self.svc.categories.create(f"Child {n}") for n in range(size)]
         for item, child in zip(self.items, self.children, strict=True):
-            self.svc.items.place_in(item, self.parent)
+            self.svc.items.add_to_category(item, self.parent)
             self.svc.categories.add_parent(child, self.parent)
         self.item, self.child = self.svc.items.create("Moved item"), self.svc.categories.create("Moved child")
-        self.svc.items.place_in(self.item, self.other)
+        self.svc.items.add_to_category(self.item, self.other)
         self.svc.categories.add_parent(self.child, self.other)
 
 

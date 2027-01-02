@@ -5,8 +5,8 @@ starts its transaction by locking the implicit root's row, and every write reads
 inside that block. So the second worker's write waits until the first one commits, and then reads
 what it stored: it refuses a cycle or a key that the first write took, it does not bring back a link
 or a row that the first write removed, and it builds on the row that the first write saved. The race
-runs in ``_concurrent_writes.py``, in a process of its own, on a SQLite file, since the suite's
-database cannot make a writer wait.
+runs in ``_concurrent_writes.py``, in a process of its own, on a database of its own, since
+SQLite in memory cannot make a writer wait.
 """
 
 import pytest

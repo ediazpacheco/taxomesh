@@ -94,7 +94,7 @@ class TestTheSave:
         service.repository.save_category(row.model_copy(update={"name": "Milonga"}), expected_version=0)
         with pytest.raises(TaxomeshVersionConflictError):
             service.repository.save_category(row.model_copy(update={"name": "Vals"}), expected_version=0)
-        stored = service.repository.find_category(row.category_id)
+        stored = service.repository.get_category_by_id(row.category_id)
         assert stored is not None
         assert (stored.name, stored.version) == ("Milonga", 1)
 
@@ -104,7 +104,7 @@ class TestTheSave:
         service.repository.save_item(row.model_copy(update={"name": "Mina"}), expected_version=0)
         with pytest.raises(TaxomeshVersionConflictError):
             service.repository.save_item(row.model_copy(update={"name": "Paica"}), expected_version=0)
-        stored = service.repository.find_item(row.item_id)
+        stored = service.repository.get_item_by_id(row.item_id)
         assert stored is not None
         assert (stored.name, stored.version) == ("Mina", 1)
 
@@ -116,8 +116,8 @@ class TestTheSave:
             service.repository.save_category(category, expected_version=0)
         with pytest.raises(TaxomeshVersionConflictError):
             service.repository.save_item(item, expected_version=0)
-        assert service.repository.find_category(category.category_id) is None
-        assert service.repository.find_item(item.item_id) is None
+        assert service.repository.get_category_by_id(category.category_id) is None
+        assert service.repository.get_item_by_id(item.item_id) is None
 
 
 class TestTheNumber:
@@ -132,8 +132,8 @@ class TestTheNumber:
         with pytest.raises(TaxomeshValidationError, match="^expected_version "):
             service.items.update(item, name="Mina", expected_version=-1)
 
-        assert (service.repository.find_category(category.category_id) or category).name == "Tango"
-        assert (service.repository.find_item(item.item_id) or item).name == "Percanta"
+        assert (service.repository.get_category_by_id(category.category_id) or category).name == "Tango"
+        assert (service.repository.get_item_by_id(item.item_id) or item).name == "Percanta"
 
     def test_true_is_version_one(self, service: TaxomeshService) -> None:
         category = service.categories.update(service.categories.create("Tango"), name="Milonga")

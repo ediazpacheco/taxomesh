@@ -25,7 +25,7 @@ from tests.service.conftest import CountedService
 
 @dataclass(frozen=True, slots=True)
 class World:
-    """A small taxonomy: Jazz under Music, Rock at the top level, two items in Jazz."""
+    """A small taxonomy: Jazz under Music, Rock among the root categories, two items in Jazz."""
 
     music: Category
     jazz: Category
@@ -43,11 +43,11 @@ def build(service: TaxomeshService) -> World:
     service.categories.add_parent(jazz.category_id, music.category_id)
     song = service.items.create("Song")
     tune = service.items.create("Tune")
-    service.items.place_in(song.item_id, jazz.category_id)
-    service.items.place_in(tune.item_id, jazz.category_id, sort_index=1)
+    service.items.add_to_category(song.item_id, jazz.category_id)
+    service.items.add_to_category(tune.item_id, jazz.category_id, sort_index=1)
     live = service.tags.create("live")
-    service.items.tag(song.item_id, live.tag_id)
-    service.items.relate(song.item_id, tune.item_id, "covers")
+    service.items.add_tag(song.item_id, live.tag_id)
+    service.items.add_relation(song.item_id, tune.item_id, "covers")
     return World(music=music, jazz=jazz, rock=rock, song=song, tune=tune, live=live)
 
 
@@ -84,19 +84,19 @@ READS: list[tuple[str, Read]] = [
     ("items.list(recursive)", lambda s, w, r: s.items.list(category=cat(w.music, r), recursive=True)),
     ("items.list(tag=)", lambda s, w, r: s.items.list(tag=tg(w.live, r))),
     ("items.search(category=)", lambda s, w, r: s.items.search("song", category=cat(w.jazz, r))),
-    ("items.list_relations", lambda s, w, r: s.items.list_relations(itm(w.song, r))),
-    ("items.list_related", lambda s, w, r: s.items.list_related(itm(w.song, r))),
-    ("items.get_many_related", lambda s, w, r: s.items.get_many_related([itm(w.song, r)])),
+    ("items.list_relation_links", lambda s, w, r: s.items.list_relation_links(itm(w.song, r))),
+    ("items.list_related_items", lambda s, w, r: s.items.list_related_items(itm(w.song, r))),
+    ("items.get_many_related_items", lambda s, w, r: s.items.get_many_related_items([itm(w.song, r)])),
     ("tags[x]", lambda s, w, r: s.tags[tg(w.live, r)]),
     ("tags.get(x)", lambda s, w, r: s.tags.get(tg(w.live, r))),
     ("x in tags", lambda s, w, r: tg(w.live, r) in s.tags),
     ("tags.get_many", lambda s, w, r: s.tags.get_many([tg(w.live, r)])),
     ("tags.list(item=)", lambda s, w, r: s.tags.list(item=itm(w.song, r))),
-    ("graph(root=)", lambda s, w, r: [n.category for n in s.graph(root=cat(w.music, r)).walk()]),
-    ("graph[x]", lambda s, w, r: s.graph()[cat(w.jazz, r)].category),
-    ("graph.get(x)", lambda s, w, r: repr(s.graph().get(cat(w.jazz, r)))),
-    ("x in graph", lambda s, w, r: cat(w.jazz, r) in s.graph()),
-    ("graph[x].descendants()", lambda s, w, r: [n.category for n in s.graph()[cat(w.music, r)].descendants()]),
+    ("load_graph(root=)", lambda s, w, r: [n.category for n in s.load_graph(root=cat(w.music, r)).walk()]),
+    ("graph[x]", lambda s, w, r: s.load_graph()[cat(w.jazz, r)].category),
+    ("graph.get(x)", lambda s, w, r: repr(s.load_graph().get(cat(w.jazz, r)))),
+    ("x in graph", lambda s, w, r: cat(w.jazz, r) in s.load_graph()),
+    ("graph[x].descendants", lambda s, w, r: [n.category for n in s.load_graph()[cat(w.music, r)].descendants]),
 ]
 READ_IDS = [label for label, _ in READS]
 
@@ -118,12 +118,12 @@ CACHED: list[tuple[str, Read]] = [
         "items.get_many",
         "items.list(category=)",
         "items.list(tag=)",
-        "items.list_relations",
-        "items.list_related",
-        "items.get_many_related",
+        "items.list_relation_links",
+        "items.list_related_items",
+        "items.get_many_related_items",
         "tags.get_many",
         "tags.list(item=)",
-        "graph(root=)",
+        "load_graph(root=)",
     }
 ]
 CACHED_IDS = [label for label, _ in CACHED]
@@ -166,7 +166,7 @@ class TestAWriteTakesTheRow:
         service.categories.add_parent(w.rock, w.music)
         assert w.rock in service.categories.list(parent=w.music)
         service.categories.remove_parent(w.rock, w.music)
-        assert w.rock in service.categories.roots()
+        assert w.rock in service.categories.list_roots()
 
     def test_move_a_category(self, service: TaxomeshService) -> None:
         w = build(service)
@@ -181,7 +181,7 @@ class TestAWriteTakesTheRow:
         service.categories.add_parent(w.rock, w.music)
 
         service.categories.reorder(w.music, [w.rock, w.jazz])
-        service.categories.reorder(None, service.categories.roots())
+        service.categories.reorder(None, service.categories.list_roots())
 
         assert [c.name for c in service.categories.list(parent=w.music)] == ["Rock", "Jazz"]
 
@@ -194,15 +194,15 @@ class TestAWriteTakesTheRow:
         del service.categories[w.jazz]
         assert w.jazz.category_id not in service.categories
 
-    def test_place_move_and_remove_an_item(self, service: TaxomeshService) -> None:
+    def test_add_move_and_remove_an_item(self, service: TaxomeshService) -> None:
         w = build(service)
 
-        service.items.place_in(w.song, w.rock)
+        service.items.add_to_category(w.song, w.rock)
         assert w.song in service.items.list(category=w.rock)
         link = service.items.move(w.tune, from_category=w.jazz, to_category=w.rock, before=w.song)
         assert link.category_id == w.rock.category_id
         assert [i.name for i in service.items.list(category=w.rock)] == ["Tune", "Song"]
-        service.items.remove_from(w.song, w.rock)
+        service.items.remove_from_category(w.song, w.rock)
         assert [i.name for i in service.items.list(category=w.rock)] == ["Tune"]
 
     def test_reorder_items(self, service: TaxomeshService) -> None:
@@ -212,21 +212,21 @@ class TestAWriteTakesTheRow:
 
         assert [i.name for i in service.items.list(category=w.jazz)] == ["Tune", "Song"]
 
-    def test_tag_and_untag(self, service: TaxomeshService) -> None:
+    def test_tag_and_remove_tag(self, service: TaxomeshService) -> None:
         w = build(service)
 
-        service.items.tag(w.tune, w.live)
+        service.items.add_tag(w.tune, w.live)
         assert w.live in service.tags.list(item=w.tune)
-        service.items.untag(w.tune, w.live)
+        service.items.remove_tag(w.tune, w.live)
         assert service.tags.list(item=w.tune) == ()
 
-    def test_relate_and_unrelate(self, service: TaxomeshService) -> None:
+    def test_add_relation_and_remove_relation(self, service: TaxomeshService) -> None:
         w = build(service)
 
-        link = service.items.relate(w.tune, w.song, "samples")
+        link = service.items.add_relation(w.tune, w.song, "samples")
         assert (link.source_item_id, link.target_item_id) == (w.tune.item_id, w.song.item_id)
-        service.items.unrelate(w.tune, w.song, "samples")
-        assert service.items.list_relations(w.tune) == ()
+        service.items.remove_relation(w.tune, w.song, "samples")
+        assert service.items.list_relation_links(w.tune) == ()
 
     def test_update_and_delete_an_item(self, service: TaxomeshService) -> None:
         w = build(service)
@@ -275,12 +275,12 @@ class TestOnlyTheIdentifierIsRead:
             service.tags[ghost_tag]
 
     def test_the_root_row_is_absent(self, service: TaxomeshService) -> None:
-        root = service.repository.find_category(service._root_id)
+        root = service.repository.get_category_by_id(service._root_id)
         assert root is not None
 
         assert service.categories.get(root) is None
         with pytest.raises(TaxomeshCategoryNotFoundError):
-            service.graph(root=root)
+            service.load_graph(root=root)
 
 
 # Any: a probe passes what the annotations refuse, as an untyped caller can.
@@ -305,12 +305,12 @@ CATEGORY_FORMS: list[tuple[str, Probe]] = [
     ("categories.reorder(x, [])", lambda s, w, x: s.categories.reorder(x, [])),
     ("categories.reorder(None, [x])", lambda s, w, x: s.categories.reorder(None, [x])),
     ("items.list(category=x)", lambda s, w, x: s.items.list(category=x)),
-    ("items.place_in(item, x)", lambda s, w, x: s.items.place_in(w.tune, x)),
+    ("items.add_to_category(item, x)", lambda s, w, x: s.items.add_to_category(w.tune, x)),
     ("items.move(to_category=x)", lambda s, w, x: s.items.move(w.song, from_category=w.jazz, to_category=x)),
-    ("graph(root=x)", lambda s, w, x: s.graph(root=x)),
-    ("graph[x]", lambda s, w, x: s.graph()[x]),
-    ("graph.get(x)", lambda s, w, x: s.graph().get(x)),
-    ("x in graph", lambda s, w, x: x in s.graph()),
+    ("load_graph(root=x)", lambda s, w, x: s.load_graph(root=x)),
+    ("graph[x]", lambda s, w, x: s.load_graph()[x]),
+    ("graph.get(x)", lambda s, w, x: s.load_graph().get(x)),
+    ("x in graph", lambda s, w, x: x in s.load_graph()),
 ]
 
 ITEM_FORMS: list[tuple[str, Probe]] = [
@@ -321,16 +321,16 @@ ITEM_FORMS: list[tuple[str, Probe]] = [
     ("items.delete(x)", lambda s, w, x: s.items.delete(x)),
     ("items.get_many([x])", lambda s, w, x: s.items.get_many([x])),
     ("items.update(x)", lambda s, w, x: s.items.update(x, name="Air")),
-    ("items.place_in(x, category)", lambda s, w, x: s.items.place_in(x, w.rock)),
-    ("items.remove_from(x, category)", lambda s, w, x: s.items.remove_from(x, w.jazz)),
+    ("items.add_to_category(x, category)", lambda s, w, x: s.items.add_to_category(x, w.rock)),
+    ("items.remove_from_category(x, category)", lambda s, w, x: s.items.remove_from_category(x, w.jazz)),
     ("items.move(x)", lambda s, w, x: s.items.move(x, from_category=w.jazz, to_category=w.rock)),
     ("items.reorder(category, [x])", lambda s, w, x: s.items.reorder(w.jazz, [x])),
-    ("items.tag(x, tag)", lambda s, w, x: s.items.tag(x, w.live)),
-    ("items.relate(x, target)", lambda s, w, x: s.items.relate(x, w.tune, "samples")),
-    ("items.unrelate(source, x)", lambda s, w, x: s.items.unrelate(w.song, x, "covers")),
-    ("items.list_relations(x)", lambda s, w, x: s.items.list_relations(x)),
-    ("items.list_related(x)", lambda s, w, x: s.items.list_related(x)),
-    ("items.get_many_related([x])", lambda s, w, x: s.items.get_many_related([x])),
+    ("items.add_tag(x, tag)", lambda s, w, x: s.items.add_tag(x, w.live)),
+    ("items.add_relation(x, target)", lambda s, w, x: s.items.add_relation(x, w.tune, "samples")),
+    ("items.remove_relation(source, x)", lambda s, w, x: s.items.remove_relation(w.song, x, "covers")),
+    ("items.list_relation_links(x)", lambda s, w, x: s.items.list_relation_links(x)),
+    ("items.list_related_items(x)", lambda s, w, x: s.items.list_related_items(x)),
+    ("items.get_many_related_items([x])", lambda s, w, x: s.items.get_many_related_items([x])),
     ("categories.list(item=x)", lambda s, w, x: s.categories.list(item=x)),
     ("tags.list(item=x)", lambda s, w, x: s.tags.list(item=x)),
 ]
@@ -343,8 +343,8 @@ TAG_FORMS: list[tuple[str, Probe]] = [
     ("tags.delete(x)", lambda s, w, x: s.tags.delete(x)),
     ("tags.get_many([x])", lambda s, w, x: s.tags.get_many([x])),
     ("tags.update(x)", lambda s, w, x: s.tags.update(x, name="studio")),
-    ("items.tag(item, x)", lambda s, w, x: s.items.tag(w.tune, x)),
-    ("items.untag(item, x)", lambda s, w, x: s.items.untag(w.song, x)),
+    ("items.add_tag(item, x)", lambda s, w, x: s.items.add_tag(w.tune, x)),
+    ("items.remove_tag(item, x)", lambda s, w, x: s.items.remove_tag(w.song, x)),
     ("items.list(tag=x)", lambda s, w, x: s.items.list(tag=x)),
 ]
 
@@ -368,7 +368,7 @@ SUBJECT_FORM_LABELS = {
     "x in categories",
     "categories.delete(x)",
     "items[x]",
-    "items.place_in(x, category)",
+    "items.add_to_category(x, category)",
     "tags[x]",
     "tags.update(x)",
 }
